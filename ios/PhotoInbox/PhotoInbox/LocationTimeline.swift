@@ -189,7 +189,7 @@ enum LocationTimeline {
 
     func continuesStay(_ a: Point, _ b: Point) -> Bool {
       guard a.location.distance(from: b.location) <= stayRadius else { return false }
-      return b.observation.source == "visit_departure"
+      return b.observation.source == "visit_departure" && !monitoringEnded(after: a, before: b.time)
         || monitoringUntil(after: a, limit: b.time) == b.time
     }
 

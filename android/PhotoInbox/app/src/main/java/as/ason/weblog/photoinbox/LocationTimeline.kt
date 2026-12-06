@@ -151,7 +151,7 @@ object LocationTimeline {
 
         fun continuesStay(a: Point, b: Point): Boolean {
             if (a.coordinate.distanceTo(b.coordinate) > STAY_RADIUS_M) return false
-            return b.observation.source == "visit_departure" || monitoringUntil(a, b.time) == b.time
+            return (b.observation.source == "visit_departure" && !monitoringEnded(a, b.time)) || monitoringUntil(a, b.time) == b.time
         }
 
         val clusters = mutableListOf<MutableList<Point>>()

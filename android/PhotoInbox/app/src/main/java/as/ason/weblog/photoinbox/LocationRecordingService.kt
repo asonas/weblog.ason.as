@@ -169,7 +169,10 @@ class LocationRecordingService : Service() {
     @SuppressLint("MissingPermission") // 呼び出し元の setMode が hasForegroundLocation で確かめる
     private fun requestUpdates(request: LocationRequest) {
         fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
-            .addOnFailureListener { LocationRecording.writeEvent(this, "recorder_error", "location_request: ${it.message}", mode, motion) }
+            .addOnFailureListener {
+                LocationRecording.writeEvent(this, "recorder_error", "location_request: ${it.message}", mode, motion)
+                stopSelf()
+            }
     }
 
     @SuppressLint("MissingPermission") // hasBackgroundLocation で確かめてから呼ぶ

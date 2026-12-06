@@ -23,6 +23,7 @@ final class LocationRecorder: NSObject {
   @ObservationIgnored private var recent: [CLLocation] = []
   @ObservationIgnored private var anchor: CLLocation?
   @ObservationIgnored private var movingSince = Date.distantPast
+  @ObservationIgnored private var monitoringSince = Date.distantPast
   /// 同じ名前の CLMonitor は同時に1つしか開けないので、開いた物をアプリの終了まで使い続ける
   @ObservationIgnored private var monitor: Task<CLMonitor, Never>?
   @ObservationIgnored private var monitorEvents: Task<Void, Never>?
@@ -229,6 +230,7 @@ final class LocationRecorder: NSObject {
         }
       }
     case .monitoring:
+      if changed { monitoringSince = Date() }
       manager.stopUpdatingLocation()
       stationaryCheck?.invalidate()
       stationaryCheck = nil
@@ -241,7 +243,9 @@ final class LocationRecorder: NSObject {
   }
 
   private func checkStationary() {
-    guard isRecording, trackingMode == .moving else { return }
+    guard isRecording, trackingMode == .moving,
+      authorization == .authorizedAlways || authorization == .authorizedWhenInUse
+    else { return }
     let isMoving = motion.map {
       !$0.stationary && ($0.walking || $0.running || $0.cycling || $0.automotive)
     }
@@ -300,7 +304,7 @@ final class LocationRecorder: NSObject {
       observation.trackingMode = .moving
       write(observation)
       let visited = CLLocation(latitude: latitude, longitude: longitude)
-      if trackingMode == .monitoring,
+      if trackingMode == .monitoring, departure >= monitoringSince,
         anchor.map({
           $0.distance(from: visited) <= TrackingDecision.stationaryRadius * 3 + accuracy
         }) ?? true
@@ -368,6 +372,7 @@ final class LocationRecorder: NSObject {
     guard previous != status else { return }
     if isRecording {
       writeEvent("authorization_changed", detail: authorizationName(status))
+      if status == .denied || status == .restricted { recent = [] }
       if status == .authorizedWhenInUse { manager.requestAlwaysAuthorization() }
       if status == .authorizedAlways || status == .authorizedWhenInUse { startServices() }
     }
