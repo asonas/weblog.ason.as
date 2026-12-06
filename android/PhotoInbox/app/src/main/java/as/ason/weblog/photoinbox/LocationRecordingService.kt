@@ -50,6 +50,7 @@ class LocationRecordingService : Service() {
     private var anchor: TrackingDecision.Fix? = null
     private var started = false
     private var movingSince: Instant = Instant.EPOCH
+    private var deviceLocationOff = false
 
     private val fused by lazy { LocationServices.getFusedLocationProviderClient(this) }
     private val callback = object : LocationCallback() {
@@ -58,11 +59,13 @@ class LocationRecordingService : Service() {
         }
 
         override fun onLocationAvailability(availability: LocationAvailability) {
-            // 屋内などで一時的に測れない時は続け、端末の位置情報がオフの時だけ止める
-            if (availability.isLocationAvailable || LocationManagerCompat.isLocationEnabled(getSystemService(LocationManager::class.java))) return
-            LocationRecording.writeEvent(this@LocationRecordingService, "recorder_error", "location_request: device location off", mode, motion)
-            notifyResumeNeeded(this@LocationRecordingService)
-            stopSelf()
+            // 屋内などで一時的に測れない時は記録しない。端末の位置情報がオフの間も登録は残し、オンに戻れば測位が再開する
+            val off = !availability.isLocationAvailable && !LocationManagerCompat.isLocationEnabled(getSystemService(LocationManager::class.java))
+            if (off == deviceLocationOff) return
+            deviceLocationOff = off
+            val context = this@LocationRecordingService
+            if (off) LocationRecording.writeEvent(context, "recorder_error", "location_request: device location off", mode, motion)
+            else LocationRecording.writeEvent(context, "location_restored", null, mode, motion)
         }
     }
     private val powerReceiver = object : BroadcastReceiver() {
