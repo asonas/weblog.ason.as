@@ -96,6 +96,7 @@ final class LocationRecorder: NSObject {
     if authorization == .denied || authorization == .restricted {
       writeEvent("authorization_changed", detail: authorizationName(authorization))
     }
+    if authorization == .notDetermined { manager.requestWhenInUseAuthorization() }
     startServices()
   }
 
@@ -200,13 +201,17 @@ final class LocationRecorder: NSObject {
   }
 
   private func monitorEvent(unsatisfied: Bool) {
-    guard isRecording, unsatisfied, trackingMode == .monitoring else { return }
+    guard isRecording, unsatisfied, trackingMode == .monitoring, hasLocationAuthorization else {
+      return
+    }
     setMode(.moving, reason: "geofence_exit")
   }
 
   private func motionChanged(_ activity: CMMotionActivity?) {
     motion = activity
-    guard let activity, isRecording, trackingMode == .monitoring, activity.confidence != .low else {
+    guard let activity, isRecording, trackingMode == .monitoring, activity.confidence != .low,
+      hasLocationAuthorization
+    else {
       return
     }
     if activity.walking || activity.running || activity.cycling || activity.automotive {
@@ -242,10 +247,12 @@ final class LocationRecorder: NSObject {
     }
   }
 
+  private var hasLocationAuthorization: Bool {
+    authorization == .authorizedAlways || authorization == .authorizedWhenInUse
+  }
+
   private func checkStationary() {
-    guard isRecording, trackingMode == .moving,
-      authorization == .authorizedAlways || authorization == .authorizedWhenInUse
-    else { return }
+    guard isRecording, trackingMode == .moving, hasLocationAuthorization else { return }
     let isMoving = motion.map {
       !$0.stationary && ($0.walking || $0.running || $0.cycling || $0.automotive)
     }
@@ -373,6 +380,7 @@ final class LocationRecorder: NSObject {
     if isRecording {
       writeEvent("authorization_changed", detail: authorizationName(status))
       if status == .denied || status == .restricted { recent = [] }
+      if status == .notDetermined { manager.requestWhenInUseAuthorization() }
       if status == .authorizedWhenInUse { manager.requestAlwaysAuthorization() }
       if status == .authorizedAlways || status == .authorizedWhenInUse { startServices() }
     }

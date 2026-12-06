@@ -77,6 +77,10 @@ class LocationLogStore(val directory: File) {
         return result
     }
 
+    /** ファイルに書けずメモリに保持している観測があるか */
+    @Synchronized
+    fun hasPending() = pending.isNotEmpty()
+
     @Synchronized
     fun delete(day: String) {
         pending.removeAll { it.dayKey == day }

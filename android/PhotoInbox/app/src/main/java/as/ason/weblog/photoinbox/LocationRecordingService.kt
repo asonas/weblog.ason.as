@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.location.Location
+import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -20,12 +21,14 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.google.android.gms.location.ActivityRecognition
 import com.google.android.gms.location.ActivityTransition
 import com.google.android.gms.location.ActivityTransitionRequest
 import com.google.android.gms.location.DetectedActivity
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingRequest
+import com.google.android.gms.location.LocationAvailability
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -52,6 +55,14 @@ class LocationRecordingService : Service() {
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             result.locations.forEach { received(it) }
+        }
+
+        override fun onLocationAvailability(availability: LocationAvailability) {
+            // 屋内などで一時的に測れない時は続け、端末の位置情報がオフの時だけ止める
+            if (availability.isLocationAvailable || LocationManagerCompat.isLocationEnabled(getSystemService(LocationManager::class.java))) return
+            LocationRecording.writeEvent(this@LocationRecordingService, "recorder_error", "location_request: device location off", mode, motion)
+            notifyResumeNeeded(this@LocationRecordingService)
+            stopSelf()
         }
     }
     private val powerReceiver = object : BroadcastReceiver() {
@@ -171,6 +182,7 @@ class LocationRecordingService : Service() {
         fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
             .addOnFailureListener {
                 LocationRecording.writeEvent(this, "recorder_error", "location_request: ${it.message}", mode, motion)
+                notifyResumeNeeded(this)
                 stopSelf()
             }
     }
@@ -268,7 +280,7 @@ class LocationRecordingService : Service() {
             val notification = NotificationCompat.Builder(context, LocationRecording.CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
                 .setContentTitle("位置の記録が止まっています")
-                .setContentText("位置情報の許可を確認し、アプリの「記録」から再開してください")
+                .setContentText("位置情報の設定と許可を確認し、アプリの「記録」から再開してください")
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build()

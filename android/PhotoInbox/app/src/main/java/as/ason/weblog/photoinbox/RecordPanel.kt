@@ -187,6 +187,7 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
         val last = listOf(today, today.minusDays(1)).firstNotNullOfOrNull { date -> store.observations(date.toString()).lastOrNull { it.kind == ObservationKind.LOCATION } }
         status.text = buildList {
             add(last?.let { "最終観測: ${TIME.format(it.recordedAt.atZone(ZoneId.systemDefault()))}" } ?: "最終観測: 昨日から今日はまだありません")
+            if (store.hasPending()) add("記録を端末に書き込めません。書き込めるまでメモリに保持していますが、アプリが終了すると失われます。空き容量を確認してください。")
             if (recording) {
                 if (!LocationRecording.hasForegroundLocation(activity)) add("位置情報が許可されていません。写真とメモはそのまま使えます。")
                 else if (!LocationRecording.hasBackgroundLocation(activity)) add("位置情報が「アプリの使用中のみ」です。再起動の後に自動で再開できません。設定で「常に許可」を選んでください。")
