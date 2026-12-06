@@ -65,7 +65,11 @@ class LocationRecordingService : Service() {
             deviceLocationOff = off
             val context = this@LocationRecordingService
             if (off) LocationRecording.writeEvent(context, "recorder_error", "location_request: device location off", mode, motion)
-            else LocationRecording.writeEvent(context, "location_restored", null, mode, motion)
+            else {
+                LocationRecording.writeEvent(context, "location_restored", null, mode, motion)
+                // 位置情報がオフの間にジオフェンスは無効になる。監視中なら登録し直す
+                if (mode == TrackingMode.MONITORING) addStayGeofence()
+            }
         }
     }
     private val powerReceiver = object : BroadcastReceiver() {
