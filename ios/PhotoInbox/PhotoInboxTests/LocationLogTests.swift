@@ -107,6 +107,14 @@ final class LocationLogTests: XCTestCase {
       from: monitored + [observation(at: at(570))], until: at(575))
     XCTAssertEqual(backHome.map(\.kind), [.stay(confirmed: true), .gap])
     XCTAssertEqual(backHome.map(\.end), [at(540), at(570)])
+    // 15分以内に戻っても、監視を終えた時刻で滞在を区切る
+    let quickReturn = LocationTimeline.segments(
+      from: [
+        observation(at: at(0), mode: .monitoring), observation(at: at(6), mode: .monitoring),
+        event("tracking_mode_changed", at: at(7), mode: .moving), observation(at: at(15)),
+      ], until: at(16))
+    XCTAssertEqual(quickReturn.map(\.kind), [.stay(confirmed: true), .move])
+    XCTAssertEqual(quickReturn.map(\.end), [at(7), at(15)])
     var denied = event("authorization_changed", at: at(60))
     denied.detail = "denied"
     let lost = LocationTimeline.segments(
@@ -147,6 +155,15 @@ final class LocationLogTests: XCTestCase {
     XCTAssertEqual(segments.map(\.kind), [.stay(confirmed: true)])
     XCTAssertEqual(segments.first?.start, midnight)
     XCTAssertEqual(segments.first?.coordinateTimes, [midnight.addingTimeInterval(8 * 3_600)])
+    let leftInTheMorning = LocationTimeline.segments(
+      from: [
+        event("tracking_mode_changed", at: midnight.addingTimeInterval(7 * 3_600), mode: .moving),
+        observation(at: midnight.addingTimeInterval(7 * 3_600 + 300), latitude: 35.01),
+      ], earlier: previousDay, dayStart: midnight, until: midnight.addingTimeInterval(8 * 3_600))
+    // 前日に観測した滞在の座標から線を引かない
+    XCTAssertEqual(
+      leftInTheMorning.first { $0.kind == .move }?.coordinateTimes,
+      [midnight.addingTimeInterval(7 * 3_600 + 300)])
     let stopped = LocationTimeline.segments(
       from: [], earlier: [event("recording_stopped", at: midnight.addingTimeInterval(-60))],
       dayStart: midnight, until: midnight.addingTimeInterval(3_600))

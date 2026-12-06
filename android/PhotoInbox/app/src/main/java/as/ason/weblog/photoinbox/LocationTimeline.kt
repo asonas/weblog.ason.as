@@ -60,11 +60,14 @@ object LocationTimeline {
             null -> null
         }
         "resume_blocked" -> Signal.LOST
+        // 測位の登録に失敗すると、監視も測位もできない
+        "recorder_error" -> if (observation.detail.orEmpty().startsWith("location_request")) Signal.LOST else null
         // iOS は denied・restricted、Android は location=denied を含む権限の一覧を detail に書く
         "authorization_changed" -> observation.detail.orEmpty().let {
             if (it == "denied" || it == "restricted" || it.contains("location=denied")) Signal.LOST else null
         }
-        else -> null
+        // 出発の通知は精度が低くても、その時刻で監視を終えたことを示す
+        else -> if (observation.source == "visit_departure") Signal.MOVING else null
     }
 
     /** 前の日の観測も解釈して、日付をまたいで続く記録オフや滞在を表示日の始まりから示す。`earlier` には表示日より前で最後に記録がある日の観測を渡す */
@@ -141,6 +144,11 @@ object LocationTimeline {
             return if (monitoring) limit else null
         }
 
+        fun monitoringEnded(point: Point, time: Instant): Boolean {
+            val until = monitoringUntil(point, time) ?: return false
+            return until < time
+        }
+
         fun continuesStay(a: Point, b: Point): Boolean {
             if (a.coordinate.distanceTo(b.coordinate) > STAY_RADIUS_M) return false
             return b.observation.source == "visit_departure" || monitoringUntil(a, b.time) == b.time
@@ -153,7 +161,8 @@ object LocationTimeline {
             if (cluster != null && previous != null) {
                 val centroid = Coordinate(cluster.map { it.coordinate.latitude }.average(), cluster.map { it.coordinate.longitude }.average())
                 val near = point.coordinate.distanceTo(centroid) <= STAY_RADIUS_M
-                val connected = !longer(previous.time, point.time, MAXIMUM_GAP) || continuesStay(previous, point)
+                // 15分以内の間隔でも、監視を終えた後なら同じ滞在につなげない
+                val connected = (!longer(previous.time, point.time, MAXIMUM_GAP) && !monitoringEnded(previous, point.time)) || continuesStay(previous, point)
                 if (near && connected) {
                     cluster += point
                     continue
@@ -174,7 +183,7 @@ object LocationTimeline {
             val head = path.firstOrNull()
             val tail = path.lastOrNull()
             if (path.size >= 2 && head != null && tail != null && head.time < tail.time) {
-                segments += TimelineSegment(SegmentKind.Move, head.time, tail.time, path.map { it.coordinate }, path.map { it.time }, path.any { it.observation.lowPowerMode })
+                segments += TimelineSegment(SegmentKind.Move, head.time, tail.time, path.map { it.coordinate }, path.map { it.observation.recordedAt }, path.any { it.observation.lowPowerMode })
             }
             moving = mutableListOf()
         }

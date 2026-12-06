@@ -64,11 +64,17 @@ class LocationLogStore(val directory: File) {
         return (written + pending.filter { it.dayKey == day }).sortedBy { it.recordedAt }
     }
 
-    /** `day` より前で記録がある最後の日。日付をまたいで続く記録オフや滞在を知るために使う */
+    /** `day` より前の観測を、位置か記録の開始・停止がある日まで遡って返す。日付をまたいで続く記録オフや滞在を知るために使う */
     @Synchronized
-    fun latestDay(before: String): String? {
-        val days = (directory.list()?.filter { it.endsWith(".jsonl") }?.map { it.removeSuffix(".jsonl") } ?: emptyList()) + pending.map { it.dayKey }
-        return days.filter { it < before }.maxOrNull()
+    fun observationsBefore(day: String, limit: Int = 14): List<LocationObservation> {
+        val days = ((directory.list()?.filter { it.endsWith(".jsonl") }?.map { it.removeSuffix(".jsonl") } ?: emptyList()) + pending.map { it.dayKey }).toSet()
+        var result = emptyList<LocationObservation>()
+        for (earlier in days.filter { it < day }.sortedDescending().take(limit)) {
+            val observations = observations(earlier)
+            result = observations + result
+            if (observations.any { it.kind == ObservationKind.LOCATION || it.event == "recording_started" || it.event == "recording_stopped" }) break
+        }
+        return result
     }
 
     @Synchronized

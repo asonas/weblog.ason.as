@@ -84,13 +84,23 @@ final class LocationLogStore {
     return result.sorted { $0.recordedAt < $1.recordedAt }
   }
 
-  /// `day` より前で記録がある最後の日。日付をまたいで続く記録オフや滞在を知るために使う
-  func latestDay(before day: String) -> String? {
+  /// `day` より前の観測を、位置か記録の開始・停止がある日まで遡って返す。日付をまたいで続く記録オフや滞在を知るために使う
+  func observationsBefore(_ day: String, limit: Int = 14) -> [LocationObservation] {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-    let days =
+    let days = Set(
       names.filter { $0.hasSuffix(".jsonl") }.map { String($0.dropLast(".jsonl".count)) }
-      + pending.map(\.dayKey)
-    return days.filter { $0 < day }.max()
+        + pending.map(\.dayKey))
+    var result: [LocationObservation] = []
+    for earlier in days.filter({ $0 < day }).sorted(by: >).prefix(limit) {
+      let observations = observations(on: earlier)
+      result = observations + result
+      if observations.contains(where: {
+        $0.kind == .location || $0.event == "recording_started" || $0.event == "recording_stopped"
+      }) {
+        break
+      }
+    }
+    return result
   }
 
   func hasFile(for day: String) -> Bool {

@@ -138,6 +138,16 @@ class LocationLogTest {
         val backHome = LocationTimeline.segments(monitored + observation(at(570)), at(575))
         assertEquals(listOf(SegmentKind.Stay(true), SegmentKind.Gap), backHome.map { it.kind })
         assertEquals(listOf(at(540), at(570)), backHome.map { it.end })
+        // 15分以内に戻っても、監視を終えた時刻で滞在を区切る
+        val quickReturn = LocationTimeline.segments(
+            listOf(
+                observation(at(0), mode = TrackingMode.MONITORING), observation(at(6), mode = TrackingMode.MONITORING),
+                event("tracking_mode_changed", at(7), TrackingMode.MOVING), observation(at(15)),
+            ),
+            at(16),
+        )
+        assertEquals(listOf(SegmentKind.Stay(true), SegmentKind.Move), quickReturn.map { it.kind })
+        assertEquals(listOf(at(7), at(15)), quickReturn.map { it.end })
         val denied = event("authorization_changed", at(60)).copy(detail = "location=denied,activity=granted,notifications=granted")
         val lost = LocationTimeline.segments(listOf(monitored[0], monitored[1], denied), at(120))
         assertEquals(listOf(SegmentKind.Stay(true), SegmentKind.Gap), lost.map { it.kind })
@@ -164,6 +174,12 @@ class LocationLogTest {
         assertEquals(listOf(SegmentKind.Stay(true)), segments.map { it.kind })
         assertEquals(t0, segments.first().start)
         assertEquals(listOf(at(480)), segments.first().coordinateTimes)
+        val leftInTheMorning = LocationTimeline.segments(
+            listOf(event("tracking_mode_changed", at(420), TrackingMode.MOVING), observation(at(425), latitude = 35.01)),
+            previousDay, t0, at(480),
+        )
+        // 前日に観測した滞在の座標から線を引かない
+        assertEquals(listOf(at(425)), leftInTheMorning.single { it.kind == SegmentKind.Move }.coordinateTimes)
         val stopped = LocationTimeline.segments(emptyList(), listOf(event("recording_stopped", at(-1))), t0, at(60))
         assertEquals(listOf(SegmentKind.Off), stopped.map { it.kind })
         assertEquals(t0, stopped.first().start)

@@ -148,8 +148,7 @@ struct RecordView: View {
       isToday ? Date() : (Calendar.current.date(byAdding: .day, value: 1, to: day) ?? day)
     segments = LocationTimeline.segments(
       from: recorder.store.observations(on: dayKey),
-      earlier: recorder.store.latestDay(before: dayKey).map { recorder.store.observations(on: $0) }
-        ?? [],
+      earlier: recorder.store.observationsBefore(dayKey),
       dayStart: day, until: until)
     if let selection, !segments.contains(where: { $0.id == selection }) { self.selection = nil }
   }

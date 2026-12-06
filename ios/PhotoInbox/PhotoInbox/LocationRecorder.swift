@@ -92,6 +92,9 @@ final class LocationRecorder: NSObject {
     writeEvent(
       "app_launched",
       detail: UIApplication.shared.applicationState == .background ? "background" : "foreground")
+    if authorization == .denied || authorization == .restricted {
+      writeEvent("authorization_changed", detail: authorizationName(authorization))
+    }
     startServices()
   }
 
@@ -296,7 +299,14 @@ final class LocationRecorder: NSObject {
       var observation = visitObservation(source: "visit_departure", at: departure)
       observation.trackingMode = .moving
       write(observation)
-      if trackingMode == .monitoring { setMode(.moving, reason: "visit_departure") }
+      let visited = CLLocation(latitude: latitude, longitude: longitude)
+      if trackingMode == .monitoring,
+        anchor.map({
+          $0.distance(from: visited) <= TrackingDecision.stationaryRadius * 3 + accuracy
+        }) ?? true
+      {
+        setMode(.moving, reason: "visit_departure")
+      }
     }
   }
 
@@ -322,11 +332,11 @@ final class LocationRecorder: NSObject {
   }
 
   private func write(_ observation: LocationObservation) {
-    let waiting = store.pending
+    let waiting = store.pending + [observation]
+    defer { saved(waiting.dropLast(store.pending.count)) }
     do {
       try store.append(observation)
       error = ""
-      saved(waiting + [observation])
     } catch {
       self.error = "記録を端末に書き込めません。書き込めるようになるまで保持します。"
     }
@@ -334,7 +344,7 @@ final class LocationRecorder: NSObject {
   }
 
   /// 保存できた位置だけで最終観測時刻を進める
-  private func saved(_ observations: [LocationObservation]) {
+  private func saved(_ observations: ArraySlice<LocationObservation>) {
     let latest = observations.filter { $0.kind == .location }.map(\.recordedAt).max()
     if let latest { lastObservationAt = max(lastObservationAt ?? latest, latest) }
   }
@@ -342,10 +352,10 @@ final class LocationRecorder: NSObject {
   private func flushPending() {
     guard !store.pending.isEmpty else { return }
     let waiting = store.pending
+    defer { saved(waiting.dropLast(store.pending.count)) }
     do {
       try store.flush()
       error = ""
-      saved(waiting)
       revision += 1
     } catch {
       self.error = "記録を端末に書き込めません。書き込めるようになるまで保持します。"

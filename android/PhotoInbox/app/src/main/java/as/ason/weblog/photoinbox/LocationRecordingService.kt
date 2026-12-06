@@ -211,7 +211,7 @@ class LocationRecordingService : Service() {
 
     private fun received(location: Location) {
         val at = Instant.ofEpochMilli(location.time)
-        if (at < LocationRecording.recordingSince(this)) return
+        if (!LocationRecording.isRecording(this) || at < LocationRecording.recordingSince(this)) return
         val fix = TrackingDecision.Fix(Coordinate(location.latitude, location.longitude), at, location.accuracy.toDouble())
         recent.addLast(fix)
         while (recent.isNotEmpty() && java.time.Duration.between(recent.first().time, at) > java.time.Duration.ofMinutes(15)) recent.removeFirst()

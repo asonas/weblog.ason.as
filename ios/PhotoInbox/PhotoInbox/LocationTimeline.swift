@@ -75,13 +75,16 @@ enum LocationTimeline {
       }
     case "resume_blocked":
       return .lost
+    case "recorder_error":
+      // Android は測位の登録に失敗すると、監視も測位もできない
+      return observation.detail?.hasPrefix("location_request") == true ? .lost : nil
     case "authorization_changed":
       // iOS は denied・restricted、Android は location=denied を含む権限の一覧を detail に書く
       let detail = observation.detail ?? ""
       return detail == "denied" || detail == "restricted" || detail.contains("location=denied")
         ? .lost : nil
     default:
-      return nil
+      return observation.source == "visit_departure" ? .moving : nil
     }
   }
 
@@ -179,6 +182,11 @@ enum LocationTimeline {
       return monitoring ? limit : nil
     }
 
+    func monitoringEnded(after point: Point, before time: Date) -> Bool {
+      guard let until = monitoringUntil(after: point, limit: time) else { return false }
+      return until < time
+    }
+
     func continuesStay(_ a: Point, _ b: Point) -> Bool {
       guard a.location.distance(from: b.location) <= stayRadius else { return false }
       return b.observation.source == "visit_departure"
@@ -195,7 +203,8 @@ enum LocationTimeline {
             / Double(cluster.count))
         let near = point.location.distance(from: centroid) <= stayRadius
         let connected =
-          point.time.timeIntervalSince(previous.time) <= maximumGap
+          (point.time.timeIntervalSince(previous.time) <= maximumGap
+            && !monitoringEnded(after: previous, before: point.time))
           || continuesStay(previous, point)
         if near && connected {
           cluster.append(point)
@@ -217,7 +226,8 @@ enum LocationTimeline {
         segments.append(
           TimelineSegment(
             kind: .move, start: head.time, end: tail.time,
-            coordinates: path.map(\.location.coordinate), coordinateTimes: path.map(\.time),
+            coordinates: path.map(\.location.coordinate),
+            coordinateTimes: path.map(\.observation.recordedAt),
             lowPower: path.contains { $0.observation.lowPowerMode }))
       }
       moving = []

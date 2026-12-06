@@ -111,6 +111,8 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
                 // 再起動の後に常に許可が無く再開できなかった記録は、前面に来た時に再開する
                 if (LocationRecording.isRecording(activity) && !LocationRecordingService.running && LocationRecording.hasForegroundLocation(activity)) {
                     LocationRecordingService.start(activity, "app_opened")
+                } else if (LocationRecording.isRecording(activity) && !LocationRecordingService.running) {
+                    LocationRecording.writeEvent(activity, "authorization_changed", LocationRecording.permissionSummary(activity))
                 }
                 reload()
             }
@@ -161,7 +163,7 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val until = if (day == today) Instant.now() else day.plusDays(1).atStartOfDay(zone).toInstant()
-        val earlier = store.latestDay(dayKey())?.let { store.observations(it) } ?: emptyList()
+        val earlier = store.observationsBefore(dayKey())
         segments = LocationTimeline.segments(store.observations(dayKey()), earlier, day.atStartOfDay(zone).toInstant(), until)
         if (segments.none { it.id == selected }) selected = null
         render()
