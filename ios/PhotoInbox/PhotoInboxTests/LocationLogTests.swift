@@ -1,0 +1,137 @@
+import CoreLocation
+import XCTest
+
+@testable import PhotoInbox
+
+final class LocationLogTests: XCTestCase {
+  private var directory: URL!
+
+  override func setUp() {
+    directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  }
+
+  override func tearDown() {
+    try? FileManager.default.removeItem(at: directory)
+  }
+
+  @MainActor
+  func testObservationsAreFiledByTheLocalDateWhereTheyWereRecorded() throws {
+    let store = LocationLogStore(directory: directory)
+    let instant = try Date("2026-12-06T16:00:00Z", strategy: .iso8601)
+    try store.append(observation(at: instant, timeZone: "Asia/Tokyo"))
+    try store.append(observation(at: instant, timeZone: "America/Los_Angeles"))
+    XCTAssertEqual(store.observations(on: "2026-12-07").map(\.timeZone), ["Asia/Tokyo"])
+    XCTAssertEqual(store.observations(on: "2026-12-06").map(\.timeZone), ["America/Los_Angeles"])
+  }
+
+  @MainActor
+  func testRestartKeepsObservationsAroundALineCutOffByTermination() throws {
+    let start = try Date("2026-12-06T00:00:00Z", strategy: .iso8601)
+    let store = LocationLogStore(directory: directory)
+    try store.append(observation(at: start))
+    let file = store.fileURL(for: "2026-12-06")
+    let handle = try FileHandle(forWritingTo: file)
+    try handle.seekToEnd()
+    try handle.write(contentsOf: Data(#"{"schema_version":1,"id":"cut"#.utf8))
+    try handle.close()
+    let restarted = LocationLogStore(directory: directory)
+    try restarted.append(observation(at: start.addingTimeInterval(60)))
+    XCTAssertEqual(restarted.observations(on: "2026-12-06").count, 2)
+    let decoded = try XCTUnwrap(restarted.observations(on: "2026-12-06").first)
+    XCTAssertEqual(decoded.latitude, 35)
+    XCTAssertEqual(decoded.recordedAt, start)
+  }
+
+  @MainActor
+  func testDeletingADayKeepsOtherDays() throws {
+    let store = LocationLogStore(directory: directory)
+    let day = try Date("2026-12-06T00:00:00Z", strategy: .iso8601)
+    try store.append(observation(at: day))
+    try store.append(observation(at: day.addingTimeInterval(86_400)))
+    try store.delete(day: "2026-12-06")
+    XCTAssertTrue(store.observations(on: "2026-12-06").isEmpty)
+    XCTAssertEqual(store.observations(on: "2026-12-07").count, 1)
+  }
+
+  func testTimelineSplitsStaysMovesAndGapsWithoutTreatingMonitoringSilenceAsAGap() throws {
+    let t = try Date("2026-12-06T00:00:00Z", strategy: .iso8601)
+    func at(_ minutes: Double) -> Date { t.addingTimeInterval(minutes * 60) }
+    var log = [
+      observation(at: at(0)), observation(at: at(5)), observation(at: at(10)),
+      event("tracking_mode_changed", at: at(11), mode: .monitoring),
+      observation(at: at(40), mode: .monitoring),
+    ]
+    for (index, minute) in [41.0, 44, 47, 50].enumerated() {
+      var point = observation(at: at(minute), latitude: 35 + 0.003 * Double(index + 1))
+      point.lowPowerMode = index == 1
+      log.append(point)
+    }
+    log += [
+      observation(at: at(52), latitude: 35.015), observation(at: at(58), latitude: 35.015),
+      observation(at: at(120), latitude: 35.05), observation(at: at(121), latitude: 35.053),
+    ]
+    let segments = LocationTimeline.segments(from: log, until: at(125))
+    XCTAssertEqual(
+      segments.map(\.kind), [.stay(confirmed: true), .move, .stay(confirmed: true), .gap, .move])
+    XCTAssertEqual(segments.map(\.start), [at(0), at(40), at(52), at(58), at(120)])
+    XCTAssertEqual(segments.map(\.lowPower), [false, true, false, false, false])
+  }
+
+  func testArrivalWithoutDepartureIsAnUnconfirmedStayAndStoppedTimeIsOff() throws {
+    let t = try Date("2026-12-06T00:00:00Z", strategy: .iso8601)
+    func at(_ minutes: Double) -> Date { t.addingTimeInterval(minutes * 60) }
+    var arrival = observation(at: at(60), latitude: 35.1)
+    arrival.source = "visit_arrival"
+    let log = [
+      event("recording_started", at: at(0)), observation(at: at(1)), observation(at: at(2)),
+      event("recording_stopped", at: at(10)), event("recording_started", at: at(50)),
+      observation(at: at(55), latitude: 35.1), arrival,
+    ]
+    let segments = LocationTimeline.segments(from: log, until: at(180))
+    XCTAssertEqual(segments.map(\.kind), [.move, .off, .stay(confirmed: false)])
+    XCTAssertEqual(segments.map(\.end), [at(2), at(50), at(180)])
+  }
+
+  func testMonitoringStartsOnlyAfterStayingPutWithoutMotion() {
+    let now = Date()
+    let still = [location(minutesAgo: 6), location(minutesAgo: 6, offset: 0.0001)]
+    XCTAssertTrue(TrackingDecision.shouldEnterMonitoring(recent: still, now: now, isMoving: nil))
+    XCTAssertFalse(TrackingDecision.shouldEnterMonitoring(recent: still, now: now, isMoving: true))
+    let arrived = [location(minutesAgo: 6, offset: 0.01), location(minutesAgo: 3)]
+    XCTAssertFalse(
+      TrackingDecision.shouldEnterMonitoring(recent: arrived, now: now, isMoving: false))
+  }
+
+  private func location(minutesAgo: Double, offset: Double = 0) -> CLLocation {
+    CLLocation(
+      coordinate: CLLocationCoordinate2D(latitude: 35 + offset, longitude: 139), altitude: 0,
+      horizontalAccuracy: 10, verticalAccuracy: -1,
+      timestamp: Date().addingTimeInterval(-minutesAgo * 60))
+  }
+
+  private func observation(
+    at date: Date, timeZone: String = "UTC", latitude: Double = 35, mode: TrackingMode = .moving
+  ) -> LocationObservation {
+    var value = LocationObservation(
+      deviceID: "device", kind: .location, recordedAt: date,
+      timeZone: TimeZone(identifier: timeZone)!,
+      lowPowerMode: false)
+    value.latitude = latitude
+    value.longitude = 139
+    value.horizontalAccuracyM = 10
+    value.trackingMode = mode
+    value.source = "standard"
+    return value
+  }
+
+  private func event(_ name: String, at date: Date, mode: TrackingMode? = nil)
+    -> LocationObservation
+  {
+    var value = LocationObservation(
+      deviceID: "device", kind: .event, recordedAt: date, timeZone: TimeZone(identifier: "UTC")!,
+      lowPowerMode: false)
+    value.event = name
+    value.trackingMode = mode
+    return value
+  }
+}

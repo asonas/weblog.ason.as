@@ -1,8 +1,23 @@
 import BackgroundTasks
 import SwiftUI
+import UIKit
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+  /// 位置の監視でバックグラウンド起動された時も delegate を用意できるよう、画面より先に作る
+  let recorder = LocationRecorder()
+
+  func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+  ) -> Bool {
+    recorder.resume()
+    return true
+  }
+}
 
 @main
 struct PhotoInboxApp: App {
+  @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
   @State private var library: PhotoLibrary
   @State private var uploads: UploadCoordinator
   @State private var selection: PhotoSelectionStore
@@ -41,6 +56,8 @@ struct PhotoInboxApp: App {
           .tabItem { Label("写真", systemImage: "photo") }
         MemoListView()
           .tabItem { Label("メモ", systemImage: "note.text") }
+        RecordView(recorder: appDelegate.recorder)
+          .tabItem { Label("記録", systemImage: "location") }
       }
       .task { await uploads.restoreAndRetry() }
     }
