@@ -54,19 +54,23 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         binding = ActivityMainBinding.inflate(layoutInflater)
         val memoPanel = MemoPanel(this) { showPairing() }.apply { visibility = View.GONE }
+        val recordPanel = RecordPanel(this).apply { visibility = View.GONE }
         val pages = FrameLayout(this).apply {
             addView(binding.root)
             addView(memoPanel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(recordPanel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
+        fun show(page: View) {
+            for (candidate in listOf(binding.root, memoPanel, recordPanel)) candidate.visibility = if (candidate == page) View.VISIBLE else View.GONE
+            if (page == recordPanel) recordPanel.onShown()
         }
         val tabs = LinearLayout(this)
-        tabs.addView(Button(this).apply {
-            text = "写真"
-            setOnClickListener { binding.root.visibility = View.VISIBLE; memoPanel.visibility = View.GONE }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        tabs.addView(Button(this).apply {
-            text = "メモ"
-            setOnClickListener { binding.root.visibility = View.GONE; memoPanel.visibility = View.VISIBLE }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        for ((label, page) in listOf("写真" to binding.root, "メモ" to memoPanel, "記録" to recordPanel)) {
+            tabs.addView(Button(this).apply {
+                text = label
+                setOnClickListener { show(page) }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(pages, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
