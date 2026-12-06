@@ -92,14 +92,70 @@ final class LocationLogTests: XCTestCase {
     XCTAssertEqual(segments.map(\.end), [at(2), at(50), at(180)])
   }
 
+  func testModeChangesAfterTheLastPointDecideWhetherTheStayContinues() throws {
+    let t = try Date("2026-12-06T00:00:00Z", strategy: .iso8601)
+    func at(_ minutes: Double) -> Date { t.addingTimeInterval(minutes * 60) }
+    let settled = [
+      observation(at: at(0)), observation(at: at(6)),
+      event("tracking_mode_changed", at: at(7), mode: .monitoring),
+    ]
+    XCTAssertEqual(
+      LocationTimeline.segments(from: settled, until: at(60)).map(\.kind), [.stay(confirmed: true)])
+    let left = [
+      observation(at: at(0), mode: .monitoring), observation(at: at(6), mode: .monitoring),
+      event("tracking_mode_changed", at: at(10), mode: .moving),
+    ]
+    let segments = LocationTimeline.segments(from: left, until: at(60))
+    XCTAssertEqual(segments.map(\.kind), [.stay(confirmed: true), .gap])
+    XCTAssertEqual(segments.map(\.end), [at(10), at(60)])
+  }
+
+  func testTheDayStartsWithWhatWasGoingOnAtMidnight() throws {
+    let midnight = try Date("2026-12-06T00:00:00Z", strategy: .iso8601)
+    let previousDay = [
+      observation(at: midnight.addingTimeInterval(-3_600)),
+      observation(at: midnight.addingTimeInterval(-3_000)),
+      event("tracking_mode_changed", at: midnight.addingTimeInterval(-2_900), mode: .monitoring),
+    ]
+    let morning = [observation(at: midnight.addingTimeInterval(8 * 3_600), mode: .monitoring)]
+    let segments = LocationTimeline.segments(
+      from: morning, previousDay: previousDay, dayStart: midnight,
+      until: midnight.addingTimeInterval(9 * 3_600))
+    XCTAssertEqual(segments.map(\.kind), [.stay(confirmed: true)])
+    XCTAssertEqual(segments.first?.start, midnight)
+    let stopped = LocationTimeline.segments(
+      from: [], previousDay: [event("recording_stopped", at: midnight.addingTimeInterval(-60))],
+      dayStart: midnight, until: midnight.addingTimeInterval(3_600))
+    XCTAssertEqual(stopped.map(\.kind), [.off])
+    XCTAssertEqual(stopped.first?.start, midnight)
+  }
+
   func testMonitoringStartsOnlyAfterStayingPutWithoutMotion() {
     let now = Date()
+    let movedAt = now.addingTimeInterval(-7 * 60)
     let still = [location(minutesAgo: 6), location(minutesAgo: 6, offset: 0.0001)]
-    XCTAssertTrue(TrackingDecision.shouldEnterMonitoring(recent: still, now: now, isMoving: nil))
-    XCTAssertFalse(TrackingDecision.shouldEnterMonitoring(recent: still, now: now, isMoving: true))
+    XCTAssertTrue(
+      TrackingDecision.shouldEnterMonitoring(recent: still, now: now, isMoving: nil, since: movedAt)
+    )
+    XCTAssertFalse(
+      TrackingDecision.shouldEnterMonitoring(
+        recent: still, now: now, isMoving: true, since: movedAt))
     let arrived = [location(minutesAgo: 6, offset: 0.01), location(minutesAgo: 3)]
     XCTAssertFalse(
-      TrackingDecision.shouldEnterMonitoring(recent: arrived, now: now, isMoving: false))
+      TrackingDecision.shouldEnterMonitoring(
+        recent: arrived, now: now, isMoving: false, since: movedAt))
+    // 移動へ切り替えた直後に届いた古いキャッシュの地点では、監視へ戻らない
+    XCTAssertFalse(
+      TrackingDecision.shouldEnterMonitoring(
+        recent: still, now: now, isMoving: nil, since: now.addingTimeInterval(-60)))
+  }
+
+  @MainActor
+  func testTheLogDirectoryIsExcludedFromBackup() throws {
+    let store = LocationLogStore(directory: directory)
+    try store.append(observation(at: Date()))
+    let values = try directory.resourceValues(forKeys: [.isExcludedFromBackupKey])
+    XCTAssertEqual(values.isExcludedFromBackup, true)
   }
 
   private func location(minutesAgo: Double, offset: Double = 0) -> CLLocation {

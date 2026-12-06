@@ -31,7 +31,8 @@ class LocationEventReceiver : BroadcastReceiver() {
             .setAction(action)
             .putExtra(LocationRecordingService.EXTRA_REASON, action)
         motion?.let { service.putExtra(LocationRecordingService.EXTRA_MOTION, it) }
-        // ジオフェンスと Activity Recognition の遷移は、バックグラウンドからのフォアグラウンドサービス起動の制限の例外
+        // 止まっているサービスをバックグラウンドから位置用に起動し直すには、常に許可が要る
+        if (!LocationRecordingService.running && !LocationRecording.hasBackgroundLocation(context)) return
         androidx.core.content.ContextCompat.startForegroundService(context, service)
     }
 

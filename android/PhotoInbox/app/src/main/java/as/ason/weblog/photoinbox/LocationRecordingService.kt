@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -45,6 +46,7 @@ class LocationRecordingService : Service() {
     private val recent = ArrayDeque<TrackingDecision.Fix>()
     private var anchor: TrackingDecision.Fix? = null
     private var started = false
+    private var movingSince: Instant = Instant.EPOCH
 
     private val fused by lazy { LocationServices.getFusedLocationProviderClient(this) }
     private val callback = object : LocationCallback() {
@@ -85,6 +87,7 @@ class LocationRecordingService : Service() {
             return START_NOT_STICKY
         }
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        running = true
         val reason = intent?.getStringExtra(EXTRA_REASON) ?: REASON_RESTARTED
         if (!started) {
             started = true
@@ -117,6 +120,7 @@ class LocationRecordingService : Service() {
             }
             LocationServices.getGeofencingClient(this).removeGeofences(listOf(GEOFENCE_ID))
         }
+        running = false
         super.onDestroy()
     }
 
@@ -139,12 +143,15 @@ class LocationRecordingService : Service() {
         fused.removeLocationUpdates(callback)
         when (next) {
             TrackingMode.MOVING -> {
+                if (changed || reason == "start") movingSince = Instant.now()
                 anchor = null
                 LocationServices.getGeofencingClient(this).removeGeofences(listOf(GEOFENCE_ID))
                 val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10_000)
                     .setMinUpdateDistanceMeters(20f)
                     .build()
                 fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
+                    .addOnFailureListener { LocationRecording.writeEvent(this, "recorder_error", "location_request: ${it.message}", mode, motion) }
+                    .addOnFailureListener { LocationRecording.writeEvent(this, "recorder_error", "location_request: ${it.message}", mode, motion) }
                 handler.removeCallbacks(stationaryCheck)
                 handler.postDelayed(stationaryCheck, 60_000)
             }
@@ -164,7 +171,8 @@ class LocationRecordingService : Service() {
     @SuppressLint("MissingPermission") // hasBackgroundLocation で確かめてから呼ぶ
     private fun addStayGeofence() {
         val center = anchor ?: return
-        if (!LocationRecording.hasBackgroundLocation(this)) return
+        // ジオフェンスには常に許可と正確な位置の両方が要る
+        if (!LocationRecording.hasBackgroundLocation(this) || !LocationRecording.hasFineLocation(this)) return
         val geofence = Geofence.Builder()
             .setRequestId(GEOFENCE_ID)
             .setCircularRegion(center.coordinate.latitude, center.coordinate.longitude, 150f)
@@ -192,7 +200,7 @@ class LocationRecordingService : Service() {
 
     private fun checkStationary() {
         if (mode != TrackingMode.MOVING) return
-        if (TrackingDecision.shouldEnterMonitoring(recent.toList(), Instant.now(), movingByMotion)) {
+        if (TrackingDecision.shouldEnterMonitoring(recent.toList(), Instant.now(), movingByMotion, movingSince)) {
             setMode(TrackingMode.MONITORING, "stationary")
         }
     }
@@ -211,7 +219,7 @@ class LocationRecordingService : Service() {
             courseDeg = if (location.hasBearing()) location.bearing.toDouble() else null,
             source = "fused",
         )
-        store.append(observation)
+        if (!store.append(observation)) Log.w("LocationRecording", "Keeping an observation in memory after a failed append")
         if (mode == TrackingMode.MONITORING && TrackingDecision.shouldResumeMoving(anchor, fix)) {
             setMode(TrackingMode.MOVING, "location")
         } else {
@@ -240,6 +248,10 @@ class LocationRecordingService : Service() {
             val intent = Intent(context, LocationEventReceiver::class.java).setAction(action)
             return PendingIntent.getBroadcast(context, action.hashCode(), intent, flags)
         }
+
+        /** 記録サービスが動いているか。同じプロセスの receiver と画面が参照する */
+        @Volatile var running = false
+            private set
 
         fun notifyResumeNeeded(context: Context) {
             if (!LocationRecording.hasNotifications(context)) return

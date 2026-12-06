@@ -117,10 +117,37 @@ class LocationLogTest {
     fun monitoringStartsOnlyAfterStayingPutWithoutMotion() {
         val now = Instant.now()
         fun fix(minutesAgo: Long, offset: Double = 0.0) = TrackingDecision.Fix(Coordinate(35 + offset, 139.0), now.minusSeconds(minutesAgo * 60))
+        val movedAt = now.minusSeconds(7 * 60)
         val still = listOf(fix(6), fix(6, 0.0001))
-        assertTrue(TrackingDecision.shouldEnterMonitoring(still, now, null))
-        assertFalse(TrackingDecision.shouldEnterMonitoring(still, now, true))
-        assertFalse(TrackingDecision.shouldEnterMonitoring(listOf(fix(6, 0.01), fix(3)), now, false))
+        assertTrue(TrackingDecision.shouldEnterMonitoring(still, now, null, movedAt))
+        assertFalse(TrackingDecision.shouldEnterMonitoring(still, now, true, movedAt))
+        assertFalse(TrackingDecision.shouldEnterMonitoring(listOf(fix(6, 0.01), fix(3)), now, false, movedAt))
+        // 移動へ切り替えた直後に届いた古いキャッシュの地点では、監視へ戻らない
+        assertFalse(TrackingDecision.shouldEnterMonitoring(still, now, null, now.minusSeconds(60)))
+    }
+
+    @Test
+    fun modeChangesAfterTheLastPointDecideWhetherTheStayContinues() {
+        val settled = listOf(observation(at(0)), observation(at(6)), event("tracking_mode_changed", at(7), TrackingMode.MONITORING))
+        assertEquals(listOf(SegmentKind.Stay(true)), LocationTimeline.segments(settled, at(60)).map { it.kind })
+        val left = listOf(
+            observation(at(0), mode = TrackingMode.MONITORING), observation(at(6), mode = TrackingMode.MONITORING),
+            event("tracking_mode_changed", at(10), TrackingMode.MOVING),
+        )
+        val segments = LocationTimeline.segments(left, at(60))
+        assertEquals(listOf(SegmentKind.Stay(true), SegmentKind.Gap), segments.map { it.kind })
+        assertEquals(listOf(at(10), at(60)), segments.map { it.end })
+    }
+
+    @Test
+    fun theDayStartsWithWhatWasGoingOnAtMidnight() {
+        val previousDay = listOf(observation(at(-60)), observation(at(-50)), event("tracking_mode_changed", at(-48), TrackingMode.MONITORING))
+        val segments = LocationTimeline.segments(listOf(observation(at(480), mode = TrackingMode.MONITORING)), previousDay, t0, at(540))
+        assertEquals(listOf(SegmentKind.Stay(true)), segments.map { it.kind })
+        assertEquals(t0, segments.first().start)
+        val stopped = LocationTimeline.segments(emptyList(), listOf(event("recording_stopped", at(-1))), t0, at(60))
+        assertEquals(listOf(SegmentKind.Off), stopped.map { it.kind })
+        assertEquals(t0, stopped.first().start)
     }
 
     @Test

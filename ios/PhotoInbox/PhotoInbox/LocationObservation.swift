@@ -20,6 +20,8 @@ struct LocationObservation: Codable, Equatable, Sendable {
   var platform = "ios"
   var kind: Kind
   var recordedAt: Date
+  /// 端末が観測を受け取った時刻。visit などは取得から遅れて届く
+  var receivedAt: Date?
   var timeZone: String
   var utcOffsetSeconds: Int
   var latitude: Double?
@@ -42,6 +44,7 @@ struct LocationObservation: Codable, Equatable, Sendable {
     case deviceID = "device_id"
     case platform, kind
     case recordedAt = "recorded_at"
+    case receivedAt = "received_at"
     case timeZone = "time_zone"
     case utcOffsetSeconds = "utc_offset_seconds"
     case latitude, longitude

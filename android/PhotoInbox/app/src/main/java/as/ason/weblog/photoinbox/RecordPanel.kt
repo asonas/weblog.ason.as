@@ -85,11 +85,14 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
         addView(dates)
         addView(mapContainer, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         addView(ScrollView(activity).apply { addView(rows) }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        toggle.setOnClickListener { if (LocationRecording.isRecording(activity)) stop() else startRecording() }
+        toggle.setOnClickListener { if (LocationRecording.isRecording(activity) && LocationRecordingService.running) stop() else startRecording() }
         shareButton.setOnClickListener { share() }
         deleteButton.setOnClickListener {
             AlertDialog.Builder(activity).setMessage("この日の記録を削除しますか？").setNegativeButton("キャンセル", null)
-                .setPositiveButton("削除") { _, _ -> store.delete(dayKey()) }.show()
+                .setPositiveButton("削除") { _, _ ->
+                    store.delete(dayKey())
+                    File(activity.cacheDir, SHARE_DIRECTORY).listFiles()?.filter { it.name.startsWith(dayKey()) }?.forEach { it.delete() }
+                }.show()
         }
         activity.lifecycleScope.launch {
             activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -100,7 +103,14 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
         }
         activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) { mapView?.onStart() }
-            override fun onResume(owner: LifecycleOwner) { mapView?.onResume(); render() }
+            override fun onResume(owner: LifecycleOwner) {
+                mapView?.onResume()
+                // 再起動の後に常に許可が無く再開できなかった記録は、前面に来た時に再開する
+                if (LocationRecording.isRecording(activity) && !LocationRecordingService.running && LocationRecording.hasForegroundLocation(activity)) {
+                    LocationRecordingService.start(activity, "app_opened")
+                }
+                render()
+            }
             override fun onPause(owner: LifecycleOwner) { mapView?.onPause() }
             override fun onStop(owner: LifecycleOwner) { mapView?.onStop() }
             override fun onDestroy(owner: LifecycleOwner) { mapView?.onDestroy() }
@@ -110,6 +120,7 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
 
     /** タブを開いた時に呼ぶ。地図は表示する時まで作らない */
     fun onShown() {
+        reload()
         if (mapView != null) return
         MapLibre.getInstance(activity)
         val view = MapView(activity)
@@ -143,10 +154,12 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
     }
 
     private fun reload() {
+        // 写真・メモを開いている間は日別ログを読み直さない
+        if (visibility != View.VISIBLE) return
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val until = if (day == today) Instant.now() else day.plusDays(1).atStartOfDay(zone).toInstant()
-        segments = LocationTimeline.segments(store.observations(dayKey()), until)
+        segments = LocationTimeline.segments(store.observations(dayKey()), store.observations(day.minusDays(1).toString()), day.atStartOfDay(zone).toInstant(), until)
         if (segments.none { it.id == selected }) selected = null
         render()
         drawMap(fit = false)
@@ -154,16 +167,20 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
 
     private fun render() {
         val recording = LocationRecording.isRecording(activity)
-        toggle.text = if (recording) "記録を停止" else "記録を開始"
+        toggle.text = when {
+            !recording -> "記録を開始"
+            LocationRecordingService.running -> "記録を停止"
+            else -> "記録を再開"
+        }
         val today = LocalDate.now()
         dateLabel.text = day.format(DateTimeFormatter.ofPattern("M月d日（E）", Locale.JAPAN))
         nextDay.isEnabled = day < today
         val hasFile = store.file(dayKey()).exists()
         shareButton.isEnabled = hasFile
         deleteButton.isEnabled = hasFile
-        val last = store.observations(today.toString()).lastOrNull { it.kind == ObservationKind.LOCATION }
+        val last = listOf(today, today.minusDays(1)).firstNotNullOfOrNull { date -> store.observations(date.toString()).lastOrNull { it.kind == ObservationKind.LOCATION } }
         status.text = buildList {
-            add(last?.let { "最終観測: ${TIME.format(it.recordedAt.atZone(ZoneId.systemDefault()))}" } ?: "最終観測: 今日はまだありません")
+            add(last?.let { "最終観測: ${TIME.format(it.recordedAt.atZone(ZoneId.systemDefault()))}" } ?: "最終観測: 昨日から今日はまだありません")
             if (recording) {
                 if (!LocationRecording.hasForegroundLocation(activity)) add("位置情報が許可されていません。写真とメモはそのまま使えます。")
                 else if (!LocationRecording.hasBackgroundLocation(activity)) add("位置情報が「アプリの使用中のみ」です。再起動の後に自動で再開できません。設定で「常に許可」を選んでください。")
@@ -278,7 +295,7 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
         val source = store.file(dayKey())
         if (!source.exists()) return
         // FileProvider は noBackupFilesDir を公開できないので、キャッシュに写してから渡す
-        val directory = File(activity.cacheDir, "location-share").apply { mkdirs() }
+        val directory = File(activity.cacheDir, SHARE_DIRECTORY).apply { mkdirs() }
         val copy = File(directory, "${dayKey()}-${LocationRecording.deviceId(activity).take(8)}.jsonl")
         source.copyTo(copy, overwrite = true)
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.locationlog", copy)
@@ -287,6 +304,7 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
     }
 
     companion object {
+        private const val SHARE_DIRECTORY = "location-share"
         private const val MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
         private const val SOURCE_ALL = "segments"
         private const val SOURCE_SELECTED = "selected"

@@ -13,8 +13,27 @@ class LocationLogStore(val directory: File) {
 
     fun file(day: String) = File(directory, "$day.jsonl")
 
+    /** ファイルに書けなかった観測。次の追記で書き出す */
+    private val pending = mutableListOf<LocationObservation>()
+
+    /** 書けなかった時は false を返し、観測は `pending` に残す */
     @Synchronized
-    fun append(observation: LocationObservation) {
+    fun append(observation: LocationObservation): Boolean {
+        pending += observation
+        return try {
+            while (pending.isNotEmpty()) {
+                write(pending.first())
+                pending.removeAt(0)
+            }
+            true
+        } catch (_: java.io.IOException) {
+            false
+        } finally {
+            changes.value += 1
+        }
+    }
+
+    private fun write(observation: LocationObservation) {
         directory.mkdirs()
         val file = file(observation.dayKey)
         var line = LocationObservation.json.encodeToString(LocationObservation.serializer(), observation) + "\n"
@@ -29,21 +48,25 @@ class LocationLogStore(val directory: File) {
             output.write(line.toByteArray())
             output.fd.sync()
         }
-        changes.value += 1
     }
 
     /** 指定日の観測を時刻順に返す。読めない行は読み飛ばす */
     @Synchronized
     fun observations(day: String): List<LocationObservation> {
         val file = file(day)
-        if (!file.exists()) return emptyList()
-        return file.readLines().mapNotNull { line ->
-            runCatching { LocationObservation.json.decodeFromString(LocationObservation.serializer(), line) }.getOrNull()
-        }.sortedBy { it.recordedAt }
+        val written = if (file.exists()) {
+            file.readLines().mapNotNull { line ->
+                runCatching { LocationObservation.json.decodeFromString(LocationObservation.serializer(), line) }.getOrNull()
+            }
+        } else {
+            emptyList()
+        }
+        return (written + pending.filter { it.dayKey == day }).sortedBy { it.recordedAt }
     }
 
     @Synchronized
     fun delete(day: String) {
+        pending.removeAll { it.dayKey == day }
         file(day).delete()
         changes.value += 1
     }

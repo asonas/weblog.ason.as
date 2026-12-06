@@ -22,14 +22,19 @@ final class LocationRecorder: NSObject {
   @ObservationIgnored private var motion: CMMotionActivity?
   @ObservationIgnored private var recent: [CLLocation] = []
   @ObservationIgnored private var anchor: CLLocation?
-  @ObservationIgnored private var monitor: CLMonitor?
+  @ObservationIgnored private var movingSince = Date.distantPast
+  /// 同じ名前の CLMonitor は同時に1つしか開けないので、開いた物をアプリの終了まで使い続ける
+  @ObservationIgnored private var monitor: Task<CLMonitor, Never>?
   @ObservationIgnored private var monitorEvents: Task<Void, Never>?
+  /// 滞在点の条件の追加と削除を、呼んだ順に適用する
+  @ObservationIgnored private var monitorUpdate: Task<Void, Never>?
   @ObservationIgnored private var stationaryCheck: Timer?
   @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
   private static let recordingKey = "location-recording"
   private static let deviceKey = "location-device-id"
-  private static let monitorName = "weblog-location-stay"
+  // CLMonitor の名前は英数字に限る
+  private static let monitorName = "weblogLocationStay"
   private static let stayCondition = "stay"
 
   let deviceID: String
@@ -45,6 +50,13 @@ final class LocationRecorder: NSObject {
     }
     isRecording = defaults.bool(forKey: Self.recordingKey)
     authorization = manager.authorizationStatus
+    let today = Date()
+    let days = [today, today.addingTimeInterval(-86_400)].map {
+      LocationObservation.dayKey(for: $0, in: .current)
+    }
+    lastObservationAt =
+      days.lazy.compactMap { store.observations(on: $0).last { $0.kind == .location }?.recordedAt }
+      .first
     super.init()
     manager.delegate = self
     manager.desiredAccuracy = kCLLocationAccuracyBest
@@ -57,7 +69,8 @@ final class LocationRecorder: NSObject {
         forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main
       ) { [weak self] _ in
         MainActor.assumeIsolated {
-          self?.writeEvent(
+          guard let self, self.isRecording else { return }
+          self.writeEvent(
             "low_power_changed",
             detail: ProcessInfo.processInfo.isLowPowerModeEnabled ? "on" : "off")
         }
@@ -106,12 +119,7 @@ final class LocationRecorder: NSObject {
     motionManager.stopActivityUpdates()
     stationaryCheck?.invalidate()
     stationaryCheck = nil
-    monitorEvents?.cancel()
-    monitorEvents = nil
-    if let monitor {
-      Task { await monitor.remove(Self.stayCondition) }
-    }
-    monitor = nil
+    updateStayCondition(nil)
     recent = []
     anchor = nil
   }
@@ -142,14 +150,20 @@ final class LocationRecorder: NSObject {
     setMode(.moving, reason: "start")
   }
 
+  private func openMonitor() -> Task<CLMonitor, Never> {
+    if let monitor { return monitor }
+    let opening = Task { await CLMonitor(Self.monitorName) }
+    monitor = opening
+    return opening
+  }
+
   private func startMonitorEvents() {
     guard monitorEvents == nil else { return }
+    let opening = openMonitor()
     monitorEvents = Task { [weak self] in
-      let monitor = await CLMonitor(Self.monitorName)
-      await MainActor.run { self?.monitor = monitor }
+      let monitor = await opening.value
       do {
         for try await event in await monitor.events {
-          if Task.isCancelled { return }
           let state = event.state
           await MainActor.run { self?.monitorEvent(unsatisfied: state == .unsatisfied) }
         }
@@ -157,6 +171,24 @@ final class LocationRecorder: NSObject {
         await MainActor.run {
           self?.writeEvent("recorder_error", detail: "monitor: \(error.localizedDescription)")
         }
+      }
+      // 購読が終わったら、次の startServices で購読し直す
+      await MainActor.run { self?.monitorEvents = nil }
+    }
+  }
+
+  private func updateStayCondition(_ center: CLLocationCoordinate2D?) {
+    guard let opening = monitor else { return }
+    let previous = monitorUpdate
+    monitorUpdate = Task {
+      await previous?.value
+      let monitor = await opening.value
+      if let center {
+        await monitor.add(
+          CLMonitor.CircularGeographicCondition(center: center, radius: 150),
+          identifier: Self.stayCondition, assuming: .satisfied)
+      } else {
+        await monitor.remove(Self.stayCondition)
       }
     }
   }
@@ -182,8 +214,9 @@ final class LocationRecorder: NSObject {
     switch mode {
     case .moving:
       manager.startUpdatingLocation()
+      if changed || reason == "start" { movingSince = Date() }
       anchor = nil
-      if let monitor { Task { await monitor.remove(Self.stayCondition) } }
+      updateStayCondition(nil)
       if stationaryCheck == nil {
         stationaryCheck = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) {
           [weak self] _ in
@@ -195,14 +228,7 @@ final class LocationRecorder: NSObject {
       stationaryCheck?.invalidate()
       stationaryCheck = nil
       anchor = recent.last
-      if let monitor, let center = anchor?.coordinate {
-        Task {
-          await monitor.add(
-            CLMonitor.CircularGeographicCondition(center: center, radius: 150),
-            identifier: Self.stayCondition,
-            assuming: .satisfied)
-        }
-      }
+      if let center = anchor?.coordinate { updateStayCondition(center) }
     }
     if changed || reason == "start" {
       writeEvent("tracking_mode_changed", detail: reason, mode: mode)
@@ -214,7 +240,9 @@ final class LocationRecorder: NSObject {
     let isMoving = motion.map {
       !$0.stationary && ($0.walking || $0.running || $0.cycling || $0.automotive)
     }
-    if TrackingDecision.shouldEnterMonitoring(recent: recent, now: Date(), isMoving: isMoving) {
+    if TrackingDecision.shouldEnterMonitoring(
+      recent: recent, now: Date(), isMoving: isMoving, since: movingSince)
+    {
       setMode(.monitoring, reason: "stationary")
     }
   }
@@ -265,6 +293,7 @@ final class LocationRecorder: NSObject {
     var observation = LocationObservation(
       deviceID: deviceID, kind: kind, recordedAt: date,
       lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled)
+    observation.receivedAt = Date()
     observation.trackingMode = trackingMode
     observation.motion = motion.map(motionName) ?? "unknown"
     let battery = UIDevice.current.batteryLevel
@@ -284,11 +313,12 @@ final class LocationRecorder: NSObject {
     do {
       try store.append(observation)
       error = ""
+      if observation.kind == .location {
+        lastObservationAt = max(
+          lastObservationAt ?? observation.recordedAt, observation.recordedAt)
+      }
     } catch {
       self.error = "記録を端末に書き込めません。書き込めるようになるまで保持します。"
-    }
-    if observation.kind == .location {
-      lastObservationAt = max(lastObservationAt ?? observation.recordedAt, observation.recordedAt)
     }
     revision += 1
   }

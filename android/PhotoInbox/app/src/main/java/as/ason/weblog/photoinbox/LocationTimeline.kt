@@ -50,6 +50,12 @@ object LocationTimeline {
         val time: Instant get() = observation.recordedAt
     }
 
+    /** 前日の観測も解釈して、日付をまたいで続く記録オフや滞在を表示日の始まりから示す */
+    fun segments(observations: List<LocationObservation>, previousDay: List<LocationObservation>, dayStart: Instant, until: Instant) =
+        segments(previousDay + observations, until)
+            .filter { it.end > dayStart }
+            .map { if (it.start < dayStart) it.copy(start = dayStart) else it }
+
     /** `until` は表示する範囲の終わり。当日なら現在時刻、過去の日ならその日の終わりを渡す */
     fun segments(observations: List<LocationObservation>, until: Instant): List<TimelineSegment> {
         val segments = mutableListOf<TimelineSegment>()
@@ -87,6 +93,9 @@ object LocationTimeline {
             if (observation.kind != ObservationKind.LOCATION || (observation.horizontalAccuracyM ?: 0.0) > MAXIMUM_ACCURACY_M) return@mapNotNull null
             Point(observation, Coordinate(latitude, longitude))
         }
+        val modeChanges = observations.mapNotNull { observation ->
+            observation.trackingMode?.takeIf { observation.event == "tracking_mode_changed" }?.let { observation.recordedAt to it }
+        }
         val monitoringSwitches = observations
             .filter { it.event == "tracking_mode_changed" && it.trackingMode == TrackingMode.MONITORING }
             .map { it.recordedAt }
@@ -106,6 +115,16 @@ object LocationTimeline {
             if (a.coordinate.distanceTo(b.coordinate) > STAY_RADIUS_M) return false
             if (a.observation.trackingMode == TrackingMode.MONITORING || a.observation.source == "visit_arrival" || b.observation.source == "visit_departure") return true
             return monitoringSwitches.any { it >= a.time && it <= b.time }
+        }
+
+        // 最後の観測の後も監視中なら滞在が続いている。監視中に移動へ切り替えた時刻で滞在を打ち切る
+        fun ongoingEnd(tail: Point): Instant? {
+            var monitoring = tail.observation.trackingMode == TrackingMode.MONITORING || tail.observation.source == "visit_arrival"
+            for ((time, mode) in modeChanges) {
+                if (time <= tail.time) continue
+                if (mode == TrackingMode.MONITORING) monitoring = true else if (monitoring) return time
+            }
+            return if (monitoring) end else null
         }
 
         val clusters = mutableListOf<MutableList<Point>>()
@@ -150,9 +169,8 @@ object LocationTimeline {
                 previousStayEnd = null
                 segments += TimelineSegment(SegmentKind.Gap, previous.time, head.time, emptyList(), previous.observation.lowPowerMode || head.observation.lowPowerMode)
             }
-            val ongoing = index == clusters.lastIndex &&
-                (tail.observation.trackingMode == TrackingMode.MONITORING || tail.observation.source == "visit_arrival")
-            val stayEnd = if (ongoing) maxOf(tail.time, end) else tail.time
+            val ongoing = if (index == clusters.lastIndex) ongoingEnd(tail) else null
+            val stayEnd = if (ongoing != null) maxOf(tail.time, ongoing) else tail.time
             if (Duration.between(head.time, stayEnd) >= MINIMUM_STAY) {
                 flushMove(head)
                 val arrived = cluster.any { it.observation.source == "visit_arrival" }
@@ -183,11 +201,13 @@ object TrackingDecision {
     data class Fix(val coordinate: Coordinate, val time: Instant, val accuracyM: Double = 0.0)
 
     /** `recent` は直近の観測（古い順）。最新の地点から半径内に `STATIONARY_DURATION` 以上居て、モーションが移動を示していなければ true */
-    fun shouldEnterMonitoring(recent: List<Fix>, now: Instant, isMoving: Boolean?): Boolean {
+    /** `since` は移動へ切り替えた時刻。それより前の観測（キャッシュされた古い地点を含む）は判定に使わない */
+    fun shouldEnterMonitoring(recent: List<Fix>, now: Instant, isMoving: Boolean?, since: Instant): Boolean {
         if (isMoving == true) return false
-        val latest = recent.lastOrNull() ?: return false
+        val fixes = recent.filter { it.time >= since }
+        val latest = fixes.lastOrNull() ?: return false
         var stayedSince = latest.time
-        for (fix in recent.asReversed()) {
+        for (fix in fixes.asReversed()) {
             if (fix.coordinate.distanceTo(latest.coordinate) > STATIONARY_RADIUS_M) break
             stayedSince = fix.time
         }

@@ -38,6 +38,11 @@ final class LocationLogStore {
     let manager = FileManager.default
     if !manager.fileExists(atPath: file.path) {
       try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+      // 位置の履歴を iCloud バックアップで端末の外へ出さない
+      var excluded = directory
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try excluded.setResourceValues(values)
       try line.write(
         to: file,
         options: [.withoutOverwriting, .completeFileProtectionUntilFirstUserAuthentication])

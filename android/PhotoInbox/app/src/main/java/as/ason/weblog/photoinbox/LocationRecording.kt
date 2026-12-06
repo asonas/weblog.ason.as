@@ -33,7 +33,11 @@ object LocationRecording {
     }
 
     fun start(context: Context) {
-        if (isRecording(context)) return
+        if (isRecording(context)) {
+            // 再起動の後に再開できなかった記録を、前面から再開する
+            if (!LocationRecordingService.running) LocationRecordingService.start(context, "app_opened")
+            return
+        }
         preferences(context).edit().putBoolean(RECORDING, true).commit()
         writeEvent(context, "recording_started", permissionSummary(context))
         LocationRecordingService.start(context, LocationRecordingService.REASON_USER)
@@ -51,6 +55,7 @@ object LocationRecording {
             trackingMode = mode,
             motion = motion,
             batteryLevel = batteryLevel(context),
+            receivedAt = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS),
         )
 
     fun writeEvent(context: Context, name: String, detail: String?, mode: TrackingMode? = null, motion: String? = null) {
@@ -77,6 +82,8 @@ object LocationRecording {
 
     fun hasForegroundLocation(context: Context) =
         granted(context, Manifest.permission.ACCESS_FINE_LOCATION) || granted(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+
+    fun hasFineLocation(context: Context) = granted(context, Manifest.permission.ACCESS_FINE_LOCATION)
 
     /** API 28 以前は前景の位置権限にバックグラウンドの利用も含まれる */
     fun hasBackgroundLocation(context: Context) = hasForegroundLocation(context) &&

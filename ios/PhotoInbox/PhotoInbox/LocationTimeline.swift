@@ -44,6 +44,19 @@ enum LocationTimeline {
     var time: Date { observation.recordedAt }
   }
 
+  /// 前日の観測も解釈して、日付をまたいで続く記録オフや滞在を表示日の始まりから示す
+  static func segments(
+    from observations: [LocationObservation], previousDay: [LocationObservation], dayStart: Date,
+    until: Date
+  ) -> [TimelineSegment] {
+    segments(from: previousDay + observations, until: until).compactMap { segment in
+      guard segment.end > dayStart else { return nil }
+      var clipped = segment
+      clipped.start = max(segment.start, dayStart)
+      return clipped
+    }
+  }
+
   /// `until` は表示する範囲の終わり。当日なら現在時刻、過去の日ならその日の終わりを渡す
   static func segments(from observations: [LocationObservation], until: Date) -> [TimelineSegment] {
     let sorted = observations.sorted { $0.recordedAt < $1.recordedAt }
@@ -145,10 +158,24 @@ enum LocationTimeline {
       clusters.append([point])
     }
 
-    let isLastClusterOngoing = { (cluster: [Point]) -> Bool in
-      guard let tail = cluster.last else { return false }
-      return tail.observation.trackingMode == .monitoring
-        || tail.observation.source == "visit_arrival"
+    let modeChanges = observations.compactMap { observation -> (Date, TrackingMode)? in
+      guard observation.event == "tracking_mode_changed", let mode = observation.trackingMode else {
+        return nil
+      }
+      return (observation.recordedAt, mode)
+    }
+    // 最後の観測の後も監視中なら滞在が続いている。監視中に移動へ切り替えた時刻で滞在を打ち切る
+    func ongoingEnd(after tail: Point) -> Date? {
+      var monitoring =
+        tail.observation.trackingMode == .monitoring || tail.observation.source == "visit_arrival"
+      for (time, mode) in modeChanges where time > tail.time {
+        if mode == .monitoring {
+          monitoring = true
+        } else if monitoring {
+          return time
+        }
+      }
+      return monitoring ? end : nil
     }
 
     var moving: [Point] = []
@@ -182,7 +209,7 @@ enum LocationTimeline {
       }
       let isLast = index == clusters.count - 1
       var stayEnd = tail.time
-      if isLast && isLastClusterOngoing(cluster) { stayEnd = max(stayEnd, end) }
+      if isLast, let ongoing = ongoingEnd(after: tail) { stayEnd = max(stayEnd, ongoing) }
       if stayEnd.timeIntervalSince(head.time) >= minimumStay {
         flushMove(until: head)
         let arrived = cluster.contains { $0.observation.source == "visit_arrival" }
@@ -216,7 +243,11 @@ enum TrackingDecision {
   static let stationaryRadius: CLLocationDistance = 50
 
   /// `recent` は直近の観測（古い順）。最新の地点から半径内に `stationaryDuration` 以上居て、モーションが移動を示していなければ true
-  static func shouldEnterMonitoring(recent: [CLLocation], now: Date, isMoving: Bool?) -> Bool {
+  /// `since` は移動へ切り替えた時刻。それより前の観測（キャッシュされた古い地点を含む）は判定に使わない
+  static func shouldEnterMonitoring(
+    recent: [CLLocation], now: Date, isMoving: Bool?, since: Date
+  ) -> Bool {
+    let recent = recent.filter { $0.timestamp >= since }
     guard isMoving != true, let latest = recent.last else { return false }
     var stayedSince = latest.timestamp
     for location in recent.reversed() {

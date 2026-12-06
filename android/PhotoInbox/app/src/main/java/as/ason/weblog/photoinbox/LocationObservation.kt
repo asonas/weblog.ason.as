@@ -34,6 +34,8 @@ data class LocationObservation(
     val platform: String = "android",
     val kind: ObservationKind,
     @SerialName("recorded_at") @Serializable(with = InstantSerializer::class) val recordedAt: Instant,
+    // 端末が観測を受け取った時刻。バッチ配信の位置は取得から遅れて届く
+    @SerialName("received_at") @Serializable(with = InstantSerializer::class) val receivedAt: Instant? = null,
     @SerialName("time_zone") val timeZone: String,
     @SerialName("utc_offset_seconds") val utcOffsetSeconds: Int,
     val latitude: Double? = null,
