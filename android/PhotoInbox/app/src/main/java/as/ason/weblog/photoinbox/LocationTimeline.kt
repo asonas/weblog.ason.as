@@ -31,7 +31,9 @@ data class TimelineSegment(
     val kind: SegmentKind,
     val start: Instant,
     val end: Instant,
-    val coordinates: List<Coordinate>,
+    val coordinates: List<Coordinate> = emptyList(),
+    /** `coordinates` と同じ順の観測時刻 */
+    val coordinateTimes: List<Instant> = emptyList(),
     val lowPower: Boolean,
 ) {
     val id get() = "${start.toEpochMilli()}-$kind"
@@ -46,15 +48,37 @@ object LocationTimeline {
     val MAXIMUM_GAP: Duration = Duration.ofMinutes(15)
     const val MAXIMUM_ACCURACY_M = 200.0
 
-    private class Point(val observation: LocationObservation, val coordinate: Coordinate) {
-        val time: Instant get() = observation.recordedAt
+    private class Point(val observation: LocationObservation, val coordinate: Coordinate, val time: Instant = observation.recordedAt)
+
+    /** 監視の始まりと終わりを示す event */
+    private enum class Signal { MONITORING, MOVING, LOST }
+
+    private fun signal(observation: LocationObservation): Signal? = when (observation.event) {
+        "tracking_mode_changed" -> when (observation.trackingMode) {
+            TrackingMode.MONITORING -> Signal.MONITORING
+            TrackingMode.MOVING -> Signal.MOVING
+            null -> null
+        }
+        "resume_blocked" -> Signal.LOST
+        // iOS は denied・restricted、Android は location=denied を含む権限の一覧を detail に書く
+        "authorization_changed" -> observation.detail.orEmpty().let {
+            if (it == "denied" || it == "restricted" || it.contains("location=denied")) Signal.LOST else null
+        }
+        else -> null
     }
 
-    /** 前日の観測も解釈して、日付をまたいで続く記録オフや滞在を表示日の始まりから示す */
-    fun segments(observations: List<LocationObservation>, previousDay: List<LocationObservation>, dayStart: Instant, until: Instant) =
-        segments(previousDay + observations, until)
+    /** 前の日の観測も解釈して、日付をまたいで続く記録オフや滞在を表示日の始まりから示す。`earlier` には表示日より前で最後に記録がある日の観測を渡す */
+    fun segments(observations: List<LocationObservation>, earlier: List<LocationObservation>, dayStart: Instant, until: Instant) =
+        segments(earlier + observations, until)
             .filter { it.end > dayStart }
-            .map { if (it.start < dayStart) it.copy(start = dayStart) else it }
+            .map { segment ->
+                val kept = segment.coordinateTimes.indices.filter { segment.coordinateTimes[it] >= dayStart }
+                segment.copy(
+                    start = maxOf(segment.start, dayStart),
+                    coordinates = kept.map { segment.coordinates[it] },
+                    coordinateTimes = kept.map { segment.coordinateTimes[it] },
+                )
+            }
 
     /** `until` は表示する範囲の終わり。当日なら現在時刻、過去の日ならその日の終わりを渡す */
     fun segments(observations: List<LocationObservation>, until: Instant): List<TimelineSegment> {
@@ -65,7 +89,7 @@ object LocationTimeline {
         for (observation in observations.sortedBy { it.recordedAt }) {
             when (observation.event) {
                 "recording_started" -> {
-                    offStart?.let { segments += TimelineSegment(SegmentKind.Off, it, observation.recordedAt, emptyList(), false) }
+                    offStart?.let { segments += TimelineSegment(SegmentKind.Off, it, observation.recordedAt, lowPower = false) }
                     offStart = null
                     if (sessionStart == null) sessionStart = observation.recordedAt
                 }
@@ -79,7 +103,7 @@ object LocationTimeline {
             }
         }
         val off = offStart
-        if (off != null) segments += TimelineSegment(SegmentKind.Off, off, maxOf(off, until), emptyList(), false)
+        if (off != null) segments += TimelineSegment(SegmentKind.Off, off, maxOf(off, until), lowPower = false)
         else segments += interpret(session, sessionStart, until)
         return segments.sortedBy { it.start }
     }
@@ -93,38 +117,33 @@ object LocationTimeline {
             if (observation.kind != ObservationKind.LOCATION || (observation.horizontalAccuracyM ?: 0.0) > MAXIMUM_ACCURACY_M) return@mapNotNull null
             Point(observation, Coordinate(latitude, longitude))
         }
-        val modeChanges = observations.mapNotNull { observation ->
-            observation.trackingMode?.takeIf { observation.event == "tracking_mode_changed" }?.let { observation.recordedAt to it }
-        }
-        val monitoringSwitches = observations
-            .filter { it.event == "tracking_mode_changed" && it.trackingMode == TrackingMode.MONITORING }
-            .map { it.recordedAt }
+        val signals = observations.mapNotNull { observation -> signal(observation)?.let { observation.recordedAt to it } }
         val segments = mutableListOf<TimelineSegment>()
         val first = points.firstOrNull()
-        val last = points.lastOrNull()
-        if (first == null || last == null) {
-            if (start != null && longer(start, end, MAXIMUM_GAP)) segments += TimelineSegment(SegmentKind.Gap, start, end, emptyList(), false)
+        if (first == null) {
+            if (start != null && longer(start, end, MAXIMUM_GAP)) segments += TimelineSegment(SegmentKind.Gap, start, end, lowPower = false)
             return segments
         }
         if (start != null && longer(start, first.time, MAXIMUM_GAP)) {
-            segments += TimelineSegment(SegmentKind.Gap, start, first.time, emptyList(), first.observation.lowPowerMode)
+            segments += TimelineSegment(SegmentKind.Gap, start, first.time, lowPower = first.observation.lowPowerMode)
         }
 
-        // 更新が来ない間隔のうち、低消費電力の監視に切り替えた後や visit の到着・出発の間は、同じ場所に居続けたとみなす
+        // 低消費電力の監視中は更新が来ないので、監視が続いた間は同じ場所に居たとみなす。監視が続いた終わりの時刻を返す
+        fun monitoringUntil(point: Point, limit: Instant): Instant? {
+            var monitoring = point.observation.trackingMode == TrackingMode.MONITORING || point.observation.source == "visit_arrival"
+            for ((time, signal) in signals) {
+                if (time <= point.time || time > limit) continue
+                when (signal) {
+                    Signal.MONITORING -> monitoring = true
+                    Signal.MOVING, Signal.LOST -> if (monitoring) return time
+                }
+            }
+            return if (monitoring) limit else null
+        }
+
         fun continuesStay(a: Point, b: Point): Boolean {
             if (a.coordinate.distanceTo(b.coordinate) > STAY_RADIUS_M) return false
-            if (a.observation.trackingMode == TrackingMode.MONITORING || a.observation.source == "visit_arrival" || b.observation.source == "visit_departure") return true
-            return monitoringSwitches.any { it >= a.time && it <= b.time }
-        }
-
-        // 最後の観測の後も監視中なら滞在が続いている。監視中に移動へ切り替えた時刻で滞在を打ち切る
-        fun ongoingEnd(tail: Point): Instant? {
-            var monitoring = tail.observation.trackingMode == TrackingMode.MONITORING || tail.observation.source == "visit_arrival"
-            for ((time, mode) in modeChanges) {
-                if (time <= tail.time) continue
-                if (mode == TrackingMode.MONITORING) monitoring = true else if (monitoring) return time
-            }
-            return if (monitoring) end else null
+            return b.observation.source == "visit_departure" || monitoringUntil(a, b.time) == b.time
         }
 
         val clusters = mutableListOf<MutableList<Point>>()
@@ -143,51 +162,54 @@ object LocationTimeline {
             clusters += mutableListOf(point)
         }
 
-        var moving = mutableListOf<Pair<Instant, Point>>()
-        var previousStayEnd: Pair<Instant, Point>? = null
+        var moving = mutableListOf<Point>()
+        var previousStayEnd: Point? = null
         fun flushMove(next: Point?) {
             if (moving.isEmpty() && (previousStayEnd == null || next == null)) return
             val path = buildList {
                 previousStayEnd?.let { add(it) }
                 addAll(moving)
-                next?.let { add(it.time to it) }
+                next?.let { add(it) }
             }
             val head = path.firstOrNull()
             val tail = path.lastOrNull()
-            if (path.size >= 2 && head != null && tail != null && head.first < tail.first) {
-                segments += TimelineSegment(SegmentKind.Move, head.first, tail.first, path.map { it.second.coordinate }, path.any { it.second.observation.lowPowerMode })
+            if (path.size >= 2 && head != null && tail != null && head.time < tail.time) {
+                segments += TimelineSegment(SegmentKind.Move, head.time, tail.time, path.map { it.coordinate }, path.map { it.time }, path.any { it.observation.lowPowerMode })
             }
             moving = mutableListOf()
         }
 
+        var covered = first.time
+        var coveredBy: Point = first
         clusters.forEachIndexed { index, cluster ->
             val head = cluster.first()
             val tail = cluster.last()
-            val previous = clusters.getOrNull(index - 1)?.last()
-            if (previous != null && longer(previous.time, head.time, MAXIMUM_GAP)) {
+            if (index > 0 && longer(covered, head.time, MAXIMUM_GAP)) {
                 flushMove(null)
                 previousStayEnd = null
-                segments += TimelineSegment(SegmentKind.Gap, previous.time, head.time, emptyList(), previous.observation.lowPowerMode || head.observation.lowPowerMode)
+                segments += TimelineSegment(SegmentKind.Gap, covered, head.time, lowPower = coveredBy.observation.lowPowerMode || head.observation.lowPowerMode)
             }
-            val ongoing = if (index == clusters.lastIndex) ongoingEnd(tail) else null
-            val stayEnd = if (ongoing != null) maxOf(tail.time, ongoing) else tail.time
+            val limit = clusters.getOrNull(index + 1)?.first()?.time ?: end
+            val stayEnd = maxOf(tail.time, monitoringUntil(tail, limit) ?: tail.time)
             if (Duration.between(head.time, stayEnd) >= MINIMUM_STAY) {
                 flushMove(head)
                 val arrived = cluster.any { it.observation.source == "visit_arrival" }
                 val departed = cluster.any { it.observation.source == "visit_departure" }
                 segments += TimelineSegment(
                     SegmentKind.Stay(confirmed = !(arrived && !departed)), head.time, stayEnd,
-                    cluster.map { it.coordinate }, cluster.any { it.observation.lowPowerMode },
+                    cluster.map { it.coordinate }, cluster.map { it.time }, cluster.any { it.observation.lowPowerMode },
                 )
-                previousStayEnd = stayEnd to tail
+                previousStayEnd = Point(tail.observation, tail.coordinate, stayEnd)
+                covered = stayEnd
             } else {
-                moving.addAll(cluster.map { it.time to it })
+                moving.addAll(cluster)
+                covered = tail.time
             }
+            coveredBy = tail
         }
         flushMove(null)
-        val lastCovered = (segments.map { it.end } + last.time).max()
-        if (longer(lastCovered, end, MAXIMUM_GAP)) {
-            segments += TimelineSegment(SegmentKind.Gap, lastCovered, end, emptyList(), last.observation.lowPowerMode)
+        if (longer(covered, end, MAXIMUM_GAP)) {
+            segments += TimelineSegment(SegmentKind.Gap, covered, end, lowPower = coveredBy.observation.lowPowerMode)
         }
         return segments
     }

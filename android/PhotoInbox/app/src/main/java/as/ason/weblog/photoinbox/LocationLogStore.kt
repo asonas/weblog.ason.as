@@ -64,6 +64,13 @@ class LocationLogStore(val directory: File) {
         return (written + pending.filter { it.dayKey == day }).sortedBy { it.recordedAt }
     }
 
+    /** `day` より前で記録がある最後の日。日付をまたいで続く記録オフや滞在を知るために使う */
+    @Synchronized
+    fun latestDay(before: String): String? {
+        val days = (directory.list()?.filter { it.endsWith(".jsonl") }?.map { it.removeSuffix(".jsonl") } ?: emptyList()) + pending.map { it.dayKey }
+        return days.filter { it < before }.maxOrNull()
+    }
+
     @Synchronized
     fun delete(day: String) {
         pending.removeAll { it.dayKey == day }

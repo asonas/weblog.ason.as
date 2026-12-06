@@ -146,11 +146,10 @@ struct RecordView: View {
   private func reload() {
     let until =
       isToday ? Date() : (Calendar.current.date(byAdding: .day, value: 1, to: day) ?? day)
-    let previousDay = Calendar.current.date(byAdding: .day, value: -1, to: day) ?? day
     segments = LocationTimeline.segments(
       from: recorder.store.observations(on: dayKey),
-      previousDay: recorder.store.observations(
-        on: LocationObservation.dayKey(for: previousDay, in: .current)),
+      earlier: recorder.store.latestDay(before: dayKey).map { recorder.store.observations(on: $0) }
+        ?? [],
       dayStart: day, until: until)
     if let selection, !segments.contains(where: { $0.id == selection }) { self.selection = nil }
   }

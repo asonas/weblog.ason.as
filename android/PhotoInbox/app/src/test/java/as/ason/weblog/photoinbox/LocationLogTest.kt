@@ -97,7 +97,7 @@ class LocationLogTest {
             listOf(SegmentKind.Stay(true), SegmentKind.Move, SegmentKind.Stay(true), SegmentKind.Gap, SegmentKind.Move),
             segments.map { it.kind },
         )
-        assertEquals(listOf(at(0), at(40), at(52), at(58), at(120)), segments.map { it.start })
+        assertEquals(listOf(at(0), at(41), at(52), at(58), at(120)), segments.map { it.start })
         assertEquals(listOf(false, true, false, false, false), segments.map { it.lowPower })
     }
 
@@ -127,6 +127,24 @@ class LocationLogTest {
     }
 
     @Test
+    fun aStayEndsWhenMonitoringEndsEvenIfTheNextPointComesLater() {
+        val monitored = listOf(
+            observation(at(0)), event("tracking_mode_changed", at(5), TrackingMode.MONITORING),
+            event("tracking_mode_changed", at(540), TrackingMode.MOVING),
+        )
+        val away = LocationTimeline.segments(monitored + observation(at(541), latitude = 35.002), at(545))
+        assertEquals(listOf(SegmentKind.Stay(true), SegmentKind.Move), away.map { it.kind })
+        assertEquals(listOf(at(0), at(540)), away.map { it.start })
+        val backHome = LocationTimeline.segments(monitored + observation(at(570)), at(575))
+        assertEquals(listOf(SegmentKind.Stay(true), SegmentKind.Gap), backHome.map { it.kind })
+        assertEquals(listOf(at(540), at(570)), backHome.map { it.end })
+        val denied = event("authorization_changed", at(60)).copy(detail = "location=denied,activity=granted,notifications=granted")
+        val lost = LocationTimeline.segments(listOf(monitored[0], monitored[1], denied), at(120))
+        assertEquals(listOf(SegmentKind.Stay(true), SegmentKind.Gap), lost.map { it.kind })
+        assertEquals(listOf(at(60), at(120)), lost.map { it.end })
+    }
+
+    @Test
     fun modeChangesAfterTheLastPointDecideWhetherTheStayContinues() {
         val settled = listOf(observation(at(0)), observation(at(6)), event("tracking_mode_changed", at(7), TrackingMode.MONITORING))
         assertEquals(listOf(SegmentKind.Stay(true)), LocationTimeline.segments(settled, at(60)).map { it.kind })
@@ -145,6 +163,7 @@ class LocationLogTest {
         val segments = LocationTimeline.segments(listOf(observation(at(480), mode = TrackingMode.MONITORING)), previousDay, t0, at(540))
         assertEquals(listOf(SegmentKind.Stay(true)), segments.map { it.kind })
         assertEquals(t0, segments.first().start)
+        assertEquals(listOf(at(480)), segments.first().coordinateTimes)
         val stopped = LocationTimeline.segments(emptyList(), listOf(event("recording_stopped", at(-1))), t0, at(60))
         assertEquals(listOf(SegmentKind.Off), stopped.map { it.kind })
         assertEquals(t0, stopped.first().start)

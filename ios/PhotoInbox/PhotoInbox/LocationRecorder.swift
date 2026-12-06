@@ -33,6 +33,7 @@ final class LocationRecorder: NSObject {
 
   private static let recordingKey = "location-recording"
   private static let deviceKey = "location-device-id"
+  private static let recordingSinceKey = "location-recording-since"
   // CLMonitor の名前は英数字に限る
   private static let monitorName = "weblogLocationStay"
   private static let stayCondition = "stay"
@@ -98,6 +99,7 @@ final class LocationRecorder: NSObject {
     guard !isRecording else { return }
     isRecording = true
     defaults.set(true, forKey: Self.recordingKey)
+    defaults.set(Date().timeIntervalSince1970, forKey: Self.recordingSinceKey)
     writeEvent("recording_started", detail: authorizationName(authorization))
     switch authorization {
     case .notDetermined: manager.requestWhenInUseAuthorization()
@@ -247,8 +249,13 @@ final class LocationRecorder: NSObject {
     }
   }
 
+  /// 記録を始めた時刻。それより前に取得した位置（キャッシュや開始前の visit）は保存しない
+  private var recordingSince: Date {
+    Date(timeIntervalSince1970: defaults.double(forKey: Self.recordingSinceKey))
+  }
+
   private func received(_ location: CLLocation, source: String) {
-    guard isRecording else { return }
+    guard isRecording, location.timestamp >= recordingSince else { return }
     recent.append(location)
     recent.removeAll { location.timestamp.timeIntervalSince($0.timestamp) > 15 * 60 }
     var observation = baseObservation(kind: .location, at: location.timestamp)
@@ -281,9 +288,14 @@ final class LocationRecorder: NSObject {
       observation.source = source
       return observation
     }
-    if arrival != .distantPast { write(visitObservation(source: "visit_arrival", at: arrival)) }
-    if departure != .distantFuture {
-      write(visitObservation(source: "visit_departure", at: departure))
+    if arrival != .distantPast, arrival >= recordingSince {
+      write(visitObservation(source: "visit_arrival", at: arrival))
+    }
+    if departure != .distantFuture, departure >= recordingSince {
+      // 出発の通知は遅れて届く。出発の時点で監視を終えたことを、受け取った時のモードより優先して残す
+      var observation = visitObservation(source: "visit_departure", at: departure)
+      observation.trackingMode = .moving
+      write(observation)
       if trackingMode == .monitoring { setMode(.moving, reason: "visit_departure") }
     }
   }
@@ -310,24 +322,30 @@ final class LocationRecorder: NSObject {
   }
 
   private func write(_ observation: LocationObservation) {
+    let waiting = store.pending
     do {
       try store.append(observation)
       error = ""
-      if observation.kind == .location {
-        lastObservationAt = max(
-          lastObservationAt ?? observation.recordedAt, observation.recordedAt)
-      }
+      saved(waiting + [observation])
     } catch {
       self.error = "記録を端末に書き込めません。書き込めるようになるまで保持します。"
     }
     revision += 1
   }
 
+  /// 保存できた位置だけで最終観測時刻を進める
+  private func saved(_ observations: [LocationObservation]) {
+    let latest = observations.filter { $0.kind == .location }.map(\.recordedAt).max()
+    if let latest { lastObservationAt = max(lastObservationAt ?? latest, latest) }
+  }
+
   private func flushPending() {
     guard !store.pending.isEmpty else { return }
+    let waiting = store.pending
     do {
       try store.flush()
       error = ""
+      saved(waiting)
       revision += 1
     } catch {
       self.error = "記録を端末に書き込めません。書き込めるようになるまで保持します。"

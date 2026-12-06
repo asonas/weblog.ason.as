@@ -149,9 +149,7 @@ class LocationRecordingService : Service() {
                 val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10_000)
                     .setMinUpdateDistanceMeters(20f)
                     .build()
-                fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
-                    .addOnFailureListener { LocationRecording.writeEvent(this, "recorder_error", "location_request: ${it.message}", mode, motion) }
-                    .addOnFailureListener { LocationRecording.writeEvent(this, "recorder_error", "location_request: ${it.message}", mode, motion) }
+                requestUpdates(request)
                 handler.removeCallbacks(stationaryCheck)
                 handler.postDelayed(stationaryCheck, 60_000)
             }
@@ -161,11 +159,17 @@ class LocationRecordingService : Service() {
                 val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 5 * 60_000)
                     .setMinUpdateDistanceMeters(50f)
                     .build()
-                fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
+                requestUpdates(request)
                 addStayGeofence()
             }
         }
         if (changed) LocationRecording.writeEvent(this, "tracking_mode_changed", reason, next, motion)
+    }
+
+    @SuppressLint("MissingPermission") // 呼び出し元の setMode が hasForegroundLocation で確かめる
+    private fun requestUpdates(request: LocationRequest) {
+        fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
+            .addOnFailureListener { LocationRecording.writeEvent(this, "recorder_error", "location_request: ${it.message}", mode, motion) }
     }
 
     @SuppressLint("MissingPermission") // hasBackgroundLocation で確かめてから呼ぶ
@@ -207,6 +211,7 @@ class LocationRecordingService : Service() {
 
     private fun received(location: Location) {
         val at = Instant.ofEpochMilli(location.time)
+        if (at < LocationRecording.recordingSince(this)) return
         val fix = TrackingDecision.Fix(Coordinate(location.latitude, location.longitude), at, location.accuracy.toDouble())
         recent.addLast(fix)
         while (recent.isNotEmpty() && java.time.Duration.between(recent.first().time, at) > java.time.Duration.ofMinutes(15)) recent.removeFirst()

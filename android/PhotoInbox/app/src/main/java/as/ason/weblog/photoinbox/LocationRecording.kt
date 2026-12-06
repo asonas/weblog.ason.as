@@ -19,11 +19,15 @@ object LocationRecording {
     private const val PREFERENCES = "location-recording"
     private const val RECORDING = "recording"
     private const val DEVICE_ID = "device-id"
+    private const val RECORDING_SINCE = "recording-since"
     const val CHANNEL = "location-recording"
 
     private fun preferences(context: Context) = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
     fun isRecording(context: Context) = preferences(context).getBoolean(RECORDING, false)
+
+    /** 記録を始めた時刻。それより前に取得した位置は保存しない */
+    fun recordingSince(context: Context): Instant = Instant.ofEpochMilli(preferences(context).getLong(RECORDING_SINCE, 0))
 
     fun deviceId(context: Context): String = synchronized(this) {
         val preferences = preferences(context)
@@ -38,7 +42,7 @@ object LocationRecording {
             if (!LocationRecordingService.running) LocationRecordingService.start(context, "app_opened")
             return
         }
-        preferences(context).edit().putBoolean(RECORDING, true).commit()
+        preferences(context).edit().putBoolean(RECORDING, true).putLong(RECORDING_SINCE, System.currentTimeMillis()).commit()
         writeEvent(context, "recording_started", permissionSummary(context))
         LocationRecordingService.start(context, LocationRecordingService.REASON_USER)
     }

@@ -73,7 +73,7 @@ final class LocationLogTests: XCTestCase {
     let segments = LocationTimeline.segments(from: log, until: at(125))
     XCTAssertEqual(
       segments.map(\.kind), [.stay(confirmed: true), .move, .stay(confirmed: true), .gap, .move])
-    XCTAssertEqual(segments.map(\.start), [at(0), at(40), at(52), at(58), at(120)])
+    XCTAssertEqual(segments.map(\.start), [at(0), at(41), at(52), at(58), at(120)])
     XCTAssertEqual(segments.map(\.lowPower), [false, true, false, false, false])
   }
 
@@ -90,6 +90,29 @@ final class LocationLogTests: XCTestCase {
     let segments = LocationTimeline.segments(from: log, until: at(180))
     XCTAssertEqual(segments.map(\.kind), [.move, .off, .stay(confirmed: false)])
     XCTAssertEqual(segments.map(\.end), [at(2), at(50), at(180)])
+  }
+
+  func testAStayEndsWhenMonitoringEndsEvenIfTheNextPointComesLater() throws {
+    let t = try Date("2026-12-06T09:00:00Z", strategy: .iso8601)
+    func at(_ minutes: Double) -> Date { t.addingTimeInterval(minutes * 60) }
+    let monitored = [
+      observation(at: at(0)), event("tracking_mode_changed", at: at(5), mode: .monitoring),
+      event("tracking_mode_changed", at: at(540), mode: .moving),
+    ]
+    let away = LocationTimeline.segments(
+      from: monitored + [observation(at: at(541), latitude: 35.002)], until: at(545))
+    XCTAssertEqual(away.map(\.kind), [.stay(confirmed: true), .move])
+    XCTAssertEqual(away.map(\.start), [at(0), at(540)])
+    let backHome = LocationTimeline.segments(
+      from: monitored + [observation(at: at(570))], until: at(575))
+    XCTAssertEqual(backHome.map(\.kind), [.stay(confirmed: true), .gap])
+    XCTAssertEqual(backHome.map(\.end), [at(540), at(570)])
+    var denied = event("authorization_changed", at: at(60))
+    denied.detail = "denied"
+    let lost = LocationTimeline.segments(
+      from: [monitored[0], monitored[1], denied], until: at(120))
+    XCTAssertEqual(lost.map(\.kind), [.stay(confirmed: true), .gap])
+    XCTAssertEqual(lost.map(\.end), [at(60), at(120)])
   }
 
   func testModeChangesAfterTheLastPointDecideWhetherTheStayContinues() throws {
@@ -119,12 +142,13 @@ final class LocationLogTests: XCTestCase {
     ]
     let morning = [observation(at: midnight.addingTimeInterval(8 * 3_600), mode: .monitoring)]
     let segments = LocationTimeline.segments(
-      from: morning, previousDay: previousDay, dayStart: midnight,
+      from: morning, earlier: previousDay, dayStart: midnight,
       until: midnight.addingTimeInterval(9 * 3_600))
     XCTAssertEqual(segments.map(\.kind), [.stay(confirmed: true)])
     XCTAssertEqual(segments.first?.start, midnight)
+    XCTAssertEqual(segments.first?.coordinateTimes, [midnight.addingTimeInterval(8 * 3_600)])
     let stopped = LocationTimeline.segments(
-      from: [], previousDay: [event("recording_stopped", at: midnight.addingTimeInterval(-60))],
+      from: [], earlier: [event("recording_stopped", at: midnight.addingTimeInterval(-60))],
       dayStart: midnight, until: midnight.addingTimeInterval(3_600))
     XCTAssertEqual(stopped.map(\.kind), [.off])
     XCTAssertEqual(stopped.first?.start, midnight)

@@ -6,12 +6,25 @@ final class LocationLogStore {
   let directory: URL
   /// ファイルに書けなかった観測。再起動後の初回ロック解除前はファイル保護で書けない
   private(set) var pending: [LocationObservation] = []
+  private var directoryPrepared = false
 
   init(directory: URL? = nil) {
     self.directory =
       directory
       ?? URL.applicationSupportDirectory.appending(
         path: "location-log", directoryHint: .isDirectory)
+    // 記録を止めたままでも、以前の記録をバックアップの対象から外す
+    if FileManager.default.fileExists(atPath: self.directory.path) { try? prepareDirectory() }
+  }
+
+  private func prepareDirectory() throws {
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    // 位置の履歴を iCloud バックアップで端末の外へ出さない
+    var excluded = directory
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try excluded.setResourceValues(values)
+    directoryPrepared = true
   }
 
   func fileURL(for day: String) -> URL {
@@ -36,13 +49,8 @@ final class LocationLogStore {
     line.append(0x0A)
     let file = fileURL(for: observation.dayKey)
     let manager = FileManager.default
+    if !directoryPrepared { try prepareDirectory() }
     if !manager.fileExists(atPath: file.path) {
-      try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-      // 位置の履歴を iCloud バックアップで端末の外へ出さない
-      var excluded = directory
-      var values = URLResourceValues()
-      values.isExcludedFromBackup = true
-      try excluded.setResourceValues(values)
       try line.write(
         to: file,
         options: [.withoutOverwriting, .completeFileProtectionUntilFirstUserAuthentication])
@@ -74,6 +82,15 @@ final class LocationLogStore {
     }
     result.append(contentsOf: pending.filter { $0.dayKey == day })
     return result.sorted { $0.recordedAt < $1.recordedAt }
+  }
+
+  /// `day` より前で記録がある最後の日。日付をまたいで続く記録オフや滞在を知るために使う
+  func latestDay(before day: String) -> String? {
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+    let days =
+      names.filter { $0.hasSuffix(".jsonl") }.map { String($0.dropLast(".jsonl".count)) }
+      + pending.map(\.dayKey)
+    return days.filter { $0 < day }.max()
   }
 
   func hasFile(for day: String) -> Bool {

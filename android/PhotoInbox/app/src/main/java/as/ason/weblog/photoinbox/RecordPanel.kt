@@ -50,6 +50,7 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
     private val store = LocationLogStore.shared(activity)
     private val toggle = Button(activity)
     private val shareButton = Button(activity).apply { text = "書き出す" }
+    private val endButton = Button(activity).apply { text = "記録を終了" }
     private val deleteButton = Button(activity).apply { text = "削除" }
     private val status = TextView(activity).apply { setTextColor(Color.WHITE) }
     private val dateLabel = TextView(activity).apply { setTextColor(Color.WHITE); gravity = Gravity.CENTER; textSize = 16f }
@@ -74,6 +75,7 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
         setPadding(16, 12, 16, 12)
         val toolbar = LinearLayout(activity)
         toolbar.addView(toggle, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        toolbar.addView(endButton)
         toolbar.addView(shareButton)
         toolbar.addView(deleteButton)
         addView(toolbar)
@@ -87,6 +89,7 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
         addView(ScrollView(activity).apply { addView(rows) }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         toggle.setOnClickListener { if (LocationRecording.isRecording(activity) && LocationRecordingService.running) stop() else startRecording() }
         shareButton.setOnClickListener { share() }
+        endButton.setOnClickListener { stop() }
         deleteButton.setOnClickListener {
             AlertDialog.Builder(activity).setMessage("この日の記録を削除しますか？").setNegativeButton("キャンセル", null)
                 .setPositiveButton("削除") { _, _ ->
@@ -109,13 +112,12 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
                 if (LocationRecording.isRecording(activity) && !LocationRecordingService.running && LocationRecording.hasForegroundLocation(activity)) {
                     LocationRecordingService.start(activity, "app_opened")
                 }
-                render()
+                reload()
             }
             override fun onPause(owner: LifecycleOwner) { mapView?.onPause() }
             override fun onStop(owner: LifecycleOwner) { mapView?.onStop() }
             override fun onDestroy(owner: LifecycleOwner) { mapView?.onDestroy() }
         })
-        reload()
     }
 
     /** タブを開いた時に呼ぶ。地図は表示する時まで作らない */
@@ -159,7 +161,8 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val until = if (day == today) Instant.now() else day.plusDays(1).atStartOfDay(zone).toInstant()
-        segments = LocationTimeline.segments(store.observations(dayKey()), store.observations(day.minusDays(1).toString()), day.atStartOfDay(zone).toInstant(), until)
+        val earlier = store.latestDay(dayKey())?.let { store.observations(it) } ?: emptyList()
+        segments = LocationTimeline.segments(store.observations(dayKey()), earlier, day.atStartOfDay(zone).toInstant(), until)
         if (segments.none { it.id == selected }) selected = null
         render()
         drawMap(fit = false)
@@ -172,6 +175,7 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
             LocationRecordingService.running -> "記録を停止"
             else -> "記録を再開"
         }
+        endButton.visibility = if (recording && !LocationRecordingService.running) View.VISIBLE else View.GONE
         val today = LocalDate.now()
         dateLabel.text = day.format(DateTimeFormatter.ofPattern("M月d日（E）", Locale.JAPAN))
         nextDay.isEnabled = day < today
