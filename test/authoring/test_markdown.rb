@@ -317,6 +317,22 @@ class TestMarkdown < Minitest::Test
     assert_equal 1, html.scan('class="article-image__caption"').length
   end
 
+  def test_standalone_portrait_images_are_marked_in_the_html_when_their_size_is_known
+    sizes = { "/assets/tall.webp" => [1200, 2600], "/assets/wide.webp" => [2560, 1707], "/assets/inline.webp" => [1200, 2600], "/assets/linked.webp" => [1200, 2600] }
+    html = WeblogAuthoring::MarkdownRenderer.new.render(
+      "![](/assets/tall.webp)\n\n![](/assets/wide.webp)\n\n文の途中に ![](/assets/inline.webp) を置く\n\n[![](/assets/linked.webp)](https://example.com/)\n\n![](/assets/unknown.webp)",
+      mode: "public", progressive: true, image_dimensions: ->(src) { sizes[src] }
+    ).html
+    spans = html.scan(%r{<span class="(article-image[^"]*)"([^>]*)><img[^>]*src="([^"]+)"}).to_h { |css, style, src| [src, [css, style]] }
+
+    assert_equal "article-image article-image--portrait", spans.fetch("/assets/tall.webp").first
+    assert_includes spans.fetch("/assets/tall.webp").last, "--image-ratio: 0.46154"
+    assert_equal "article-image", spans.fetch("/assets/wide.webp").first
+    assert_equal "article-image", spans.fetch("/assets/inline.webp").first
+    assert_equal "article-image", spans.fetch("/assets/linked.webp").first
+    assert_equal "article-image", spans.fetch("/assets/unknown.webp").first
+  end
+
   def test_attribute_injection_is_stripped_across_block_inline_table_and_code_paths
     renderer = WeblogAuthoring::MarkdownRenderer.new
 

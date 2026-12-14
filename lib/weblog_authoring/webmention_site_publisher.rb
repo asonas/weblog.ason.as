@@ -17,6 +17,7 @@ require_relative "names"
 module WeblogAuthoring
   class WebmentionSitePublisher
     FEEDBACK_ADDRESS = "asonas@muse.ai"
+    TOKYO_OFFSET = "+09:00"
 
     def initialize(database:, s3_client:, sqs_client:, site_bucket:, delivery_queue_url:, sender_enabled: true)
       @database = database
@@ -172,7 +173,7 @@ module WeblogAuthoring
       mentions = @database.approved_webmentions_for_page(page.id)
       escaped_source_url = CGI.escapeHTML(source_url)
       author_url = CGI.escapeHTML(URI.join(source_url, "/").to_s)
-      editing_href = CGI.escapeHTML("/draft-editor?id=#{WeblogAuthoring.encoded_route(page.id)}")
+      editing_href = CGI.escapeHTML("/draft-editor?id=#{WeblogAuthoring.encoded_route(page.id)}&state=public")
       cover = CoverImage.resolve(page)
       cover_html = cover ? %(<img src="#{CGI.escapeHTML(cover)}" alt="" fetchpriority="high" />) : ""
       <<~HTML
@@ -183,11 +184,13 @@ module WeblogAuthoring
             <a class="u-url" href="#{escaped_source_url}" hidden="">記事のパーマリンク</a>
             <span class="p-author h-card" hidden=""><a class="p-name u-url" href="#{author_url}">asonas</a></span>
           </header>
+          #{render_dates(page)}
           <div class="editor-canvas"#{body_html.empty? ? ' hidden=""' : ''}><div class="e-content ProseMirror public-article-body">
             #{body_html}
           </div>
           </div>
           #{render_feedback(page, source_url)}
+          #{page.page_type == "date" ? '<div class="diary-navigation-slot"></div>' : ""}
           #{render_mentions(mentions)}
           <div data-public-universe="#{CGI.escapeHTML(JSON.generate({ route: page.route, id: page.id, wiki: rendered.links.map(&:name).uniq, urls: WeblogAuthoring.extract_external_urls(page.body.to_s) }))}"></div>
         </article>
@@ -196,7 +199,8 @@ module WeblogAuthoring
 
     def page_metadata(page, source_url)
       title = CGI.escapeHTML(page.display_title.to_s)
-      rendered = MarkdownRenderer.new.render(page.body, mode: "public")
+      # feed: true keeps text hidden with || || out of previews and search snippets.
+      rendered = MarkdownRenderer.new.render(page.body, mode: "public", feed: true)
       description = CGI.escapeHTML(CGI.unescapeHTML(rendered.html.gsub(/<[^>]*>/, " ")).gsub(/\s+/, " ").strip[0, 160])
       url = CGI.escapeHTML(source_url)
       cover = CoverImage.resolve(page)
@@ -231,6 +235,26 @@ module WeblogAuthoring
       }.compact
       # JSONの中の</script>でscript要素が閉じないよう、<をエスケープする
       %(<script type="application/ld+json">#{JSON.generate(data).gsub("<") { "\\" + "u003c" }}</script>)
+    end
+
+    # 日記は日付がタイトルなので繰り返さない。日付は読者の暦（日本時間）で表す
+    def render_dates(page)
+      return "" if page.page_type == "date"
+
+      published = page.published_at || page.created_at
+      return "" unless published
+
+      html = date_element(published, "dt-published")
+      updated = page.updated_at
+      if updated && updated.getlocal(TOKYO_OFFSET).to_date != published.getlocal(TOKYO_OFFSET).to_date
+        html += %( <span class="article-reading-dates__updated">更新 #{date_element(updated, "dt-updated")}</span>)
+      end
+      %(<p class="article-reading-dates">#{html}</p>)
+    end
+
+    def date_element(time, css_class)
+      local = time.getlocal(TOKYO_OFFSET)
+      %(<time class="#{css_class}" datetime="#{local.iso8601}">#{local.year}年#{local.month}月#{local.day}日</time>)
     end
 
     # RFC 6068のmailtoは空白を+ではなく%20で、改行をCRLFで表す

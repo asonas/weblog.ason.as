@@ -3140,6 +3140,17 @@ html[data-view="article-editing"]:has(.legacy-save-rejection) .site-header {
   color: oklch(0.45 0.11 310);
 }
 
+/* The link colour is close to the text colour, and touch screens have no hover. */
+.public-article-body :is(a:not([class]), a.wiki-link),
+.article-workspace .article-feedback a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.public-article-body a.wiki-link--missing {
+  text-decoration-style: dotted;
+}
+
 .wiki-link-suggestions {
   position: absolute;
   z-index: 10;

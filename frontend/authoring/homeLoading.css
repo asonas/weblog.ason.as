@@ -106,3 +106,23 @@
 .home-loading__card-line--short {
   inline-size: 54%;
 }
+
+.home-error.card-home .cover-journal__hero {
+  block-size: auto;
+  min-block-size: 24rem;
+}
+.home-error .cover-journal__lead > strong {
+  font-size: clamp(28px, 5vw, 48px);
+}
+.home-error .cover-journal__lead > button {
+  align-self: flex-start;
+  min-block-size: 44px;
+  margin-block-start: var(--space-6);
+  padding-inline: var(--space-6);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

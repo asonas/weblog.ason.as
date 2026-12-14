@@ -9,7 +9,7 @@
     <title>weblog.ason.as</title>
     <link rel="alternate" type="application/atom+xml" title="weblog.ason.as" href="/feed.xml">
     <link rel="stylesheet" href="/frontend/authoring/publicArticle.css">
-    <noscript><style>.article-image::before,.article-video::before,.article-reading-header--covered::before,.speakerdeck-player::before,.youtube-player::before{display:none}</style></noscript>
+    <noscript><style>.diary-navigation-slot{display:none}.article-image::before,.article-video::before,.article-reading-header--covered::before,.speakerdeck-player::before,.youtube-player::before{display:none}</style></noscript>
   </head>
   <body>
     <a class="skip-link" href="#main">本文へ移動</a>
@@ -17,7 +17,11 @@
       <nav class="header-nav" aria-label="主要ナビゲーション">
         <a href="/">weblog.ason.as</a>
         <span class="header-actions">
-          <span id="auth-action"></span><a href="/search" id="public-search-fallback">検索</a>
+          <span id="auth-action"></span>
+          <a class="header-action" href="/about" aria-label="このサイトについて" title="このサイトについて">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0ZM12 8v.01M12 12L12 16"/></svg>
+          </a>
+          <a href="/search" id="public-search-fallback">検索</a>
         </span>
       </nav>
     </header>

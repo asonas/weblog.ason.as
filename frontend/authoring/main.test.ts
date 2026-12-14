@@ -78,7 +78,9 @@ registerHooks({
     return nextLoad(url, context);
   },
 });
-const { App, CoverJournalHome, HeaderSearch } = await import("./main");
+const { App, CoverJournalHome, HeaderSearch, fetchBootstrap } = await import(
+  "./main"
+);
 const { CardHome } = await import("./CardHome");
 const { CoverPhoto } = await import("./CoverPhoto");
 const { HomeCards } = await import("./HomeCards");
@@ -375,8 +377,15 @@ test("replaces card windows on explicit navigation and ignores an obsolete month
       ),
     );
     assert.equal(requests.length, 1);
-    assert.ok(
-      container.querySelector('.cf-card a[aria-label$="カバー画像なし"]'),
+    assert.ok(container.querySelector(".cf-card .generated-cover"));
+    // The card is named by what it says, not by a label that hides the excerpt.
+    const card = container.querySelector(".cf-card a");
+    assert.equal(card?.getAttribute("aria-label"), null);
+    assert.match(card?.textContent ?? "", /最新の記事/);
+    assert.equal(
+      container.querySelector(".card-home__month"),
+      null,
+      "the newest page has no way back to offer",
     );
     const older = Array.from(container.querySelectorAll("button")).find(
       (button) => button.textContent?.includes("古い投稿"),
@@ -388,6 +397,11 @@ test("replaces card windows on explicit navigation and ignores an obsolete month
       "古い記事",
     );
     assert.equal(container.querySelectorAll(".cf-card").length, 1);
+    assert.equal(
+      container.querySelector(".card-home__month a")?.textContent,
+      "最新に戻る",
+      "an older page can return to the newest",
+    );
     const august = container.querySelector<HTMLAnchorElement>(
       '[aria-label="2026年8月の記事"]',
     );
@@ -417,6 +431,105 @@ test("replaces card windows on explicit navigation and ignores an obsolete month
     await act(async () => root.unmount());
     globalThis.fetch = originalFetch;
     window.history.replaceState(null, "", "/");
+    container.remove();
+  }
+});
+
+const readerAuth = {
+  authenticated: false,
+  authentication_required: false,
+  can_edit: false,
+  login: null,
+  csrf_token: "",
+};
+
+test("gives up on a home request that never answers", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (_input, init) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () =>
+        reject(init.signal?.reason),
+      );
+    });
+  try {
+    await assert.rejects(
+      fetchBootstrap("/api/pages", { timeoutMs: 20 }),
+      /読み込めませんでした/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("a failed home load keeps the site header and search and speaks to readers", async () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response("<html>502</html>", { status: 502 });
+  try {
+    await act(async () =>
+      root.render(createElement(App, { auth: readerAuth })),
+    );
+    const alert = container.querySelector('[role="alert"]');
+    assert.match(alert?.textContent ?? "", /時間をおいて/);
+    assert.doesNotMatch(container.textContent ?? "", /Sinatra|HTTP 502|JSON/);
+    assert.ok(container.querySelector('.atlas-header a[href="/"]'));
+    assert.ok(container.querySelector(".atlas-header .site-search input"));
+    assert.equal(
+      Array.from(container.querySelectorAll("button")).some(
+        (button) => button.textContent === "再読み込み",
+      ),
+      true,
+    );
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = originalFetch;
+    container.remove();
+  }
+});
+
+test("a failed archive and failed tags each offer a retry on the home page", async () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response('{"pages":[]}');
+  const calls: string[] = [];
+  try {
+    await act(async () =>
+      root.render(
+        createElement(CoverJournalHome, {
+          initialWindow: { pages: [] },
+          tags: [],
+          tagsStatus: "error",
+          onRetryTags: () => calls.push("tags"),
+          archive: [],
+          archiveError: true,
+          onRetryArchive: () => calls.push("archive"),
+          archiveRef: createRef<HTMLDivElement>(),
+          auth: readerAuth,
+        }),
+      ),
+    );
+    const retryTags = container.querySelector<HTMLButtonElement>(
+      ".card-home__tags-message button",
+    );
+    const retryArchive = container.querySelector<HTMLButtonElement>(
+      ".card-home__archive-error button",
+    );
+    assert.ok(retryTags && retryArchive);
+    assert.match(
+      container.querySelector(".card-home__archive-error")?.textContent ?? "",
+      /過去の記事を読み込めませんでした/,
+    );
+    await act(async () => retryTags.click());
+    await act(async () => retryArchive.click());
+    assert.deepEqual(calls, ["tags", "archive"]);
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = originalFetch;
     container.remove();
   }
 });

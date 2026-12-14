@@ -98,10 +98,18 @@ export function mountPublicReader() {
   const article: Article = JSON.parse(container.dataset.publicUniverse);
   if (/^\d{4}-\d{2}-\d{2}$/.test(article.route)) {
     const page = container.closest("article");
-    const diaryNavigation = document.createElement("div");
+    // The server leaves a slot that holds the space until the neighbours are known.
+    const diaryNavigation =
+      page?.querySelector<HTMLElement>(".diary-navigation-slot") ??
+      document.createElement("div");
     if (page && insertAfterArticleBody(page, diaryNavigation)) {
       createRoot(diaryNavigation).render(
-        <DiaryNavigation route={article.route} />,
+        <DiaryNavigation
+          route={article.route}
+          onSettled={() => {
+            diaryNavigation.dataset.settled = "";
+          }}
+        />,
       );
     }
   }

@@ -1,5 +1,13 @@
-import type { RefObject } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { ReactNode, RefObject } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { CardHome, type HomePage } from "./CardHome";
@@ -36,7 +44,9 @@ const DEFAULT_AUTH_STATE: AuthState = {
 };
 
 async function setupAuthentication(): Promise<AuthState> {
-  const auth = await fetchBootstrap<AuthState>("/api/auth/session");
+  const auth = await fetchBootstrap<AuthState>("/api/auth/session", {
+    timeoutMs: null,
+  });
   document.documentElement.dataset.canEdit = String(auth.can_edit);
   document.documentElement.dataset.csrfToken = auth.csrf_token;
   const articleManagement = document.querySelector<HTMLElement>(
@@ -101,29 +111,48 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-async function fetchBootstrap<T>(url: string): Promise<T> {
+const PUBLIC_LOAD_ERROR =
+  "読み込めませんでした。時間をおいて、もう一度お試しください。";
+
+// The detail only helps whoever runs the dev server; readers get one fixed sentence.
+// import.meta.env does not exist when the tests load this module in Node.
+function loadError(detail: string) {
+  return new Error(import.meta.env?.DEV ? detail : PUBLIC_LOAD_ERROR);
+}
+
+export async function fetchBootstrap<T>(
+  url: string,
+  { timeoutMs = 10_000 }: { timeoutMs?: number | null } = {},
+): Promise<T> {
+  // The signal also covers reading the body, so a stalled response ends the wait too.
+  const signal =
+    timeoutMs === null ? undefined : AbortSignal.timeout(timeoutMs);
   let response: Response;
+  let responseText: string;
   try {
-    response = await fetch(url, { headers: { Accept: "application/json" } });
+    response = await fetch(url, {
+      headers: { Accept: "application/json" },
+      signal,
+    });
+    responseText = await response.text();
   } catch (_error) {
-    throw new Error(
+    throw loadError(
       "APIに接続できません。Sinatraを127.0.0.1:8000で起動してください",
     );
   }
 
-  const responseText = await response.text();
   let raw: unknown;
   try {
     raw = JSON.parse(responseText);
   } catch (_error) {
-    throw new Error(
+    throw loadError(
       `APIからJSONではない応答が返されました（HTTP ${response.status}）`,
     );
   }
 
   if (!response.ok) {
     const result = isJsonObject(raw) ? raw : {};
-    throw new Error(
+    throw loadError(
       typeof result.error === "string"
         ? result.error
         : "ページを読み込めませんでした",
@@ -135,6 +164,17 @@ async function fetchBootstrap<T>(url: string): Promise<T> {
 
 function isHomeRoute(): boolean {
   return window.location.pathname === "/";
+}
+
+// SiteSearch lives in a DOM host of its own so it survives the swap between the
+// loading, error and loaded home screens; each screen only moves the host into its header.
+type SearchDock = { host: HTMLElement; hadFocus: boolean };
+const SearchDockContext = createContext<SearchDock | null>(null);
+
+function createSearchDock(): SearchDock {
+  const host = document.createElement("div");
+  host.style.display = "contents";
+  return { host, hadFocus: false };
 }
 
 export function HomeLoading() {
@@ -176,6 +216,9 @@ export function App({
   );
   const [error, setError] = useState<string | null>(null);
   const [requestVersion, setRequestVersion] = useState(0);
+  const [searchDock] = useState(() =>
+    isHomeRoute() ? createSearchDock() : null,
+  );
 
   useEffect(() => {
     if (initialBootstrap) return;
@@ -200,33 +243,51 @@ export function App({
     };
   }, [initialBootstrap, requestVersion]);
 
+  const retry = () => {
+    setError(null);
+    setBootstrap(null);
+    setRequestVersion((version) => version + 1);
+  };
+  let content: ReactNode;
   if (error) {
-    return (
+    content = isHomeRoute() ? (
+      <div className="home-loading home-error card-home cover-journal">
+        <div className="cover-journal__hero" data-has-cover="false">
+          <HeaderDock />
+          <div className="cover-journal__lead">
+            <strong>記事を読み込めませんでした</strong>
+            <small role="alert">{error}</small>
+            <button type="button" onClick={retry}>
+              再読み込み
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : (
       <>
         <p role="alert">{error}</p>
-        <button
-          type="button"
-          onClick={() => {
-            setError(null);
-            setBootstrap(null);
-            setRequestVersion((version) => version + 1);
-          }}
-        >
+        <button type="button" onClick={retry}>
           再読み込み
         </button>
       </>
     );
-  }
-  if (!bootstrap) {
-    if (isHomeRoute()) return <HomeLoading />;
-    return (
+  } else if (!bootstrap) {
+    content = isHomeRoute() ? (
+      <HomeLoading />
+    ) : (
       <p className="loading-state" role="status">
         記事を読み込んでいます
       </p>
     );
+  } else {
+    content = <Home bootstrap={bootstrap} auth={auth} />;
   }
-
-  return <Home bootstrap={bootstrap} auth={auth} />;
+  return (
+    <SearchDockContext.Provider value={searchDock}>
+      {searchDock && createPortal(<SiteSearch />, searchDock.host)}
+      {content}
+    </SearchDockContext.Provider>
+  );
 }
 
 function RootApp({
@@ -396,6 +457,24 @@ function GitHubAuthentication({ auth }: { auth: AuthState }) {
 
 function HeaderDock() {
   const actionsDockRef = useRef<HTMLDivElement | null>(null);
+  const searchSlotRef = useRef<HTMLDivElement | null>(null);
+  const searchDock = useContext(SearchDockContext);
+
+  useLayoutEffect(() => {
+    const slot = searchSlotRef.current;
+    if (!slot || !searchDock) return;
+    slot.append(searchDock.host);
+    if (searchDock.hadFocus) {
+      searchDock.hadFocus = false;
+      searchDock.host
+        .querySelector<HTMLInputElement>("input")
+        ?.focus({ preventScroll: true });
+    }
+    return () => {
+      // Moving the host blurs the field, so remember whether the reader was typing.
+      searchDock.hadFocus = searchDock.host.contains(document.activeElement);
+    };
+  }, [searchDock]);
 
   useEffect(() => {
     const dock = actionsDockRef.current;
@@ -438,8 +517,8 @@ function HeaderDock() {
           </svg>
         </a>
       </div>
-      <div className="atlas-header__search">
-        <SiteSearch />
+      <div className="atlas-header__search" ref={searchSlotRef}>
+        {!searchDock && <SiteSearch />}
       </div>
     </div>
   );
@@ -449,14 +528,22 @@ export function CoverJournalHome({
   initialWindow,
   tags,
   tagsStatus,
+  onRetryTags,
+  tagsRetrying,
   archive,
+  archiveError,
+  onRetryArchive,
   archiveRef,
   auth,
 }: {
   initialWindow: Pick<HomeBootstrap, "pages">;
   tags: string[];
   tagsStatus?: "loading" | "ready" | "error";
+  onRetryTags?: () => void;
+  tagsRetrying?: boolean;
   archive: NonNullable<HomeBootstrap["archive"]>;
+  archiveError?: boolean;
+  onRetryArchive?: () => void;
   archiveRef: RefObject<HTMLDivElement | null>;
   auth: AuthState;
 }) {
@@ -465,7 +552,11 @@ export function CoverJournalHome({
       initialPages={initialWindow.pages}
       tags={tags}
       tagsStatus={tagsStatus}
+      onRetryTags={onRetryTags}
+      tagsRetrying={tagsRetrying}
       archive={archive}
+      archiveError={archiveError}
+      onRetryArchive={onRetryArchive}
       archiveRef={archiveRef}
       header={<HeaderDock />}
       authentication={<GitHubAuthentication auth={auth} />}
@@ -484,17 +575,31 @@ function Home({
   const [tagsStatus, setTagsStatus] = useState<"loading" | "ready" | "error">(
     bootstrap.tags ? "ready" : "loading",
   );
+  const [tagsRetrying, setTagsRetrying] = useState(false);
   const [archive, setArchive] = useState(bootstrap.archive ?? []);
+  const [archiveError, setArchiveError] = useState(false);
   const archiveRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
+  const loadTags = useCallback(() => {
     void fetchBootstrap<{ tags: string[] }>("/api/tags")
       .then((response) => {
         setTags(response.tags);
         setTagsStatus("ready");
       })
-      .catch(() => setTagsStatus("error"));
+      // The list is already on screen by now, so a retry keeps the "error" status.
+      .catch(() => setTagsStatus("error"))
+      .finally(() => setTagsRetrying(false));
   }, []);
+  const loadArchive = useCallback(() => {
+    setArchiveError(false);
+    void fetchBootstrap<{ archive: NonNullable<HomeBootstrap["archive"]> }>(
+      "/api/archive",
+    )
+      .then((response) => setArchive(response.archive))
+      .catch(() => setArchiveError(true));
+  }, []);
+
+  useEffect(loadTags, [loadTags]);
 
   useEffect(() => {
     const target = archiveRef.current;
@@ -503,17 +608,13 @@ function Home({
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
         observer.disconnect();
-        void fetchBootstrap<{ archive: NonNullable<HomeBootstrap["archive"]> }>(
-          "/api/archive",
-        )
-          .then((response) => setArchive(response.archive))
-          .catch(() => setArchive([]));
+        loadArchive();
       },
       { rootMargin: "320px 0px" },
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, []);
+  }, [loadArchive]);
 
   return (
     <div className="home-layout">
@@ -521,7 +622,14 @@ function Home({
         initialWindow={bootstrap}
         tags={tags}
         tagsStatus={tagsStatus}
+        onRetryTags={() => {
+          setTagsRetrying(true);
+          loadTags();
+        }}
+        tagsRetrying={tagsRetrying}
         archive={archive}
+        archiveError={archiveError}
+        onRetryArchive={loadArchive}
         archiveRef={archiveRef}
         auth={auth}
       />

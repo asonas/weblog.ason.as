@@ -5,9 +5,13 @@ const EMPTY_TAGS: string[] = [];
 export function HomeTags({
   tags = EMPTY_TAGS,
   status = "loading",
+  onRetry,
+  retrying = false,
 }: {
   tags?: string[];
   status?: "loading" | "ready" | "error";
+  onRetry?: () => void;
+  retrying?: boolean;
 }) {
   const id = useId();
   const listRef = useRef<HTMLDivElement>(null);
@@ -50,11 +54,20 @@ export function HomeTags({
       >
         {status !== "ready" || !tags.length ? (
           <p className="card-home__tags-message" role="status">
-            {status === "loading"
-              ? "タグを読み込み中…"
-              : status === "error"
-                ? "タグを読み込めませんでした。"
-                : "まだタグはありません。"}
+            {status === "loading" || (status === "error" && retrying) ? (
+              "タグを読み込み中…"
+            ) : status === "error" ? (
+              <>
+                タグを読み込めませんでした。
+                {onRetry && (
+                  <button type="button" onClick={onRetry}>
+                    もう一度読み込む
+                  </button>
+                )}
+              </>
+            ) : (
+              "まだタグはありません。"
+            )}
           </p>
         ) : (
           [

@@ -161,7 +161,7 @@ class WebmentionSitePublisherTest < Minitest::Test
     assert_equal "https://weblog.ason.as/#{WeblogAuthoring::OgImage.key('記事')}", head.elements["meta[@property='og:image']"].attributes["content"]
     assert_equal "summary_large_image", head.elements["meta[@name='twitter:card']"].attributes["content"]
     assert_includes html, 'data-public-article="1"'
-    assert_includes html, 'data-editing-href="/draft-editor?id=page-id"'
+    assert_includes html, 'data-editing-href="/draft-editor?id=page-id&amp;state=public"'
     refute_includes html, "この記事を編集"
     article = REXML::Document.new(html[/<article\b.*<\/article>/m]).root
     jobs = services.messages.map { |message| JSON.parse(message.fetch(:message_body)) }
@@ -279,6 +279,87 @@ class WebmentionSitePublisherTest < Minitest::Test
     assert_equal "BlogPosting", data.fetch("@type")
     assert_includes data.fetch("description"), "</script><script>alert(1)</script>"
     assert_equal "2026-09-01T00:00:00Z", data.fetch("datePublished")
+  end
+
+  def test_metadata_does_not_expose_spoiler_text
+    now = Time.iso8601("2026-09-01T00:00:00Z")
+    page = WeblogAuthoring::ArticleDocument.new(
+      id: "spoiler", page_type: "named", name: "Spoiler", title: nil,
+      status: "published", created_at: now, updated_at: now, published_at: now,
+      path: Pathname("content/pages/spoiler.md"),
+      body: "前置き ||犯人は執事|| 後書き\n\n||\n隠した段落\n||", links: []
+    )
+    outbox = { "id" => "spoiler", "page_id" => page.id, "payload" => { "source_url" => "https://weblog.ason.as/Spoiler" } }
+    services = Services.new
+    WeblogAuthoring::WebmentionSitePublisher.new(
+      database: Database.new(page:, outbox:), s3_client: services, sqs_client: services,
+      site_bucket: "site", delivery_queue_url: "queue", sender_enabled: false
+    ).publish(outbox)
+
+    html = services.puts.fetch(0).fetch(:body)
+    head = REXML::Document.new(html[/<head>.*<\/head>/m]).root
+    json = JSON.parse(html[%r{<script type="application/ld\+json">(.*?)</script>}m, 1])
+    descriptions = [
+      head.elements["meta[@name='description']"].attributes["content"],
+      head.elements["meta[@property='og:description']"].attributes["content"],
+      json.fetch("description"),
+    ]
+    descriptions.each do |description|
+      assert_includes description, "前置き"
+      refute_includes description, "犯人"
+      refute_includes description, "隠した"
+      refute_includes description, "クリックして表示"
+    end
+    assert_includes html, "犯人は執事", "the article body itself keeps the hidden text for the reader to reveal"
+  end
+
+  def test_article_shows_publish_and_update_dates_in_japan_time
+    published = Time.iso8601("2026-09-01T16:30:00Z")
+    updated = Time.iso8601("2026-10-05T01:00:00Z")
+    page = WeblogAuthoring::ArticleDocument.new(
+      id: "dated", page_type: "named", name: "Dated", title: nil,
+      status: "published", created_at: published, updated_at: updated, published_at: published,
+      path: Pathname("content/pages/dated.md"), body: "本文", links: []
+    )
+    html = publish_page(page)
+
+    # 16:30 UTC is already the next morning in Japan.
+    assert_includes html, '<time class="dt-published" datetime="2026-09-02T01:30:00+09:00">2026年9月2日</time>'
+    assert_includes html, '更新 <time class="dt-updated" datetime="2026-10-05T10:00:00+09:00">2026年10月5日</time>'
+    assert_operator html.index("</header>"), :<, html.index("article-reading-dates")
+  end
+
+  def test_article_omits_update_date_on_the_publish_day_and_for_diaries
+    day = Time.iso8601("2026-09-01T03:00:00Z")
+    named = WeblogAuthoring::ArticleDocument.new(
+      id: "same-day", page_type: "named", name: "SameDay", title: nil,
+      status: "published", created_at: day, updated_at: day + 3600, published_at: day,
+      path: Pathname("content/pages/same-day.md"), body: "本文", links: []
+    )
+    html = publish_page(named)
+    assert_includes html, 'class="dt-published"'
+    refute_includes html, "dt-updated"
+
+    diary = WeblogAuthoring::ArticleDocument.new(
+      id: "diary", page_type: "date", name: nil, page_date: Date.new(2026, 9, 1), title: nil,
+      status: "published", created_at: day, updated_at: day, published_at: day,
+      path: Pathname("content/pages/diary.md"), body: "本文", links: []
+    )
+    diary_html = publish_page(diary)
+    refute_includes diary_html, "article-reading-dates"
+    # Diary navigation arrives after the page; the slot keeps its space from the first paint.
+    assert_includes diary_html, '<div class="diary-navigation-slot"></div>'
+    refute_includes html, "diary-navigation-slot"
+  end
+
+  def publish_page(page)
+    outbox = { "id" => page.id, "page_id" => page.id, "payload" => { "source_url" => "https://weblog.ason.as/#{page.route}" } }
+    services = Services.new
+    WeblogAuthoring::WebmentionSitePublisher.new(
+      database: Database.new(page:, outbox:), s3_client: services, sqs_client: services,
+      site_bucket: "site", delivery_queue_url: "queue", sender_enabled: false
+    ).publish(outbox)
+    services.puts.fetch(0).fetch(:body)
   end
 
   def test_public_article_resolves_existing_and_missing_wiki_links

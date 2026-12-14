@@ -32,7 +32,11 @@ export function CardHome({
   initialPages,
   tags,
   tagsStatus = "ready",
+  onRetryTags,
+  tagsRetrying,
   archive,
+  archiveError,
+  onRetryArchive,
   archiveRef,
   header,
   authentication,
@@ -40,7 +44,11 @@ export function CardHome({
   initialPages: HomePage[];
   tags: string[];
   tagsStatus?: "loading" | "ready" | "error";
+  onRetryTags?: () => void;
+  tagsRetrying?: boolean;
   archive: Array<{ year: number; months: number[] }>;
+  archiveError?: boolean;
+  onRetryArchive?: () => void;
   archiveRef: RefObject<HTMLDivElement | null>;
   header: ReactNode;
   authentication: ReactNode;
@@ -55,6 +63,7 @@ export function CardHome({
   const contentRef = useRef<HTMLElement | null>(null);
   const shouldFocus = useRef(false);
   const month = query.get("month");
+  const paged = Boolean(query.get("before") || query.get("after"));
   const featured =
     initialPages.find((page) => page.image_url) ?? initialPages[0];
 
@@ -136,7 +145,12 @@ export function CardHome({
           </div>
         )}
       </header>
-      <HomeTags tags={tags} status={tagsStatus} />
+      <HomeTags
+        tags={tags}
+        status={tagsStatus}
+        onRetry={onRetryTags}
+        retrying={tagsRetrying}
+      />
       <section
         className="card-home__content"
         id="home-posts"
@@ -145,9 +159,9 @@ export function CardHome({
         aria-label="新しい順の日記と記事"
         aria-busy={isLoading}
       >
-        {month && (
+        {(month || paged) && (
           <div className="card-home__month">
-            <h2>{month.replace(/^(\d{4})-0?(\d+)$/, "$1年$2月")}</h2>
+            {month && <h2>{month.replace(/^(\d{4})-0?(\d+)$/, "$1年$2月")}</h2>}
             <a
               href="/"
               onClick={(event) => {
@@ -272,6 +286,14 @@ export function CardHome({
             </details>
           ))}
         </div>
+        {archiveError && (
+          <p className="card-home__archive-error" role="alert">
+            過去の記事を読み込めませんでした。
+            <button type="button" onClick={onRetryArchive}>
+              もう一度読み込む
+            </button>
+          </p>
+        )}
         <div className="card-home__colophon">
           <span>weblog.ason.as</span>
           <a href="/about">このサイトについて</a>

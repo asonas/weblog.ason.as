@@ -76,3 +76,50 @@ test("diary navigation puts newer dates on the left and clears links when changi
     dom.window.close();
   }
 });
+
+test("diary navigation reports when it has settled, with neighbours or without", async () => {
+  const dom = new JSDOM("<!doctype html><div id='root'></div>", {
+    url: "https://weblog.ason.as/2026-09-10",
+  });
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const container = document.getElementById("root");
+  assert.ok(container);
+  const root = createRoot(container);
+  const originalFetch = globalThis.fetch;
+  let settled = 0;
+  const onSettled = () => {
+    settled += 1;
+  };
+  try {
+    globalThis.fetch = async () =>
+      Response.json({ newer: "2026-09-11", older: null });
+    await act(async () => {
+      root.render(
+        createElement(DiaryNavigation, { route: "2026-09-10", onSettled }),
+      );
+    });
+    assert.equal(settled, 1);
+    assert.ok(
+      container.querySelector("nav"),
+      "the slot is released with the navigation in place",
+    );
+
+    globalThis.fetch = async () => {
+      throw new Error("offline");
+    };
+    await act(async () => {
+      root.render(
+        createElement(DiaryNavigation, { route: "2026-09-12", onSettled }),
+      );
+    });
+    assert.equal(settled, 2, "a failed load also gives the space back");
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = originalFetch;
+    dom.window.close();
+  }
+});

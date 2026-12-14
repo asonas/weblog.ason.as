@@ -396,3 +396,74 @@ test("hit testing selects the visible node after screen scaling and does not clo
       Reflect.deleteProperty(dom.window.SVGElement.prototype, "getScreenCTM");
   }
 });
+
+test("an article with no links says so instead of leaving a blank canvas", async () => {
+  await withGraph({}, async (container) => {
+    assert.equal(
+      container.querySelector(".ug-intro h2")?.textContent,
+      "この記事のつながり",
+    );
+    assert.equal(
+      container.querySelector(".ug-empty")?.textContent,
+      "リンクはありません",
+    );
+    const viewBox = container
+      .querySelector(".ug-canvas")
+      ?.getAttribute("viewBox")
+      ?.split(" ");
+    assert.ok(
+      Number(viewBox?.[3]) < 400,
+      "the canvas shrinks to what it draws",
+    );
+  });
+  await withGraph({ hasMore: true, loading: true }, async (container) => {
+    assert.equal(container.querySelector(".ug-empty"), null);
+    assert.match(
+      container.querySelector(".ug-status")?.textContent ?? "",
+      /読み込んでいます/,
+    );
+  });
+});
+
+test("an empty mobile lane explains itself and a failed load offers to try again", async () => {
+  const matchMedia = window.matchMedia;
+  window.matchMedia = () => ({ ...matchMedia(""), matches: true });
+  try {
+    await withGraph(
+      {
+        hasMore: true,
+        error: "関連する記事を読み込めませんでした",
+        groups: [{ kind: "wiki", name: "Topic", pages: [] }],
+      },
+      async (container) => {
+        const lane = [
+          ...container.querySelectorAll<HTMLButtonElement>(".ug-lanes button"),
+        ].find((button) => button.textContent === "日付");
+        assert.ok(lane);
+        await act(async () => lane.click());
+        assert.equal(
+          container.querySelector(".ug-empty"),
+          null,
+          "a failed load does not claim the lane is empty",
+        );
+        assert.equal(
+          container.querySelector(".ug-footer button")?.textContent,
+          "もう一度読み込む",
+        );
+      },
+    );
+    await withGraph({ hasMore: true, groups: [] }, async (container) => {
+      const lane = [
+        ...container.querySelectorAll<HTMLButtonElement>(".ug-lanes button"),
+      ].find((button) => button.textContent === "日付");
+      assert.ok(lane);
+      await act(async () => lane.click());
+      assert.equal(
+        container.querySelector(".ug-empty")?.textContent,
+        "日付や曜日へのリンクはありません",
+      );
+    });
+  } finally {
+    window.matchMedia = matchMedia;
+  }
+});
