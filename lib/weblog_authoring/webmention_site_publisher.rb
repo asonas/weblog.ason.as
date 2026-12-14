@@ -196,7 +196,8 @@ module WeblogAuthoring
 
     def page_metadata(page, source_url)
       title = CGI.escapeHTML(page.display_title.to_s)
-      rendered = MarkdownRenderer.new.render(page.body, mode: "public")
+      # feed: true keeps text hidden with || || out of previews and search snippets.
+      rendered = MarkdownRenderer.new.render(page.body, mode: "public", feed: true)
       description = CGI.escapeHTML(CGI.unescapeHTML(rendered.html.gsub(/<[^>]*>/, " ")).gsub(/\s+/, " ").strip[0, 160])
       url = CGI.escapeHTML(source_url)
       cover = CoverImage.resolve(page)
