@@ -56,6 +56,7 @@ module WeblogAuthoring
     def auth_session_response: (lambda_event) -> lambda_response
     def github_login_response: (lambda_event) -> lambda_response
     def github_callback_response: (lambda_event) -> lambda_response
+    def oauth_failure_response: (Integer, String, String, retry_to: String?) -> lambda_response
     def logout_response: (lambda_event) -> lambda_response
     def pages_response: (lambda_event) -> lambda_response
     def page_window: (untyped, ?timings: untyped) -> untyped
