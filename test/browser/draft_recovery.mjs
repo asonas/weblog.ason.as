@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { setTimeout } from "node:timers/promises";
+import { chromium } from "playwright-core";
+
+const children = [];
+const token = crypto.randomUUID();
+function start(args, env = {}) {
+  const child = spawn("mise", ["exec", "--", ...args], {
+    env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"],
+  });
+  child.stdout.resume();
+  child.stderr.resume();
+  children.push(child);
+}
+async function until(check) {
+  for (let i = 0; i < 100; i++) { if (await check()) return; await setTimeout(100); }
+  assert.fail("Timed out waiting for the editor");
+}
+let browser;
+try {
+  start(["ruby", "-rbundler/setup", "test/fixtures/drafts/server.rb"], { DRAFT_TEST_TOKEN: token, ARTICLE_PIECES_ENABLED: "true" });
+  start(["npm", "run", "dev", "--", "--port", "15182"], { AUTHORING_API_ORIGIN: "http://127.0.0.1:18082" });
+  let ready = false;
+  for (let i = 0; i < 150; i++) {
+    try { ready = await (await fetch("http://127.0.0.1:15182/api/draft-test-health")).text() === token; } catch {}
+    if (ready) break;
+    await setTimeout(100);
+  }
+  assert.ok(ready, "Isolated test server is ready");
+  browser = await chromium.launch({ channel: "chrome", headless: true });
+  const page = await browser.newPage();
+  await page.goto("http://127.0.0.1:15182/draft-editor");
+  const status = page.locator(".draft-editor__sync-status");
+  const alert = page.locator(".draft-editor__status > [role=alert]");
+  const recover = page.getByRole("button", { name: "内容を新しい下書きへ復旧" });
+  await page.getByRole("textbox", { name: "タイトル", exact: true }).fill("2026-12-01");
+  await page.getByRole("textbox", { name: "1番目のかけら", exact: true }).fill("piece one text");
+  await page.getByRole("button", { name: "かけらを追加" }).click();
+  await page.getByRole("textbox", { name: "2番目のかけら", exact: true }).fill("piece two text");
+  await page.getByRole("textbox", { name: "タグ", exact: true }).fill("旅行, 写真");
+  await page.getByRole("textbox", { name: "2番目のかけら", exact: true }).focus();
+  await until(async () => (await status.textContent()).includes("サーバーに保存済み"));
+
+  // A dropped connection heals by itself, so it is no reason to copy the draft.
+  await page.route("**/api/authoring/drafts/**", (route) => route.abort("internetdisconnected"));
+  await page.getByRole("textbox", { name: "2番目のかけら", exact: true }).fill("piece two text, written offline");
+  await until(async () => (await alert.textContent()).includes("通信できません"));
+  assert.equal(await recover.count(), 0);
+  await page.unroute("**/api/authoring/drafts/**");
+
+  // The server refuses the save for good.
+  await page.route("**/uploads/*/commit", (route) => route.fulfill({
+    status: 409, contentType: "application/json", body: JSON.stringify({ error: "Update ID already contains different content" }),
+  }));
+  await page.getByRole("button", { name: "サーバー保存を再試行" }).click();
+  await recover.waitFor();
+  const sourceUrl = page.url();
+  await recover.click();
+  await page.waitForURL((url) => url.href !== sourceUrl);
+  await page.unroute("**/uploads/*/commit");
+  await until(async () => await page.getByRole("textbox", { name: "2番目のかけら", exact: true }).count() === 1);
+  assert.equal(await page.getByRole("textbox", { name: "タイトル", exact: true }).inputValue(), "2026-12-01");
+  assert.equal(await page.getByRole("textbox", { name: "1番目のかけら", exact: true }).inputValue(), "piece one text");
+  assert.equal(await page.getByRole("textbox", { name: "2番目のかけら", exact: true }).inputValue(), "piece two text, written offline");
+  assert.equal(await page.getByRole("textbox", { name: "タグ", exact: true }).inputValue(), "旅行, 写真");
+  await until(async () => (await status.textContent()).includes("サーバーに保存済み"));
+  const recoveredUrl = page.url();
+
+  const check = await browser.newPage();
+  await check.goto(recoveredUrl);
+  await until(async () => await check.getByRole("textbox", { name: "2番目のかけら", exact: true }).count() === 1);
+  assert.equal(await check.getByRole("textbox", { name: "1番目のかけら", exact: true }).inputValue(), "piece one text");
+  assert.equal(await check.getByRole("textbox", { name: "2番目のかけら", exact: true }).inputValue(), "piece two text, written offline");
+  assert.equal(await check.getByRole("textbox", { name: "タグ", exact: true }).inputValue(), "旅行, 写真");
+  await check.close();
+
+  // Recovering a published article makes a separate article, so the author confirms first.
+  const published = await browser.newPage();
+  await published.goto(`${sourceUrl}&state=public`);
+  await published.route("**/uploads/*/commit", (route) => route.fulfill({
+    status: 409, contentType: "application/json", body: JSON.stringify({ error: "Update ID already contains different content" }),
+  }));
+  await published.getByRole("textbox", { name: "1番目のかけら", exact: true }).fill("published piece edit");
+  const publishedRecover = published.getByRole("button", { name: "内容を新しい下書きへ復旧" });
+  await publishedRecover.waitFor();
+  let confirmation = "";
+  published.once("dialog", (dialog) => { confirmation = dialog.message(); void dialog.dismiss(); });
+  await publishedRecover.click();
+  await until(() => confirmation !== "");
+  assert.ok(confirmation.includes("公開済み"), confirmation);
+  assert.equal(new URL(published.url()).searchParams.get("state"), "public");
+  await published.close();
+  console.log("PASS: recovery copies every piece and the tags, not offered for a dropped connection, confirmed for a published article");
+} finally {
+  await browser?.close();
+  for (const child of children) child.kill("SIGTERM");
+}
