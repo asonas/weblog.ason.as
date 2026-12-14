@@ -172,7 +172,7 @@ module WeblogAuthoring
       mentions = @database.approved_webmentions_for_page(page.id)
       escaped_source_url = CGI.escapeHTML(source_url)
       author_url = CGI.escapeHTML(URI.join(source_url, "/").to_s)
-      editing_href = CGI.escapeHTML("/draft-editor?id=#{WeblogAuthoring.encoded_route(page.id)}")
+      editing_href = CGI.escapeHTML("/draft-editor?id=#{WeblogAuthoring.encoded_route(page.id)}&state=public")
       cover = CoverImage.resolve(page)
       cover_html = cover ? %(<img src="#{CGI.escapeHTML(cover)}" alt="" fetchpriority="high" />) : ""
       <<~HTML

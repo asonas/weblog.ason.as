@@ -161,7 +161,7 @@ class WebmentionSitePublisherTest < Minitest::Test
     assert_equal "https://weblog.ason.as/#{WeblogAuthoring::OgImage.key('記事')}", head.elements["meta[@property='og:image']"].attributes["content"]
     assert_equal "summary_large_image", head.elements["meta[@name='twitter:card']"].attributes["content"]
     assert_includes html, 'data-public-article="1"'
-    assert_includes html, 'data-editing-href="/draft-editor?id=page-id"'
+    assert_includes html, 'data-editing-href="/draft-editor?id=page-id&amp;state=public"'
     refute_includes html, "この記事を編集"
     article = REXML::Document.new(html[/<article\b.*<\/article>/m]).root
     jobs = services.messages.map { |message| JSON.parse(message.fetch(:message_body)) }
