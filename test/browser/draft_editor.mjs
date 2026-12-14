@@ -51,7 +51,32 @@ try {
   await until(async () => (await missingArticle.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));
   await missingArticle.reload();
   await until(async () => await missingArticle.getByLabel("タイトル", { exact: true }).inputValue() === "書き換えたタイトル");
+  const savedArticleUrl = missingArticle.url();
   await missingArticle.close();
+
+  // Opening can fail with nothing on the device. The editor says why and offers a way on.
+  const unsavedPage = await browser.newPage();
+  await unsavedPage.goto("http://127.0.0.1:15182/draft-editor");
+  await unsavedPage.waitForURL("**/draft-editor?id=**");
+  const unsavedId = new URL(unsavedPage.url()).searchParams.get("id");
+  await unsavedPage.reload();
+  const unsavedAlert = unsavedPage.locator(".draft-editor__status > [role=alert]");
+  await until(async () => (await unsavedAlert.textContent()).includes("この下書きはサーバーにありません"));
+  assert.equal(await unsavedPage.getByRole("button", { name: "再読み込み", exact: true }).count(), 1);
+  await unsavedPage.getByRole("link", { name: "新しく書く", exact: true }).click();
+  await unsavedPage.waitForURL((url) => url.searchParams.has("id") && url.searchParams.get("id") !== unsavedId);
+  await until(async () => await unsavedPage.getByLabel("タイトル", { exact: true }).isEnabled());
+  await unsavedPage.close();
+  const unreachableContext = await browser.newContext();
+  const unreachablePage = await unreachableContext.newPage();
+  await unreachablePage.route("**/api/authoring/drafts/**", (route) => route.abort("internetdisconnected"));
+  await unreachablePage.goto(savedArticleUrl);
+  await until(async () =>
+    (await unreachablePage.locator(".draft-editor__status > [role=alert]").textContent()).includes("通信できないため下書きを読み込めませんでした"));
+  await unreachablePage.unroute("**/api/authoring/drafts/**");
+  await unreachablePage.getByRole("button", { name: "再読み込み", exact: true }).click();
+  await until(async () => await unreachablePage.getByLabel("タイトル", { exact: true }).inputValue() === "書き換えたタイトル");
+  await unreachableContext.close();
   const page = await browser.newPage();
   await page.route(/\/assets\/.*\.webp$/, (route) => route.fulfill({
     path: "test/fixtures/article_comparison/assets/rubykaigi-follow-up.webp",
@@ -609,16 +634,32 @@ end
   await until(() => failedDuringDeploy);
   await until(async () => (await page.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));
 
+  // Two devices saving at once: the loser is rolled back and sent again by itself.
+  let racedSaves = 0;
+  await page.route("**/uploads/*/commit", async (route) => {
+    racedSaves++;
+    await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "Draft changed; retry this update" }) });
+  }, { times: 1 });
+  await body.fill("同時の保存に負けても自動で送り直す本文");
+  await until(() => racedSaves === 1);
+  await until(async () => (await page.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));
+  assert.equal(await page.locator(".draft-editor__status > [role=alert]").textContent(), "");
+
   let unauthorizedSends = 0;
   await page.route("**/uploads/*/commit", async (route) => {
     unauthorizedSends++;
-    await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "ログインが必要です" }) });
+    await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "GitHub login is required" }) });
   });
   await body.fill("ログイン切れでも保持する本文");
-  await until(async () => (await page.locator(".draft-editor__status > [role=alert]").textContent()).includes("ログインが必要"));
+  await until(async () => (await page.locator(".draft-editor__status > [role=alert]").textContent()).includes("ログインが切れました"));
   await setTimeout(2200);
   assert.equal(unauthorizedSends, 1);
   assert.equal(await body.inputValue(), "ログイン切れでも保持する本文");
+  // A lost login is not a broken draft: it offers a login that returns here, not a copy.
+  const relogin = page.getByRole("link", { name: "ログインし直す" });
+  const here = new URL(page.url());
+  assert.equal(await relogin.getAttribute("href"), `/api/auth/github?return_to=${encodeURIComponent(here.pathname + here.search)}`);
+  assert.equal(await page.getByRole("button", { name: "内容を新しい下書きへ復旧" }).count(), 0);
   await page.unroute("**/uploads/*/commit");
   await page.getByRole("button", { name: "サーバー保存を再試行" }).click();
   await until(async () => (await page.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));

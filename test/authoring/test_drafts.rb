@@ -67,6 +67,10 @@ class DraftsTest < Minitest::Test
     assert_equal 401, call("GET", authenticated: false)[:statusCode]
     assert_equal "private, no-store", call("GET", authenticated: false)[:headers]["cache-control"]
     assert_equal 403, call("PUT", "", { "protocol" => 1, "generation" => 1 }, csrf: "wrong")[:statusCode]
+    # The editor shows these to the author.
+    assert_equal "ログインが切れました。GitHubでログインし直してください。", JSON.parse(call("GET", authenticated: false)[:body]).fetch("error")
+    assert_equal "ログインの確認が古くなりました。GitHubでログインし直してください。",
+      JSON.parse(call("PUT", "", { "protocol" => 1, "generation" => 1 }, csrf: "wrong")[:body]).fetch("error")
     @api = WeblogAuthoring::LambdaApi.new(database: @database, session_codec: @codec, allowed_github_user_id: 630_181)
     assert_equal 404, call("PUT", "", { "protocol" => 1, "generation" => 1 })[:statusCode]
   end
