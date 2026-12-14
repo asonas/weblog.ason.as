@@ -193,8 +193,53 @@ try {
   assert.match(alert, /second\.webp: 画像をアップロードできませんでした/);
   assert.doesNotMatch(alert, /JSON|Unexpected|Failed to fetch/);
 
+  // Selected text is replaced only by an image that arrives; a failed upload keeps it.
+  const selectionId = crypto.randomUUID();
+  await page.request.put(`http://127.0.0.1:15182/api/authoring/drafts/${selectionId}`, {
+    data: { protocol: 1, generation: 1 },
+  });
+  await page.goto(`http://127.0.0.1:15182/draft-editor?id=${selectionId}`);
+  const selected = "残す言葉と置き換える言葉。続き";
+  await body.fill(selected);
+  let refuseUpload = true;
+  await page.unroute("**/api/uploads");
+  await page.route("**/api/uploads", (route) =>
+    refuseUpload
+      ? route.fulfill({ status: 502, contentType: "text/html", body: "<html>Bad Gateway</html>" })
+      : route.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify({
+            upload_url: "http://127.0.0.1:15182/test-image-upload",
+            fields: { key: "assets/uploads/2026/09/dropped-image.webp" },
+            public_url: "/assets/uploads/2026/09/dropped-image.webp",
+          }),
+        }),
+  );
+  await page.unroute("**/test-image-upload");
+  await page.route("**/test-image-upload", (route) => route.fulfill({ status: 204 }));
+  const dropOnSelection = (name) =>
+    body.evaluate(async (field, name) => {
+      field.focus();
+      field.setSelectionRange(5, 12);
+      const blob = await (await fetch("/assets/uploads/drop-source.webp")).blob();
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([blob], name, { type: "image/webp" }));
+      field.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+    }, name);
+  await dropOnSelection("refused.webp");
+  await until(async () =>
+    /refused\.webp: 画像をアップロードできませんでした/.test(
+      (await page.locator(".draft-editor__status > [role=alert]").textContent()) || "",
+    ),
+  );
+  assert.equal(await body.inputValue(), selected);
+  refuseUpload = false;
+  await dropOnSelection("accepted.webp");
+  await until(async () => (await body.inputValue()).includes(image));
+  assert.equal(await body.inputValue(), `残す言葉と\n\n${image}\n\n。続き`);
+
   console.log(
-    "PASS: dropped and pasted images upload and insert Markdown at the textarea selection; several images stay editable, insert one by one and survive a failed one",
+    "PASS: dropped and pasted images upload and insert Markdown at the textarea selection; several images stay editable, insert one by one and survive a failed one; selected text is replaced only by an image that arrives",
   );
 } finally {
   await browser?.close();
