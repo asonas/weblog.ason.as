@@ -148,3 +148,71 @@ test("mobile article links open details, preserve normal links, and recover from
     dom.window.close();
   }
 });
+
+test("links meant for navigation leave the page directly instead of opening the sheet", async () => {
+  const dom = new JSDOM(
+    `<article class="article-workspace--reading">
+      <a id="inline" href="/next">本文のリンク</a>
+      <nav class="diary-navigation"><a id="newer" href="/2026-10-13">次の日記</a></nav>
+      <section class="mentioned-by-days"><figure class="mentioned-by-days__piece"><figcaption><a id="day" href="/2026-10-12#piece-1">2026-10-12の日記を見る</a></figcaption></figure></section>
+      <section class="public-article-body" aria-labelledby="related-pages-heading"><h2 id="related-pages-heading">関連する記事</h2><ul><li><a id="related" href="/related">関連記事</a></li></ul></section>
+    </article>`,
+    { url: "https://weblog.ason.as/start" },
+  );
+  Object.assign(dom.window, {
+    matchMedia: () => ({
+      matches: true,
+      addEventListener() {},
+      removeEventListener() {},
+    }),
+    scrollTo() {},
+  });
+  Object.assign(dom.window.HTMLDialogElement.prototype, {
+    showModal(this: HTMLDialogElement) {
+      this.open = true;
+    },
+    close(this: HTMLDialogElement) {
+      this.open = false;
+      this.dispatchEvent(new dom.window.Event("close"));
+    },
+  });
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    Element: dom.window.Element,
+    HTMLElement: dom.window.HTMLElement,
+    DOMParser: dom.window.DOMParser,
+  });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response(
+      '<article data-public-article="1"><h1>記事</h1><div class="e-content"><p>本文</p></div></article>',
+    );
+  const cleanup = installMobileArticleSheet();
+  const intercepted = (selector: string) => {
+    const link = document.querySelector(selector);
+    assert.ok(link);
+    let prevented = false;
+    document.addEventListener(
+      "click",
+      (event) => {
+        prevented = event.defaultPrevented;
+        event.preventDefault();
+      },
+      { once: true },
+    );
+    link.dispatchEvent(
+      new dom.window.MouseEvent("click", { bubbles: true, cancelable: true }),
+    );
+    return prevented;
+  };
+  try {
+    for (const selector of ["#newer", "#day", "#related"])
+      assert.equal(intercepted(selector), false, selector);
+    assert.equal(intercepted("#inline"), true);
+  } finally {
+    cleanup();
+    globalThis.fetch = originalFetch;
+    dom.window.close();
+  }
+});

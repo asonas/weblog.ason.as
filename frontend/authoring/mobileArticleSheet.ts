@@ -1,3 +1,7 @@
+// These links exist to move between pages, so a preview would only add a tap.
+const DIRECT_NAVIGATION =
+  ".diary-navigation, .mentioned-by-days__piece > figcaption, [aria-labelledby='related-pages-heading']";
+
 export function installMobileArticleSheet() {
   if (!window.matchMedia) return () => {};
   const mobile = window.matchMedia("(max-width: 767px)");
@@ -227,6 +231,7 @@ export function installMobileArticleSheet() {
       link === permalink ||
       !link.closest(".article-workspace--reading, .article-sheet") ||
       link.closest('[contenteditable="true"]') ||
+      link.closest(DIRECT_NAVIGATION) ||
       link.hasAttribute("download") ||
       (link.target && link.target !== "_self")
     )
