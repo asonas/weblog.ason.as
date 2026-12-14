@@ -58,6 +58,11 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
     private val nextDay = Button(activity).apply { text = "次の日" }
     private val mapContainer = FrameLayout(activity)
     private val rows = LinearLayout(activity).apply { orientation = VERTICAL }
+    private val scroll = ScrollView(activity)
+    // 一覧に今描いている内容。同じなら作り直さず、スクロールの位置を保つ
+    private var renderedSegments: List<TimelineSegment>? = null
+    private var renderedSelected: String? = null
+    private var renderedDay: LocalDate? = null
     private var day = LocalDate.now()
     private var segments: List<TimelineSegment> = emptyList()
     private var selected: String? = null
@@ -90,7 +95,7 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
         dates.addView(nextDay.apply { setOnClickListener { changeDay(1) } })
         addView(dates)
         addView(mapContainer, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        addView(ScrollView(activity).apply { addView(rows) }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(scroll.apply { addView(rows) }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         toggle.setOnClickListener { if (LocationRecording.isRecording(activity) && LocationRecordingService.running) stop() else startRecording() }
         shareButton.setOnClickListener { share() }
         endButton.setOnClickListener { stop() }
@@ -176,10 +181,11 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
         val today = LocalDate.now(zone)
         val until = if (day == today) Instant.now() else day.plusDays(1).atStartOfDay(zone).toInstant()
         val earlier = store.observationsBefore(dayKey())
+        val previous = segments
         segments = LocationTimeline.segments(store.observations(dayKey()), earlier, day.atStartOfDay(zone).toInstant(), until)
         if (segments.none { it.id == selected }) selected = null
         render()
-        drawMap(fit = false)
+        if (segments != previous) drawMap(fit = false)
     }
 
     private fun render() {
@@ -205,6 +211,14 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
             if (LocationRecording.isPowerSave(activity)) add("省電力モードです。記録の頻度が下がることがあります。")
         }.joinToString("\n")
         permissionButton.visibility = if (warnings.isEmpty()) View.GONE else View.VISIBLE
+        if (renderedSegments != segments || renderedSelected != selected || renderedDay != day) renderRows()
+    }
+
+    private fun renderRows() {
+        val keep = if (renderedDay == day) scroll.scrollY else 0
+        renderedSegments = segments
+        renderedSelected = selected
+        renderedDay = day
         rows.removeAllViews()
         if (segments.isEmpty()) rows.addView(TextView(activity).apply { text = "この日の記録はありません"; setTextColor(Color.WHITE) })
         for (segment in segments) {
@@ -221,6 +235,8 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
                 }
             })
         }
+        // 作り直した後も、読んでいた位置に留まる
+        scroll.post { scroll.scrollTo(0, keep) }
     }
 
     private fun rowText(segment: TimelineSegment): String {

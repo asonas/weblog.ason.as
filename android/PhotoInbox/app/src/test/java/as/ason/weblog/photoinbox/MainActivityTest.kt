@@ -14,6 +14,7 @@ import android.widget.TextView
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -51,7 +52,7 @@ class MainActivityTest {
         shadowOf(application).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
         WorkManagerTestInitHelper.initializeTestWorkManager(application, Configuration.Builder().setExecutor(SynchronousExecutor()).build())
         provider = TestPhotoProvider()
-        provider.onCreate()
+        provider.attachInfo(application, android.content.pm.ProviderInfo().apply { authority = "media" })
         provider.add(1, Instant.now().toString())
         provider.photoFile = File(application.cacheDir, "test-photo.jpg").also { file ->
             file.outputStream().use { Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
@@ -132,6 +133,68 @@ class MainActivityTest {
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
             until { runBlocking { store.items().single().failure == null } }
             assertNotEquals(item.clientUploadId, runBlocking { store.items().single().clientUploadId })
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `no message about missing access is shown while the photos are still loading`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create()
+        try {
+            assertEquals("", controller.get().findViewById<TextView>(R.id.emptyMessage).text.toString())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `reloading the same photos redraws nothing and a changed status redraws only that photo`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val states = mutableMapOf<String, PhotoSelectionStatus>()
+            val adapter = PhotoAdapter(activity, activity.lifecycleScope, { states[it] ?: PhotoSelectionStatus.SELECTED }, { null }, { null }, { false }, {})
+            val day = Instant.parse("2026-10-15T03:00:00Z")
+            val photos = (1L..3L).map { LibraryPhoto(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, it), day.plusSeconds(it), "photos") }
+            adapter.submitList(photos)
+            val events = mutableListOf<String>()
+            adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+                override fun onChanged() { events += "changed-all" }
+                override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) { events += "changed $positionStart+$itemCount" }
+                override fun onItemRangeInserted(positionStart: Int, itemCount: Int) { events += "inserted $positionStart+$itemCount" }
+                override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) { events += "removed $positionStart+$itemCount" }
+                override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) { events += "moved $fromPosition-$toPosition" }
+            })
+
+            adapter.submitList(photos)
+            assertEquals(emptyList<String>(), events)
+
+            // 新しい順に並ぶので、位置 0 が見出し、位置 1 が3枚目、位置 2 が2枚目
+            states[photos[1].uri.toString()] = PhotoSelectionStatus.UPLOADED
+            adapter.submitList(photos)
+            assertEquals(listOf("changed 2+1"), events)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `a photo that scrolls back into view is not decoded again`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val grid = laidOutGrid(activity)
+            val adapter = grid.adapter as PhotoAdapter
+            val position = (0 until adapter.itemCount).first { !adapter.isDayHeader(it) }
+            fun bindOnce(): android.widget.ImageView {
+                val holder = adapter.createViewHolder(grid, adapter.getItemViewType(position))
+                adapter.bindViewHolder(holder, position)
+                return holder.itemView.findViewById(R.id.photo)
+            }
+            val first = bindOnce()
+            until { first.drawable != null }
+            val opened = provider.opened
+
+            val second = bindOnce()
+
+            assertNotNull(second.drawable)
+            until { true }
+            assertEquals(opened, provider.opened)
         } finally { controller.pause().stop().destroy() }
     }
 

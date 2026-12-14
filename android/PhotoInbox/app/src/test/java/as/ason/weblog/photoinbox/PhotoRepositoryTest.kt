@@ -64,6 +64,7 @@ class PhotoRepositoryTest {
 class TestPhotoProvider : ContentProvider() {
     lateinit var database: SQLiteDatabase
     var photoFile: java.io.File? = null
+    @Volatile var opened = 0
     override fun onCreate(): Boolean {
         database = SQLiteDatabase.create(null)
         database.execSQL("CREATE TABLE photos (_id INTEGER PRIMARY KEY, datetaken INTEGER, date_added INTEGER)")
@@ -79,8 +80,10 @@ class TestPhotoProvider : ContentProvider() {
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor =
         database.query("photos", projection, selection, selectionArgs, null, null, sortOrder)
     override fun getType(uri: Uri): String = "image/jpeg"
-    override fun openFile(uri: Uri, mode: String): android.os.ParcelFileDescriptor =
-        android.os.ParcelFileDescriptor.open(photoFile ?: throw java.io.FileNotFoundException(), android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+    override fun openFile(uri: Uri, mode: String): android.os.ParcelFileDescriptor {
+        opened++
+        return android.os.ParcelFileDescriptor.open(photoFile ?: throw java.io.FileNotFoundException(), android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+    }
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0

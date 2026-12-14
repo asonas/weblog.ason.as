@@ -38,6 +38,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -192,12 +193,16 @@ class MainActivity : ComponentActivity() {
         if (hasPhotoPermission()) loadPhotos() else permission.launch(photoPermissions())
     }
 
+    private var loading: Job? = null
+
+    /** 読み込みの要求が重なったら、古いものは捨てて最新の1回だけ反映する */
     private fun loadPhotos() {
         if (!hasPhotoPermission()) {
             renderPermissionRequired()
             return
         }
-        lifecycleScope.launch {
+        loading?.cancel()
+        loading = lifecycleScope.launch {
             photos = withContext(Dispatchers.IO) { PhotoRepository(this@MainActivity).loadRecentPhotos() }
             selection.updatePhotos(photos)
             val queueStore = UploadWorker.queueStore(this@MainActivity)

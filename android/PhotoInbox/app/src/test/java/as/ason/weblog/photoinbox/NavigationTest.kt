@@ -118,6 +118,26 @@ class NavigationTest {
     }
 
     @Test
+    fun `the record list is not rebuilt when nothing it shows has changed`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val record = (root(activity).getChildAt(0) as ViewGroup).getChildAt(2) as RecordPanel
+            // 地図は JVM では作れないので、タブは切り替えずに表示だけ変えて確かめる
+            record.showDay(java.time.LocalDate.now().minusDays(1).toString())
+            record.visibility = View.VISIBLE
+            controller.pause().resume()
+            val rows = (find(record) { it is android.widget.ScrollView } as android.widget.ScrollView).getChildAt(0) as ViewGroup
+            val first = rows.getChildAt(0)
+            assertNotNull(first)
+
+            controller.pause().resume()
+
+            assertTrue(first === rows.getChildAt(0))
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
     @Config(sdk = [35])
     fun `the notification prompt for a recording is preceded by a one-line reason`() {
         shadowOf(application).grantPermissions(

@@ -34,7 +34,6 @@
         android:layout_weight="1"
         android:gravity="center"
         android:padding="24dp"
-        android:text="@string/photo_permission_required"
         android:textColor="#FFFFFF"
         android:textSize="16sp" />
 
