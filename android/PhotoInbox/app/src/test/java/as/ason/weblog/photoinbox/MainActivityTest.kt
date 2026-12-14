@@ -163,6 +163,42 @@ class MainActivityTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test
+    fun `tapping a queued photo takes it out of the queue so it is not sent`() {
+        runBlocking {
+            store.remove(item.clientUploadId)
+            store.enqueue(listOf(item))
+        }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val grid = laidOutGrid(activity)
+            grid.getChildAt(1).performClick()
+            until { runBlocking { store.items().isEmpty() } }
+            until { PhotoSelectionStore(application).apply { updatePhotos(listOf(photo())) }.status(item.assetUri) == PhotoSelectionStatus.EXCLUDED }
+            until { statusOfFirstPhoto(grid) == "除外" }
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    private fun photo() = LibraryPhoto(android.net.Uri.parse(item.assetUri), item.capturedAt, "photos")
+
+    private fun laidOutGrid(activity: MainActivity): RecyclerView {
+        val grid = activity.findViewById<RecyclerView>(R.id.photoGrid)
+        until { grid.adapter?.itemCount == 2 }
+        grid.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        grid.layout(0, 0, 800, 600)
+        shadowOf(Looper.getMainLooper()).idle()
+        until { grid.childCount > 1 }
+        return grid
+    }
+
+    private fun statusOfFirstPhoto(grid: RecyclerView): String {
+        grid.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        grid.layout(0, 0, 800, 600)
+        shadowOf(Looper.getMainLooper()).idle()
+        return grid.getChildAt(1)?.findViewById<TextView>(R.id.status)?.text?.toString().orEmpty()
+    }
+
     private fun until(check: () -> Boolean) {
         repeat(100) {
             shadowOf(Looper.getMainLooper()).idle()
