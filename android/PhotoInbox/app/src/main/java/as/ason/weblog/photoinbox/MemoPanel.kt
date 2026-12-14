@@ -27,6 +27,9 @@ class MemoPanel(private val activity: ComponentActivity, settings: () -> Unit) :
     private val status = TextView(activity)
     private val content = LinearLayout(activity).apply { orientation = VERTICAL }
     private var selected: String? = null
+
+    /** 開いているメモのID。画面の再作成の後に開き直すために保存する */
+    val editingId: String? get() = selected
     private var scheduled: Job? = null
     private var writes: Job? = null
     private var localSaveFailed = false
@@ -92,6 +95,18 @@ class MemoPanel(private val activity: ComponentActivity, settings: () -> Unit) :
             })
         }
         if (store.memos.value.isEmpty()) rows.addView(TextView(activity).apply { text = "思いついたことをメモできます。" })
+    }
+
+    /** 編集中なら一覧に戻して true を返す */
+    fun closeEditor(): Boolean {
+        if (selected == null) return false
+        showList()
+        return true
+    }
+
+    /** 再作成の前に開いていたメモがまだあれば開き直す */
+    fun restoreEditor(id: String) {
+        if (store.memos.value.any { it.id == id }) open(id)
     }
 
     private fun open(id: String) {

@@ -3,6 +3,7 @@
     <string name="recent_photos">直近7日分の写真</string>
     <string name="settings">設定</string>
     <string name="photo_permission_required">写真へのアクセスを許可してください</string>
+    <string name="tab_selected">選択中</string>
     <string name="open_settings">設定を開く</string>
     <string name="photo_partial_access">一部の写真だけが許可されています。新しく撮った写真を出すには、選び直すか「すべて許可」にしてください。</string>
     <string name="photo_repick">写真を選び直す</string>

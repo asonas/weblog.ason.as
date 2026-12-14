@@ -2,7 +2,11 @@ package com.asonas.weblog.photoinbox
 
 import android.Manifest
 import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -13,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -49,28 +54,70 @@ class MainActivity : ComponentActivity() {
     private val permission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it }) loadPhotos() else renderPermissionRequired()
     }
+    private lateinit var memoPanel: MemoPanel
+    private lateinit var recordPanel: RecordPanel
+    private lateinit var pageViews: List<View>
+    private lateinit var tabButtons: List<Button>
+    private var currentTab = TAB_PHOTOS
+
+    /** 写真以外のタブでは、戻るで写真タブへ。メモ編集中はまず一覧へ */
+    private val backToPhotos = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            if (currentTab == TAB_MEMO && memoPanel.closeEditor()) return
+            showTab(TAB_PHOTOS)
+        }
+    }
+
+    private fun showTab(index: Int) {
+        currentTab = index
+        pageViews.forEachIndexed { position, page -> page.visibility = if (position == index) View.VISIBLE else View.GONE }
+        tabButtons.forEachIndexed { position, button ->
+            val selected = position == index
+            button.isSelected = selected
+            button.setBackgroundColor(if (selected) SELECTED_TAB_COLOR else TAB_COLOR)
+            button.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            ViewCompat.setStateDescription(button, if (selected) getString(R.string.tab_selected) else null)
+        }
+        backToPhotos.isEnabled = index != TAB_PHOTOS
+        if (index == TAB_RECORD) recordPanel.onShown()
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        if (intent?.getStringExtra(EXTRA_OPEN_TAB) == OPEN_RECORD) showTab(TAB_RECORD)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_TAB, currentTab)
+        memoPanel.editingId?.let { outState.putString(STATE_MEMO, it) }
+        outState.putString(STATE_RECORD_DAY, recordPanel.shownDay)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         binding = ActivityMainBinding.inflate(layoutInflater)
-        val memoPanel = MemoPanel(this) { showPairing() }.apply { visibility = View.GONE }
-        val recordPanel = RecordPanel(this).apply { visibility = View.GONE }
+        memoPanel = MemoPanel(this) { showPairing() }.apply { visibility = View.GONE }
+        recordPanel = RecordPanel(this).apply { visibility = View.GONE }
+        pageViews = listOf(binding.root, memoPanel, recordPanel)
         val pages = FrameLayout(this).apply {
             addView(binding.root)
             addView(memoPanel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(recordPanel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
-        fun show(page: View) {
-            for (candidate in listOf(binding.root, memoPanel, recordPanel)) candidate.visibility = if (candidate == page) View.VISIBLE else View.GONE
-            if (page == recordPanel) recordPanel.onShown()
-        }
         val tabs = LinearLayout(this)
-        for ((label, page) in listOf("写真" to binding.root, "メモ" to memoPanel, "記録" to recordPanel)) {
-            tabs.addView(Button(this).apply {
+        tabButtons = listOf("写真", "メモ", "記録").mapIndexed { index, label ->
+            Button(this).apply {
                 text = label
-                setOnClickListener { show(page) }
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                setTextColor(Color.WHITE)
+                setOnClickListener { showTab(index) }
+            }.also { tabs.addView(it, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)) }
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -124,6 +171,12 @@ class MainActivity : ComponentActivity() {
                 isSending = work.any { it.state == WorkInfo.State.RUNNING }
                 loadPhotos()
             }
+        onBackPressedDispatcher.addCallback(this, backToPhotos)
+        savedInstanceState?.getString(STATE_RECORD_DAY)?.let(recordPanel::showDay)
+        savedInstanceState?.getString(STATE_MEMO)?.let(memoPanel::restoreEditor)
+        showTab(savedInstanceState?.getInt(STATE_TAB, TAB_PHOTOS) ?: TAB_PHOTOS)
+        // 回転などで作り直す時の intent は起動時のままなので、通知から開いた最初の1回だけ見る
+        if (savedInstanceState == null) handleIntent(intent)
         ensurePermission()
         scheduleUploads()
     }
@@ -350,5 +403,24 @@ class MainActivity : ComponentActivity() {
         )
         Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
         else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+    companion object {
+        /** 通知から開く時に、開くタブを伝える extra */
+        const val EXTRA_OPEN_TAB = "open_tab"
+        const val OPEN_RECORD = "record"
+        private const val TAB_PHOTOS = 0
+        private const val TAB_MEMO = 1
+        private const val TAB_RECORD = 2
+        private const val STATE_TAB = "tab"
+        private const val STATE_MEMO = "memo"
+        private const val STATE_RECORD_DAY = "record-day"
+        private const val SELECTED_TAB_COLOR = 0xFF1565C0.toInt()
+        private const val TAB_COLOR = 0xFF333333.toInt()
+
+        /** 位置の記録の通知から、記録タブを開く intent。開いているアプリには onNewIntent で届く */
+        fun openRecordIntent(context: Context): Intent = Intent(context, MainActivity::class.java)
+            .putExtra(EXTRA_OPEN_TAB, OPEN_RECORD)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
 }

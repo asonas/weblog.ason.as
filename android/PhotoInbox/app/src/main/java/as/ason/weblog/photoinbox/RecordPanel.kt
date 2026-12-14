@@ -154,6 +154,14 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
 
     private fun dayKey() = day.toString()
 
+    /** 画面を作り直す時に、見ている日を引き継ぐための値 */
+    val shownDay: String get() = dayKey()
+
+    fun showDay(value: String) {
+        val restored = runCatching { LocalDate.parse(value) }.getOrNull() ?: return
+        if (restored <= LocalDate.now()) day = restored
+    }
+
     private fun changeDay(offset: Long) {
         day = day.plusDays(offset)
         selected = null
