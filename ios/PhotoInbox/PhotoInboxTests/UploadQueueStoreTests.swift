@@ -42,8 +42,10 @@ final class UploadQueueStoreTests: XCTestCase {
     )
     let store = UploadQueueStore(fileURL: fileURL)
 
-    try await store.enqueue([first])
-    try await store.enqueue([duplicate])
+    let added = try await store.enqueue([first])
+    let addedAgain = try await store.enqueue([duplicate])
+    XCTAssertEqual(added, 1)
+    XCTAssertEqual(addedAgain, 0, "a photo that is already waiting is not counted again")
 
     let stored = try await store.items()
     XCTAssertEqual(stored.count, 1)

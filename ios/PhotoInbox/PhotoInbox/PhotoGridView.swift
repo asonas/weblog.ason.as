@@ -160,6 +160,8 @@ struct PhotoGridView: View {
     VStack(alignment: .leading, spacing: 8) {
       if let lastError = uploads.lastError {
         Text(lastError).font(.caption).foregroundStyle(.red)
+      } else if let queuedNotice = uploads.queuedNotice {
+        Text(queuedNotice).font(.caption)
       }
       if !uploads.isPaired {
         HStack {

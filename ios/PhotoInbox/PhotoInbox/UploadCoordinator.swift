@@ -12,6 +12,8 @@ final class UploadCoordinator {
   /// 接続情報（トークン）が端末にあるか。無いと送信は始まらない
   private(set) var isPaired = (try? Credentials.loadToken()) != nil
   private(set) var lastError: String?
+  /// 「すべて送る」を押した直後の確認。キューが一巡したら消える
+  private(set) var queuedNotice: String?
   private(set) var failuresByAssetID: [String: UploadFailure] = [:]
   /// 送信待ちで、タップして送信対象から外せる写真
   private(set) var queuedAssetIDs: Set<String> = []
@@ -48,7 +50,7 @@ final class UploadCoordinator {
   func enqueue(_ photos: [LibraryPhoto]) async {
     lastError = nil
     do {
-      try await store.enqueue(
+      let added = try await store.enqueue(
         photos.map {
           UploadItem(
             assetLocalIdentifier: $0.id,
@@ -56,6 +58,7 @@ final class UploadCoordinator {
             capturedAtSource: $0.capturedAtSource
           )
         })
+      if added > 0 { queuedNotice = "\(added)枚を送信キューに追加しました" }
       await refreshState()
       await scheduleRetry()
       await processQueue()
@@ -73,6 +76,7 @@ final class UploadCoordinator {
     defer {
       background.end()
       isSending = false
+      queuedNotice = nil
     }
     let api = MobileAPIClient(baseURL: URL(string: "https://weblog.ason.as")!, token: token)
     let items = (try? await store.items()) ?? []

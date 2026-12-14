@@ -185,13 +185,17 @@ actor UploadQueueStore {
     return true
   }
 
-  func enqueue(_ newItems: [UploadItem]) throws {
+  /// 新しく送信待ちに加わった枚数を返す。すでに待っている写真は数えない
+  @discardableResult
+  func enqueue(_ newItems: [UploadItem]) throws -> Int {
     var current = try load()
+    let before = current.count
     var existing = Set(current.map(\.assetLocalIdentifier))
     for item in newItems where existing.insert(item.assetLocalIdentifier).inserted {
       current.append(item)
     }
     try save(current)
+    return current.count - before
   }
 
   func update(_ item: UploadItem) throws {

@@ -57,7 +57,8 @@ struct SettingsView: View {
       try Credentials.saveToken(response.token)
       paired = true
       errorMessage = nil
-      await uploads.pairingCompleted()
+      // 待っていた写真の送信は接続の完了を待たせない
+      Task { await uploads.pairingCompleted() }
     } catch {
       errorMessage = PairingCode.failureMessage(for: error)
     }
