@@ -205,8 +205,14 @@ body:has(.draft-admin) .page-shell {
   width: 13rem;
 }
 .draft-admin-table thead th:nth-child(5) {
-  width: 6.5rem;
+  width: 8rem;
   text-align: center;
+}
+.draft-admin-mentions button {
+  white-space: nowrap;
+}
+.draft-admin-mentions p {
+  font-size: 0.75rem;
 }
 .draft-admin-table thead th:nth-child(6),
 .draft-admin-table thead th:nth-child(7) {
@@ -282,7 +288,7 @@ body:has(.draft-admin) .page-shell {
   border-radius: 4px;
   background: var(--card-surface);
   color: var(--muted-ink);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   line-height: 1.5;
   white-space: nowrap;
 }
@@ -331,7 +337,7 @@ body:has(.draft-admin) .page-shell {
   padding: 0;
   margin: 0;
   list-style: none;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 .draft-admin-stages li {
   display: inline-flex;
@@ -355,7 +361,7 @@ body:has(.draft-admin) .page-shell {
 }
 .draft-admin-column-note {
   display: block;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 .draft-admin-table .draft-admin-mentions {
   text-align: center;
@@ -644,7 +650,9 @@ body:has(.draft-admin) .page-shell {
     padding-inline: 0.625rem;
   }
 }
-@media (max-width: 70rem) {
+/* The seven fixed columns need about 55rem beside the title; stack the rows
+   before the title column is squeezed to a few characters. */
+@media (max-width: 85rem) {
   .draft-admin-table,
   .draft-admin-table tbody {
     display: block;
