@@ -388,6 +388,33 @@ export function DraftEditor({
       .catch(() => setWikiLinkNames([]));
   }, [session]);
 
+  // The preview parses the whole article, so it follows the text once typing pauses.
+  const [previewSource, setPreviewSource] = useState<{
+    body: string;
+    pieces: DraftSession["contentPieces"];
+    tags?: string[];
+  }>();
+  useEffect(() => {
+    if (!session) return;
+    const capture = () =>
+      setPreviewSource({
+        body: session.markdown,
+        pieces: session.contentPieces,
+        tags: session.pieces?.local.tags,
+      });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      clearTimeout(timer);
+      timer = setTimeout(capture, 300);
+    };
+    capture();
+    session.addEventListener("change", schedule);
+    return () => {
+      clearTimeout(timer);
+      session.removeEventListener("change", schedule);
+    };
+  }, [session]);
+
   useEffect(() => {
     if (!session) return;
     setProofreadingMessages([]);
@@ -1498,11 +1525,11 @@ export function DraftEditor({
           className={`draft-preview${isPreviewOpen ? " is-open" : ""}`}
           aria-label="作業版の表示"
         >
-          {session && (
+          {session && previewSource && (
             <DraftPreview
-              body={session.markdown}
-              pieces={session.contentPieces}
-              tags={session.pieces?.local.tags}
+              body={previewSource.body}
+              pieces={previewSource.pieces}
+              tags={previewSource.tags}
               metadata={session.metadata}
               pageNames={wikiLinkNames}
               sourceBlockIndex={previewBlockIndex}
