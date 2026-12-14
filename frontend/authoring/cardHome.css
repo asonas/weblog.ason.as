@@ -47,6 +47,23 @@
   align-self: center;
   color: var(--muted-ink);
 }
+.card-home__tags-message button,
+.card-home__archive-error button {
+  min-block-size: 44px;
+  margin-inline-start: 8px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.card-home__archive-error {
+  margin: 0 0 24px;
+  color: var(--muted-ink);
+}
 .card-home__tags a {
   flex: 0 0 auto;
   display: flex;

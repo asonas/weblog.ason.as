@@ -477,3 +477,47 @@ test("a failed home load keeps the site header and search and speaks to readers"
     container.remove();
   }
 });
+
+test("a failed archive and failed tags each offer a retry on the home page", async () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response('{"pages":[]}');
+  const calls: string[] = [];
+  try {
+    await act(async () =>
+      root.render(
+        createElement(CoverJournalHome, {
+          initialWindow: { pages: [] },
+          tags: [],
+          tagsStatus: "error",
+          onRetryTags: () => calls.push("tags"),
+          archive: [],
+          archiveError: true,
+          onRetryArchive: () => calls.push("archive"),
+          archiveRef: createRef<HTMLDivElement>(),
+          auth: readerAuth,
+        }),
+      ),
+    );
+    const retryTags = container.querySelector<HTMLButtonElement>(
+      ".card-home__tags-message button",
+    );
+    const retryArchive = container.querySelector<HTMLButtonElement>(
+      ".card-home__archive-error button",
+    );
+    assert.ok(retryTags && retryArchive);
+    assert.match(
+      container.querySelector(".card-home__archive-error")?.textContent ?? "",
+      /過去の記事を読み込めませんでした/,
+    );
+    await act(async () => retryTags.click());
+    await act(async () => retryArchive.click());
+    assert.deepEqual(calls, ["tags", "archive"]);
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = originalFetch;
+    container.remove();
+  }
+});

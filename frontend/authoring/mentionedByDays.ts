@@ -42,7 +42,7 @@ export function mountMentionedByDays(
   let cursor: string | undefined;
   const load = async () => {
     more.disabled = true;
-    status.textContent = "";
+    status.textContent = "読み込み中…";
     try {
       const query = new URLSearchParams({ route });
       if (cursor) query.set("before", cursor);
@@ -83,6 +83,7 @@ export function mountMentionedByDays(
         content.append(group);
       }
       cursor = result.cursor || undefined;
+      status.textContent = "";
       section.hidden = content.childElementCount === 0;
       more.hidden = !cursor;
       more.textContent = "もっと見る";

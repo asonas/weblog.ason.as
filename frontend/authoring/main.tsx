@@ -506,14 +506,22 @@ export function CoverJournalHome({
   initialWindow,
   tags,
   tagsStatus,
+  onRetryTags,
+  tagsRetrying,
   archive,
+  archiveError,
+  onRetryArchive,
   archiveRef,
   auth,
 }: {
   initialWindow: Pick<HomeBootstrap, "pages">;
   tags: string[];
   tagsStatus?: "loading" | "ready" | "error";
+  onRetryTags?: () => void;
+  tagsRetrying?: boolean;
   archive: NonNullable<HomeBootstrap["archive"]>;
+  archiveError?: boolean;
+  onRetryArchive?: () => void;
   archiveRef: RefObject<HTMLDivElement | null>;
   auth: AuthState;
 }) {
@@ -522,7 +530,11 @@ export function CoverJournalHome({
       initialPages={initialWindow.pages}
       tags={tags}
       tagsStatus={tagsStatus}
+      onRetryTags={onRetryTags}
+      tagsRetrying={tagsRetrying}
       archive={archive}
+      archiveError={archiveError}
+      onRetryArchive={onRetryArchive}
       archiveRef={archiveRef}
       header={<HeaderDock />}
       authentication={<GitHubAuthentication auth={auth} />}
@@ -541,17 +553,31 @@ function Home({
   const [tagsStatus, setTagsStatus] = useState<"loading" | "ready" | "error">(
     bootstrap.tags ? "ready" : "loading",
   );
+  const [tagsRetrying, setTagsRetrying] = useState(false);
   const [archive, setArchive] = useState(bootstrap.archive ?? []);
+  const [archiveError, setArchiveError] = useState(false);
   const archiveRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
+  const loadTags = useCallback(() => {
     void fetchBootstrap<{ tags: string[] }>("/api/tags")
       .then((response) => {
         setTags(response.tags);
         setTagsStatus("ready");
       })
-      .catch(() => setTagsStatus("error"));
+      // The list is already on screen by now, so a retry keeps the "error" status.
+      .catch(() => setTagsStatus("error"))
+      .finally(() => setTagsRetrying(false));
   }, []);
+  const loadArchive = useCallback(() => {
+    setArchiveError(false);
+    void fetchBootstrap<{ archive: NonNullable<HomeBootstrap["archive"]> }>(
+      "/api/archive",
+    )
+      .then((response) => setArchive(response.archive))
+      .catch(() => setArchiveError(true));
+  }, []);
+
+  useEffect(loadTags, [loadTags]);
 
   useEffect(() => {
     const target = archiveRef.current;
@@ -560,17 +586,13 @@ function Home({
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
         observer.disconnect();
-        void fetchBootstrap<{ archive: NonNullable<HomeBootstrap["archive"]> }>(
-          "/api/archive",
-        )
-          .then((response) => setArchive(response.archive))
-          .catch(() => setArchive([]));
+        loadArchive();
       },
       { rootMargin: "320px 0px" },
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, []);
+  }, [loadArchive]);
 
   return (
     <div className="home-layout">
@@ -578,7 +600,14 @@ function Home({
         initialWindow={bootstrap}
         tags={tags}
         tagsStatus={tagsStatus}
+        onRetryTags={() => {
+          setTagsRetrying(true);
+          loadTags();
+        }}
+        tagsRetrying={tagsRetrying}
         archive={archive}
+        archiveError={archiveError}
+        onRetryArchive={loadArchive}
         archiveRef={archiveRef}
         auth={auth}
       />

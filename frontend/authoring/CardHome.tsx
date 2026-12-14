@@ -32,7 +32,11 @@ export function CardHome({
   initialPages,
   tags,
   tagsStatus = "ready",
+  onRetryTags,
+  tagsRetrying,
   archive,
+  archiveError,
+  onRetryArchive,
   archiveRef,
   header,
   authentication,
@@ -40,7 +44,11 @@ export function CardHome({
   initialPages: HomePage[];
   tags: string[];
   tagsStatus?: "loading" | "ready" | "error";
+  onRetryTags?: () => void;
+  tagsRetrying?: boolean;
   archive: Array<{ year: number; months: number[] }>;
+  archiveError?: boolean;
+  onRetryArchive?: () => void;
   archiveRef: RefObject<HTMLDivElement | null>;
   header: ReactNode;
   authentication: ReactNode;
@@ -136,7 +144,12 @@ export function CardHome({
           </div>
         )}
       </header>
-      <HomeTags tags={tags} status={tagsStatus} />
+      <HomeTags
+        tags={tags}
+        status={tagsStatus}
+        onRetry={onRetryTags}
+        retrying={tagsRetrying}
+      />
       <section
         className="card-home__content"
         id="home-posts"
@@ -272,6 +285,14 @@ export function CardHome({
             </details>
           ))}
         </div>
+        {archiveError && (
+          <p className="card-home__archive-error" role="alert">
+            過去の記事を読み込めませんでした。
+            <button type="button" onClick={onRetryArchive}>
+              もう一度読み込む
+            </button>
+          </p>
+        )}
         <div className="card-home__colophon">
           <span>weblog.ason.as</span>
           <a href="/about">このサイトについて</a>
