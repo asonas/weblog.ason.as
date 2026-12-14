@@ -52,7 +52,7 @@ async function setupAuthentication(): Promise<AuthState> {
         action.href =
           action.id === "daily-page-action"
             ? "/authoring/articles?daily=1"
-            : "/authoring/articles";
+            : "/draft-editor";
     });
   const webmentionsAction = document.querySelector<HTMLElement>(
     "#webmentions-action",
