@@ -19,11 +19,16 @@ type SearchResult = {
 
 type SearchState = "idle" | "loading" | "ready" | "error";
 
+// The dropdown stays short; the search page asks for the most the API returns.
+const DROPDOWN_LIMIT = 10;
+const PAGE_LIMIT = 20;
+
 async function fetchSearch(
   query: string,
+  limit: number,
   signal: AbortSignal,
 ): Promise<SearchResult[]> {
-  const params = new URLSearchParams({ q: query, limit: "10" });
+  const params = new URLSearchParams({ q: query, limit: String(limit) });
   const response = await fetch(`/api/search?${params}`, {
     headers: { Accept: "application/json" },
     signal,
@@ -33,7 +38,7 @@ async function fetchSearch(
   return body.results;
 }
 
-function useSearch(query: string) {
+function useSearch(query: string, limit = DROPDOWN_LIMIT) {
   const [results, setResults] = useState<SearchResult[]>([]);
   const [state, setState] = useState<SearchState>("idle");
 
@@ -47,7 +52,7 @@ function useSearch(query: string) {
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setState("loading");
-      void fetchSearch(normalized, controller.signal)
+      void fetchSearch(normalized, limit, controller.signal)
         .then((nextResults) => {
           setResults(nextResults);
           setState("ready");
@@ -63,7 +68,7 @@ function useSearch(query: string) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, limit]);
 
   return { results, state };
 }
@@ -162,6 +167,7 @@ function SearchContents({
   inputRef,
   showResults = true,
   showAllResultsLink = false,
+  onSubmit = (value) => window.location.assign(searchPageUrl(value)),
 }: {
   query: string;
   setQuery: (value: string) => void;
@@ -170,13 +176,14 @@ function SearchContents({
   inputRef?: RefObject<HTMLInputElement | null>;
   showResults?: boolean;
   showAllResultsLink?: boolean;
+  onSubmit?: (query: string) => void;
 }) {
   const resultId = useId();
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter" && query.trim()) {
       event.preventDefault();
-      window.location.assign(searchPageUrl(query));
+      onSubmit(query);
     }
   };
 
@@ -311,6 +318,16 @@ export function SiteSearch({ initialQuery = "" }: { initialQuery?: string }) {
         ref={desktopRef}
         role="search"
         onPointerDown={() => setDesktopOpen(true)}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || !desktopOpen) return;
+          // Without this the browser also clears a type=search field.
+          event.preventDefault();
+          setDesktopOpen(false);
+          // A result link is about to disappear, so keep the keyboard in the field.
+          desktopRef.current
+            ?.querySelector("input")
+            ?.focus({ preventScroll: true });
+        }}
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget))
             setDesktopOpen(false);
@@ -319,7 +336,10 @@ export function SiteSearch({ initialQuery = "" }: { initialQuery?: string }) {
         <div>
           <SearchContents
             query={query}
-            setQuery={setQuery}
+            setQuery={(value) => {
+              setQuery(value);
+              setDesktopOpen(true);
+            }}
             showResults={desktopOpen}
             showAllResultsLink
             {...search}
@@ -375,15 +395,45 @@ export function SiteSearch({ initialQuery = "" }: { initialQuery?: string }) {
   );
 }
 
+function showQueryInAddress(query: string) {
+  const text = query.trim();
+  const url = new URL(window.location.href);
+  if (text) url.searchParams.set("q", text);
+  else url.searchParams.delete("q");
+  window.history.replaceState(null, "", url);
+  document.title = text
+    ? `「${text}」の検索結果 | weblog.ason.as`
+    : "記事を検索 | weblog.ason.as";
+}
+
 export function SearchPage() {
   const [query, setQuery] = useState(
     () => new URLSearchParams(window.location.search).get("q") || "",
   );
-  const search = useSearch(query);
+  const search = useSearch(query, PAGE_LIMIT);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const hadQuery = useRef(query !== "");
+
+  useEffect(() => {
+    // With a query the reader came for the results, and a keyboard would cover them.
+    if (!hadQuery.current) inputRef.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    // Typing changes the address after a pause; Safari limits how often it may change.
+    const timer = window.setTimeout(() => showQueryInAddress(query), 400);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
   return (
     <section className="search-page">
       <h1>記事を検索</h1>
-      <SearchContents query={query} setQuery={setQuery} {...search} />
+      <SearchContents
+        query={query}
+        setQuery={setQuery}
+        inputRef={inputRef}
+        onSubmit={showQueryInAddress}
+        {...search}
+      />
     </section>
   );
 }
