@@ -142,7 +142,7 @@ class MainActivityTest {
             val activity = controller.get()
             val hint = activity.findViewById<TextView>(R.id.connectHint)
             assertEquals(View.VISIBLE, hint.visibility)
-            assertEquals("設定から接続してください", hint.text.toString())
+            assertEquals("未接続です。接続すると写真を送れます。", hint.text.toString())
             assertEquals(false, activity.findViewById<Button>(R.id.sendButton).isEnabled)
             activity.findViewById<Button>(R.id.settingsButton).performClick()
             assertEquals("接続", ShadowAlertDialog.getLatestAlertDialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).text.toString())

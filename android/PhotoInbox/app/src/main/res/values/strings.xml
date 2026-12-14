@@ -38,7 +38,7 @@
     <string name="cancel">キャンセル</string>
     <string name="connect">接続</string>
     <string name="reconnect">接続し直す</string>
-    <string name="connect_hint">設定から接続してください</string>
+    <string name="connect_hint">未接続です。接続すると写真を送れます。</string>
     <string name="pairing_code_error">12文字で入力してください</string>
     <string name="pairing_failed">接続できませんでした。コードを確認してください。</string>
     <string name="pairing_code_rejected">コードが違うか、期限切れ・使用済みです。管理画面で新しいコードを発行してください。</string>
