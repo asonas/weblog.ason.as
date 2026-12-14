@@ -72,13 +72,13 @@ test("Escape closes the desktop results and keeps what was typed", async () => {
     assert.ok(navigation.querySelector(".site-search__results"));
     let notPrevented = true;
     await act(async () => {
-      const escape = new dom.window.KeyboardEvent("keydown", {
+      const escapeKey = new dom.window.KeyboardEvent("keydown", {
         key: "Escape",
         bubbles: true,
         cancelable: true,
       });
-      input.dispatchEvent(escape);
-      notPrevented = !escape.defaultPrevented;
+      input.dispatchEvent(escapeKey);
+      notPrevented = !escapeKey.defaultPrevented;
     });
     assert.equal(navigation.querySelector(".site-search__results"), null);
     assert.equal(input.value, "ruby");

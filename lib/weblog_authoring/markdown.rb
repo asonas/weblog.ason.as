@@ -368,7 +368,8 @@ module WeblogAuthoring
             size = dimensions ? %( width="#{width}" height="#{height}") : ""
             # 縦長の本文画像はJSの実行後に回り込むので、寸法が分かる間はHTMLの時点で同じ状態にしておく
             portrait = dimensions && self.class.context[:standalone_image] && height.to_i >= width.to_i * 1.5
-            style = dimensions ? %( style="--image-width: #{width}px#{portrait ? "; --image-ratio: #{(width.to_f / height.to_i).round(5)}" : ""}") : ""
+            ratio = portrait ? "; --image-ratio: #{(width.to_f / height.to_i).round(5)}" : ""
+            style = dimensions ? %( style="--image-width: #{width}px#{ratio}") : ""
             caption = alt.strip.empty? ? "" : %(<span class="article-image__caption">#{CGI.escapeHTML(CGI.unescapeHTML(alt))}</span>)
             return %(<span class="article-image#{portrait ? " article-image--portrait" : ""}"#{style}><img#{html_attributes('src' => src, 'alt' => alt)}#{size} loading="#{loading}" decoding="async" />#{caption}</span>)
           end
