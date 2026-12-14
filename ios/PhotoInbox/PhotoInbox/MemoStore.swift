@@ -13,6 +13,10 @@ struct InboxMemo: Codable, Identifiable, Sendable {
   var needsSave: Bool { revision == 0 || body != savedBody }
   /// 「+」を押しただけで、一度も書き込んでいないメモ。サーバーへ送らない
   var isEmptyAndUnsaved: Bool { revision == 0 && body.isEmpty && flight == nil }
+  /// 一覧とエディタに出す、サーバーへ届いたかどうかの表示
+  var statusText: String {
+    needsSave || flight != nil ? "端末に保存済み・送信待ち" : "保存済み"
+  }
 }
 
 struct MemoSave: Codable, Sendable {
@@ -241,11 +245,18 @@ final class MemoStore {
     } catch { self.error = error.localizedDescription }
   }
 
-  func delete(id: String) async {
-    await sync()
-    guard error.isEmpty, let index = memos.firstIndex(where: { $0.id == id }),
-      !memos[index].needsSave, memos[index].flight == nil
-    else { return }
+  func delete(id: String, client: MobileAPIClient? = nil) async {
+    await sync(client: client)
+    // 通信できない時や未送信の変更がある時は削除できない。黙って残さず理由を出す
+    guard error.isEmpty else {
+      error = "削除できませんでした。\(error)"
+      return
+    }
+    guard let index = memos.firstIndex(where: { $0.id == id }) else { return }
+    guard !memos[index].needsSave, memos[index].flight == nil else {
+      error = "未送信の変更があるため、まだ削除できません。"
+      return
+    }
     memos[index].flight = MemoSave(
       operationID: UUID().uuidString.lowercased(), expectedRevision: memos[index].revision,
       body: "", deleting: true)
@@ -253,6 +264,6 @@ final class MemoStore {
       self.error = error.localizedDescription
       return
     }
-    await sync()
+    await sync(client: client)
   }
 }

@@ -94,6 +94,29 @@ extension MemoStoreTests {
   }
 }
 
+extension MemoStoreTests {
+  @MainActor
+  func testDeletingWithoutAConnectionKeepsTheMemoAndSaysSo() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = MemoStore(file: directory.appending(path: "memos.json"))
+    let id = store.add(body: "残るメモ")
+    let offline = MobileAPIClient(
+      baseURL: URL(string: "https://example.test")!, token: "paired", transport: OfflineTransport())
+
+    await store.delete(id: id, client: offline)
+
+    XCTAssertEqual(store.memos.map(\.id), [id])
+    XCTAssertTrue(store.error.hasPrefix("削除できませんでした。"), store.error)
+  }
+}
+
+private struct OfflineTransport: HTTPTransport {
+  func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    throw URLError(.notConnectedToInternet)
+  }
+}
+
 /// PUT で受けた本文を覚えて、GET で返すだけのサーバー
 private actor ServerTransport: HTTPTransport {
   private(set) var savedBodies: [String: String] = [:]
