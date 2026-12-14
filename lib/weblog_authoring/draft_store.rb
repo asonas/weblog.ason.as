@@ -347,8 +347,9 @@ module WeblogAuthoring
       @connect.call do |db|
         current = document(db, id)
         require_content_format!(current, query) unless query["format"] == "auto"
-        # The public page's edit link does not say the article is published.
-        current["published"] = db.query("SELECT 1 FROM #{db.prefix}article_publication_heads WHERE article_id = $1 AND active_id IS NOT NULL", [id]).any?
+        # The editor asks: the public page's edit link does not say the article is
+        # published. Other readers compare this response with document().
+        current["published"] = db.query("SELECT 1 FROM #{db.prefix}article_publication_heads WHERE article_id = $1 AND active_id IS NOT NULL", [id]).any? if query["include_state"] == "1"
         high_water = query.key?("through") ? integer(query["through"]) : current.fetch("head")
         raise Error, "Invalid cursor" unless cursor >= 0 && cursor <= high_water && high_water <= current.fetch("head")
         checkpoint = if query.key?("checkpoint_through")

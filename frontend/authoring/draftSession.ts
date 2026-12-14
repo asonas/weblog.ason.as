@@ -603,6 +603,7 @@ export class DraftSession extends EventTarget {
         generation: "1",
         format: "auto",
         cursor: String(this.cursor),
+        include_state: "1",
       });
       if (through !== undefined) query.set("through", String(through));
       if (checkpoint) {
