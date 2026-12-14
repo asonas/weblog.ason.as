@@ -60,7 +60,7 @@ type WebmentionResponse = {
 };
 
 const FILTER_LABELS: Record<WebmentionFilter, string> = {
-  active: "要確認",
+  active: "承認待ち",
   approved: "承認済み",
   rejected: "拒否",
   invalid: "検証失敗",
