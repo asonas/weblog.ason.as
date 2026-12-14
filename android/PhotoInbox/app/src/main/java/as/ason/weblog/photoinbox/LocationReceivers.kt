@@ -26,13 +26,17 @@ class LocationEventReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun forward(context: Context, action: String?, motion: String?) {
+    internal fun forward(context: Context, action: String?, motion: String?) {
         val service = Intent(context, LocationRecordingService::class.java)
             .setAction(action)
             .putExtra(LocationRecordingService.EXTRA_REASON, action)
         motion?.let { service.putExtra(LocationRecordingService.EXTRA_MOTION, it) }
         // 止まっているサービスをバックグラウンドから位置用に起動し直すには、常に許可が要る
-        if (!LocationRecordingService.running && !LocationRecording.hasBackgroundLocation(context)) return
+        if (!LocationRecordingService.running && !LocationRecording.hasBackgroundLocation(context)) {
+            // 黙って捨てると、記録が抜けた理由が後で分からない。起動時の分岐と同じ event を残す
+            LocationRecording.writeEvent(context, "resume_blocked", "$action,${LocationRecording.permissionSummary(context)}")
+            return
+        }
         androidx.core.content.ContextCompat.startForegroundService(context, service)
     }
 

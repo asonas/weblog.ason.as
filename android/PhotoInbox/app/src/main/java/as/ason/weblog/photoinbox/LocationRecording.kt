@@ -21,6 +21,8 @@ object LocationRecording {
     private const val DEVICE_ID = "device-id"
     private const val RECORDING_SINCE = "recording-since"
     const val CHANNEL = "location-recording"
+    /** 記録が止まった知らせ用。常駐の通知より目立つよう、音の鳴る重要度にする */
+    const val STOPPED_CHANNEL = "location-recording-stopped"
 
     private fun preferences(context: Context) = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
@@ -81,6 +83,12 @@ object LocationRecording {
         )
     }
 
+    fun ensureStoppedChannel(context: Context) {
+        context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
+            NotificationChannel(STOPPED_CHANNEL, "位置の記録の停止", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+    }
+
     private fun granted(context: Context, permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
@@ -111,6 +119,7 @@ object LocationRecording {
             add("位置情報が「アプリの使用中のみ」です。再起動の後に自動で再開できません。設定で「常に許可」を選んでください。")
         }
         if (recording && !hasActivityRecognition(context)) add("身体活動の許可が無いため、移動と滞在の切り替えが遅れます。")
+        if (recording && !hasNotifications(context)) add("通知が許可されていないため、記録が止まっても通知で気づけません。")
     }
 
     fun permissionSummary(context: Context) = buildList {

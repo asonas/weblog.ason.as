@@ -294,7 +294,12 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
             }
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !LocationRecording.hasNotifications(activity) && !asked.contains(Manifest.permission.POST_NOTIFICATIONS) -> {
                 asked += Manifest.permission.POST_NOTIFICATIONS
-                nextPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                AlertDialog.Builder(activity)
+                    .setMessage("位置の記録が止まった時にお知らせするため、通知を許可してください。")
+                    .setNegativeButton("今はしない") { _, _ -> continueStart() }
+                    .setPositiveButton("次へ") { _, _ -> nextPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                    .setOnCancelListener { continueStart() }
+                    .show()
             }
             else -> {
                 asked.clear()

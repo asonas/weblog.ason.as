@@ -118,6 +118,29 @@ class NavigationTest {
     }
 
     @Test
+    @Config(sdk = [35])
+    fun `the notification prompt for a recording is preceded by a one-line reason`() {
+        shadowOf(application).grantPermissions(
+            Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.ACCESS_BACKGROUND_LOCATION, Manifest.permission.ACTIVITY_RECOGNITION, Manifest.permission.READ_MEDIA_IMAGES,
+        )
+        shadowOf(application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val recordPage = (root(activity).getChildAt(0) as ViewGroup).getChildAt(2) as ViewGroup
+            val toggle = (recordPage.getChildAt(0) as ViewGroup).getChildAt(0)
+            toggle.performClick()
+            val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+            assertEquals("位置の記録が止まった時にお知らせするため、通知を許可してください。", shadowOf(dialog).message.toString())
+            assertNull(shadowOf(activity).lastRequestedPermission)
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf(Manifest.permission.POST_NOTIFICATIONS), shadowOf(activity).lastRequestedPermission.requestedPermissions.toList())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
     fun `the recording notification opens the record tab`() {
         val intent = MainActivity.openRecordIntent(application)
         assertEquals(MainActivity::class.java.name, intent.component?.className)
