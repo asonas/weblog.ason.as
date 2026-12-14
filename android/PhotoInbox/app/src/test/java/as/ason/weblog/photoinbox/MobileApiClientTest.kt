@@ -137,6 +137,10 @@ class MobileApiClientTest {
         assertEquals(false, unauthorized.automaticallyRetryable)
         assertEquals("接続が解除されています。設定から接続し直してください。", unauthorized.message)
         assertEquals("request-401", unauthorized.requestId)
+        val outOfMemory = UploadFailure.from(OutOfMemoryError("Failed to allocate"))
+        assertEquals(false, outOfMemory.automaticallyRetryable)
+        assertEquals("out_of_memory", outOfMemory.code)
+        assertEquals("写真が大きすぎて、この端末では処理できませんでした。", outOfMemory.message)
         assertTrue(UploadFailure.from(java.io.IOException("offline")).automaticallyRetryable)
         assertEquals(false, UploadFailure.from(ImagePreparationException("unavailable")).automaticallyRetryable)
     }

@@ -19,11 +19,24 @@ data class PreparedPhoto(
     val height: Int? = null,
 )
 
-class ImagePreparer(private val context: Context, private val maxBytes: Long = 25L * 1024 * 1024) {
+/**
+ * @param maxPixels 読み込む画素数の上限。これを超える写真は 1/2 ずつ粗く読む。
+ *   縦横の大きい写真を元の大きさで読むと、端末のメモリを使い切って送れない
+ */
+class ImagePreparer(
+    private val context: Context,
+    private val maxBytes: Long = 25L * 1024 * 1024,
+    private val maxPixels: Long = 24_000_000L,
+) {
     fun prepare(source: Uri, directory: File, id: UUID): PreparedPhoto {
         val bytes = context.contentResolver.openInputStream(source)?.use { it.readBytes() }
             ?: throw ImagePreparationException("Image is unavailable")
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw ImagePreparationException("Image conversion failed")
+        var sample = 1
+        while ((bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > maxPixels) sample *= 2
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
             ?: throw ImagePreparationException("Image conversion failed")
         val oriented = applyOrientation(bitmap, bytes)
         val hasAlpha = sourceHasAlpha(bytes, oriented)
@@ -49,7 +62,7 @@ class ImagePreparer(private val context: Context, private val maxBytes: Long = 2
                 }
             }
             throw ImagePreparationException("Image exceeds upload size limit")
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             output.delete()
             throw error
         } finally {

@@ -80,13 +80,16 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
 
     init {
         orientation = VERTICAL
-        setPadding(16, 12, 16, 12)
-        val toolbar = LinearLayout(activity)
-        toolbar.addView(toggle, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        toolbar.addView(endButton)
-        toolbar.addView(shareButton)
-        toolbar.addView(deleteButton)
-        addView(toolbar)
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        // 4つのボタンを1行に並べると、狭い画面で文字が折り返す。操作と書き出しの2行に分ける
+        val operations = LinearLayout(activity)
+        operations.addView(toggle, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        operations.addView(endButton)
+        addView(operations)
+        val exports = LinearLayout(activity)
+        exports.addView(shareButton, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        exports.addView(deleteButton, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(exports)
         addView(status)
         addView(permissionButton)
         val dates = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }

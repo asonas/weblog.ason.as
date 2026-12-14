@@ -30,8 +30,9 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             setProgress(workDataOf("updated_at" to System.nanoTime()))
             try {
                 process(item, store, api)
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
+            } catch (error: Throwable) {
+                // メモリ不足だけは記録して次の写真へ進む。それ以外の Error は握りつぶさない
+                if (error is CancellationException || (error is Error && error !is OutOfMemoryError)) throw error
                 val failure = UploadFailure.from(error)
                 store.updateFailure(item.clientUploadId, failure)
                 failed = failed || failure.automaticallyRetryable

@@ -36,7 +36,7 @@ class MemoPanel(private val activity: ComponentActivity, settings: () -> Unit) :
 
     init {
         orientation = VERTICAL
-        setPadding(16, 12, 16, 12)
+        setPadding(dp(16), dp(12), dp(16), dp(12))
         val toolbar = LinearLayout(activity)
         toolbar.addView(Button(activity).apply { text = "メモを追加"; setOnClickListener { activity.lifecycleScope.launch { perform { open(store.add()) }; schedule() } } })
         toolbar.addView(Button(activity).apply { text = "同期"; setOnClickListener { activity.lifecycleScope.launch { sync() } } })

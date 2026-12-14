@@ -118,6 +118,24 @@ class NavigationTest {
     }
 
     @Test
+    @Config(qualifiers = "xhdpi")
+    fun `the record controls sit on two rows and the margins follow the screen density`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val record = (root(activity).getChildAt(0) as ViewGroup).getChildAt(2) as RecordPanel
+            val stop = button(record, "記録を停止")
+            val export = button(record, "書き出す")
+            val delete = button(record, "削除")
+            assertTrue(stop.parent !== export.parent)
+            assertTrue(export.parent === delete.parent)
+            assertEquals(32, record.paddingLeft)
+            assertEquals(24, record.paddingTop)
+            assertEquals(32, memoPanel(activity).paddingLeft)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
     fun `deleting a day warns that it cannot be undone and stopping uses one word`() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
         try {

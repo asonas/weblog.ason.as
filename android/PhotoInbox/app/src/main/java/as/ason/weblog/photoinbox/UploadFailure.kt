@@ -19,7 +19,7 @@ data class UploadFailure(
         get() = code == "invalid_upload_size" || code == "invalid_sha256"
 
     companion object {
-        fun from(error: Exception): UploadFailure = when (error) {
+        fun from(error: Throwable): UploadFailure = when (error) {
             is MobileApiException -> if (error.status == 401) UploadFailure(
                 message = "接続が解除されています。設定から接続し直してください。",
                 automaticallyRetryable = false,
@@ -34,6 +34,8 @@ data class UploadFailure(
             )
             is UploadHttpException -> UploadFailure("写真データを送信できませんでした。", retryableStatus(error.status))
             is IOException -> UploadFailure("通信できませんでした。接続を確認してください。", true)
+            // 何度送り直しても、同じ写真でまた足りなくなる。再試行はしない
+            is OutOfMemoryError -> UploadFailure("写真が大きすぎて、この端末では処理できませんでした。", false, "out_of_memory")
             else -> UploadFailure("写真を読み込むか変換することができませんでした。", false)
         }
 
