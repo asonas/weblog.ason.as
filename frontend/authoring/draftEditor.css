@@ -678,7 +678,7 @@ html[data-draft-workspace="true"] body {
   display: grid;
   place-items: center;
   min-inline-size: 2.5rem;
-  min-block-size: 2rem;
+  min-block-size: 2.75rem;
   padding: 0 var(--space-2);
   border: 0;
   background: transparent;
