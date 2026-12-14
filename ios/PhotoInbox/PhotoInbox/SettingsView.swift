@@ -19,13 +19,18 @@ struct SettingsView: View {
           } else {
             TextField("12文字のペアリングコード", text: $pairingCode)
               .textInputAutocapitalization(.characters)
+              .keyboardType(.asciiCapable)
               .autocorrectionDisabled()
               .font(.body.monospaced())
               .accessibilityLabel("ペアリングコード")
+              .onChange(of: pairingCode) { _, value in
+                let cleaned = PairingCode.normalize(value)
+                if cleaned != value { pairingCode = cleaned }
+              }
+            Text("管理画面の「端末」で「新たにペアリング」を押し、表示された12文字のコードを入力してください。")
+              .font(.caption).foregroundStyle(.secondary)
             Button(isPairing ? "接続中" : "接続") { Task { await pair() } }
-              .disabled(
-                pairingCode.filter(\.isLetter).count + pairingCode.filter(\.isNumber).count != 12
-                  || isPairing)
+              .disabled(!PairingCode.isComplete(pairingCode) || isPairing)
           }
           if let errorMessage {
             Text(errorMessage).foregroundStyle(.red)
@@ -52,7 +57,7 @@ struct SettingsView: View {
       paired = true
       errorMessage = nil
     } catch {
-      errorMessage = "接続できませんでした。コードを確認してください。"
+      errorMessage = PairingCode.failureMessage(for: error)
     }
   }
 }

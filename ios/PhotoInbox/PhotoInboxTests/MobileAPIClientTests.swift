@@ -104,6 +104,21 @@ final class MobileAPIClientTests: XCTestCase {
     }
   }
 
+  func testExchangePairingSendsTheCleanedCode() async throws {
+    let transport = RecordingTransport(response: Data(#"{"token":"issued"}"#.utf8), statusCode: 200)
+    let client = MobileAPIClient(
+      baseURL: URL(string: "https://weblog.ason.as")!, transport: transport)
+
+    let device = try await client.exchangePairing(
+      code: " abcd-ＥＦＧＨ 2345\n", deviceName: "iPhone")
+
+    XCTAssertEqual(device.token, "issued")
+    let recordedRequest = await transport.lastRequest
+    let body = try XCTUnwrap(recordedRequest?.httpBody)
+    let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: String])
+    XCTAssertEqual(payload["code"], "ABCDEFGH2345")
+  }
+
   private func makeUploadRequest() -> CreateUploadRequest {
     .init(
       clientUploadID: UUID(uuidString: "B4D7F677-E49C-4D39-9A6B-4A847B5E2661")!,

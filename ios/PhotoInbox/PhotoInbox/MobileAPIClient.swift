@@ -131,7 +131,7 @@ struct MobileAPIClient: Sendable {
   func exchangePairing(code: String, deviceName: String) async throws -> PairedDevice {
     try await send(
       path: "/api/mobile/pairings/exchange",
-      body: ["code": code.uppercased(), "device_name": deviceName],
+      body: ["code": PairingCode.normalize(code), "device_name": deviceName],
       authenticated: false
     )
   }
