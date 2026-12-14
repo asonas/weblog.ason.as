@@ -171,6 +171,19 @@
 .public-article-body {
   min-block-size: 0;
 }
+.article-reading-dates {
+  max-inline-size: var(--measure-content);
+  margin: 0 auto;
+  padding-inline: clamp(var(--space-4), 5vw, var(--space-12));
+  color: var(--muted-ink);
+  font-size: var(--text-ui);
+}
+.article-reading-header--covered + .article-reading-dates {
+  padding-block-start: var(--space-4);
+}
+.article-reading-dates__updated {
+  margin-inline-start: var(--space-3);
+}
 .article-actions,
 .article-feedback,
 .external-mentions {

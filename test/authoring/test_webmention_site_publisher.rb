@@ -313,6 +313,51 @@ class WebmentionSitePublisherTest < Minitest::Test
     assert_includes html, "犯人は執事", "the article body itself keeps the hidden text for the reader to reveal"
   end
 
+  def test_article_shows_publish_and_update_dates_in_japan_time
+    published = Time.iso8601("2026-09-01T16:30:00Z")
+    updated = Time.iso8601("2026-10-05T01:00:00Z")
+    page = WeblogAuthoring::ArticleDocument.new(
+      id: "dated", page_type: "named", name: "Dated", title: nil,
+      status: "published", created_at: published, updated_at: updated, published_at: published,
+      path: Pathname("content/pages/dated.md"), body: "本文", links: []
+    )
+    html = publish_page(page)
+
+    # 16:30 UTC is already the next morning in Japan.
+    assert_includes html, '<time class="dt-published" datetime="2026-09-02T01:30:00+09:00">2026年9月2日</time>'
+    assert_includes html, '更新 <time class="dt-updated" datetime="2026-10-05T10:00:00+09:00">2026年10月5日</time>'
+    assert_operator html.index("</header>"), :<, html.index("article-reading-dates")
+  end
+
+  def test_article_omits_update_date_on_the_publish_day_and_for_diaries
+    day = Time.iso8601("2026-09-01T03:00:00Z")
+    named = WeblogAuthoring::ArticleDocument.new(
+      id: "same-day", page_type: "named", name: "SameDay", title: nil,
+      status: "published", created_at: day, updated_at: day + 3600, published_at: day,
+      path: Pathname("content/pages/same-day.md"), body: "本文", links: []
+    )
+    html = publish_page(named)
+    assert_includes html, 'class="dt-published"'
+    refute_includes html, "dt-updated"
+
+    diary = WeblogAuthoring::ArticleDocument.new(
+      id: "diary", page_type: "date", name: nil, page_date: Date.new(2026, 9, 1), title: nil,
+      status: "published", created_at: day, updated_at: day, published_at: day,
+      path: Pathname("content/pages/diary.md"), body: "本文", links: []
+    )
+    refute_includes publish_page(diary), "article-reading-dates"
+  end
+
+  def publish_page(page)
+    outbox = { "id" => page.id, "page_id" => page.id, "payload" => { "source_url" => "https://weblog.ason.as/#{page.route}" } }
+    services = Services.new
+    WeblogAuthoring::WebmentionSitePublisher.new(
+      database: Database.new(page:, outbox:), s3_client: services, sqs_client: services,
+      site_bucket: "site", delivery_queue_url: "queue", sender_enabled: false
+    ).publish(outbox)
+    services.puts.fetch(0).fetch(:body)
+  end
+
   def test_public_article_resolves_existing_and_missing_wiki_links
     now = Time.iso8601("2026-09-01T00:00:00Z")
     page = WeblogAuthoring::ArticleDocument.new(

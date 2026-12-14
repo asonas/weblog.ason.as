@@ -17,6 +17,7 @@ require_relative "names"
 module WeblogAuthoring
   class WebmentionSitePublisher
     FEEDBACK_ADDRESS = "asonas@muse.ai"
+    TOKYO_OFFSET = "+09:00"
 
     def initialize(database:, s3_client:, sqs_client:, site_bucket:, delivery_queue_url:, sender_enabled: true)
       @database = database
@@ -183,6 +184,7 @@ module WeblogAuthoring
             <a class="u-url" href="#{escaped_source_url}" hidden="">記事のパーマリンク</a>
             <span class="p-author h-card" hidden=""><a class="p-name u-url" href="#{author_url}">asonas</a></span>
           </header>
+          #{render_dates(page)}
           <div class="editor-canvas"#{body_html.empty? ? ' hidden=""' : ''}><div class="e-content ProseMirror public-article-body">
             #{body_html}
           </div>
@@ -232,6 +234,26 @@ module WeblogAuthoring
       }.compact
       # JSONの中の</script>でscript要素が閉じないよう、<をエスケープする
       %(<script type="application/ld+json">#{JSON.generate(data).gsub("<") { "\\" + "u003c" }}</script>)
+    end
+
+    # 日記は日付がタイトルなので繰り返さない。日付は読者の暦（日本時間）で表す
+    def render_dates(page)
+      return "" if page.page_type == "date"
+
+      published = page.published_at || page.created_at
+      return "" unless published
+
+      html = date_element(published, "dt-published")
+      updated = page.updated_at
+      if updated && updated.getlocal(TOKYO_OFFSET).to_date != published.getlocal(TOKYO_OFFSET).to_date
+        html += %( <span class="article-reading-dates__updated">更新 #{date_element(updated, "dt-updated")}</span>)
+      end
+      %(<p class="article-reading-dates">#{html}</p>)
+    end
+
+    def date_element(time, css_class)
+      local = time.getlocal(TOKYO_OFFSET)
+      %(<time class="#{css_class}" datetime="#{local.iso8601}">#{local.year}年#{local.month}月#{local.day}日</time>)
     end
 
     # RFC 6068のmailtoは空白を+ではなく%20で、改行をCRLFで表す
