@@ -81,6 +81,14 @@ struct UploadItem: Codable, Equatable, Identifiable, Sendable {
     failure?.automaticallyRetryable ?? true
   }
 
+  /// サーバーが受け付けた後の段階。写真がすでに届いている可能性がある
+  var isHandedToServer: Bool {
+    switch stage {
+    case .uploading, .completing: true
+    case .pending, .failed: false
+    }
+  }
+
   init(
     clientUploadID: UUID = UUID(),
     assetLocalIdentifier: String,
@@ -123,6 +131,8 @@ struct QueueSnapshot: Equatable, Sendable {
 actor UploadQueueStore {
   private let fileURL: URL
   private var values: [UploadItem]?
+  /// 送信中の項目。保存しないので、再起動で空に戻り、中断した送信は次の processQueue でやり直す
+  private var claimed: Set<UUID> = []
 
   init(fileURL: URL) {
     self.fileURL = fileURL
@@ -133,17 +143,43 @@ actor UploadQueueStore {
   }
 
   func snapshot() throws -> QueueSnapshot {
-    QueueSnapshot()
+    let current = try load()
+    var snapshot = QueueSnapshot(count: current.count)
+    for item in current {
+      if let failure = item.failure {
+        snapshot.failures[item.assetLocalIdentifier] = failure
+      } else if claimed.contains(item.clientUploadID) || item.isHandedToServer {
+        snapshot.inFlight.insert(item.assetLocalIdentifier)
+      } else {
+        snapshot.queued.insert(item.assetLocalIdentifier)
+      }
+    }
+    return snapshot
   }
 
+  /// 送信を始める前に呼ぶ。キューから外された項目や、すでに送信中の項目は nil を返す。
+  /// 取り出しと取り外しは同じ actor で順に処理されるので、外した写真が後から送られることはない
   func claim(_ id: UUID) throws -> UploadItem? {
-    try load().first { $0.clientUploadID == id }
+    guard !claimed.contains(id), let item = try load().first(where: { $0.clientUploadID == id })
+    else { return nil }
+    claimed.insert(id)
+    return item
   }
 
-  func release(_ id: UUID) {}
+  func release(_ id: UUID) {
+    claimed.remove(id)
+  }
 
+  /// まだ送り始めていない写真だけをキューから外す。失敗した写真は失敗の操作に任せる
   func removeIfQueued(assetLocalIdentifier: String) throws -> Bool {
-    false
+    let current = try load()
+    guard
+      let item = current.first(where: { $0.assetLocalIdentifier == assetLocalIdentifier }),
+      item.failure == nil, item.stage == .pending, !claimed.contains(item.clientUploadID)
+    else { return false }
+    try save(current.filter { $0.clientUploadID != item.clientUploadID })
+    if let path = item.preparedFilePath { try? FileManager.default.removeItem(atPath: path) }
+    return true
   }
 
   func enqueue(_ newItems: [UploadItem]) throws {
@@ -202,6 +238,7 @@ actor UploadQueueStore {
   }
 
   func remove(_ id: UUID) throws {
+    claimed.remove(id)
     try save(try load().filter { $0.clientUploadID != id })
   }
 

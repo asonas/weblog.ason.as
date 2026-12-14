@@ -75,11 +75,14 @@ struct PhotoGridView: View {
                     photo: photo,
                     library: library,
                     status: selection.status(of: photo.id),
+                    queue: queueState(of: photo.id),
                     failure: uploads.failuresByAssetID[photo.id],
                     failureActionsDisabled: uploads.isSending
                   ) {
                     if let failure = uploads.failuresByAssetID[photo.id] {
                       presentedFailure = PresentedUploadFailure(assetID: photo.id, failure: failure)
+                    } else if uploads.queuedAssetIDs.contains(photo.id) {
+                      Task { await uploads.dequeue(assetID: photo.id) }
                     } else {
                       selection.toggle(photo.id)
                     }
@@ -140,6 +143,12 @@ struct PhotoGridView: View {
     .background(.ultraThinMaterial)
   }
 
+  private func queueState(of assetID: String) -> PhotoQueueState {
+    if uploads.inFlightAssetIDs.contains(assetID) { return .sending }
+    if uploads.queuedAssetIDs.contains(assetID) { return .queued }
+    return .idle
+  }
+
   private var waitingCount: Int {
     max(uploads.pendingCount - uploads.failuresByAssetID.count, 0)
   }
@@ -168,11 +177,20 @@ private struct PresentedUploadFailure: Identifiable {
   }
 }
 
+private enum PhotoQueueState {
+  case idle
+  /// 送信待ち。タップで外せる
+  case queued
+  /// 送信中。外せない
+  case sending
+}
+
 private struct PhotoCell: View {
   @Environment(\.displayScale) private var displayScale
   let photo: LibraryPhoto
   let library: PhotoLibrary
   let status: PhotoSelectionStatus
+  let queue: PhotoQueueState
   let failure: UploadFailure?
   let failureActionsDisabled: Bool
   let toggle: () -> Void
@@ -193,12 +211,25 @@ private struct PhotoCell: View {
           }
           .frame(width: geometry.size.width, height: geometry.size.height)
           .clipped()
-          .opacity(status == .selected ? 1 : 0.55)
+          .opacity(status == .selected || queue != .idle ? 1 : 0.55)
           if failure != nil {
             Image(systemName: "exclamationmark.triangle.fill")
               .font(.title3)
               .symbolRenderingMode(.palette)
               .foregroundStyle(.white, .orange)
+              .padding(6)
+          } else if queue == .sending {
+            ProgressView()
+              .controlSize(.small)
+              .tint(.white)
+              .padding(4)
+              .background(.black.opacity(0.6), in: Circle())
+              .padding(6)
+          } else if queue == .queued {
+            Image(systemName: "clock.fill")
+              .font(.title3)
+              .symbolRenderingMode(.palette)
+              .foregroundStyle(.white, .indigo)
               .padding(6)
           } else if status == .selected {
             Image(systemName: "checkmark.circle.fill")
@@ -225,9 +256,12 @@ private struct PhotoCell: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .disabled(status == .uploaded || (failure != nil && failureActionsDisabled))
+    .disabled(
+      status == .uploaded || queue == .sending || (failure != nil && failureActionsDisabled)
+    )
     .accessibilityLabel("\(photo.capturedAt.formatted(date: .omitted, time: .shortened))の写真")
     .accessibilityValue(accessibilityValue)
+    .accessibilityHint(queue == .queued ? "タップすると送信待ちから外します" : "")
     .task {
       image = await library.thumbnail(
         for: photo, size: CGSize(width: 240 * displayScale, height: 240 * displayScale))
@@ -236,6 +270,11 @@ private struct PhotoCell: View {
 
   private var accessibilityValue: String {
     if let failure { return "送信失敗。\(failure.message)" }
+    switch queue {
+    case .sending: return "送信中"
+    case .queued: return "送信待ち"
+    case .idle: break
+    }
     return switch status {
     case .selected: "選択中"
     case .excluded: "除外"

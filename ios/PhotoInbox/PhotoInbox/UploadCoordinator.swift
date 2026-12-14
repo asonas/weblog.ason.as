@@ -10,6 +10,10 @@ final class UploadCoordinator {
   private(set) var isSending = false
   private(set) var lastError: String?
   private(set) var failuresByAssetID: [String: UploadFailure] = [:]
+  /// 送信待ちで、タップして送信対象から外せる写真
+  private(set) var queuedAssetIDs: Set<String> = []
+  /// 送信中、またはサーバーへ渡し始めていて、外せない写真
+  private(set) var inFlightAssetIDs: Set<String> = []
   private let store: UploadQueueStore
   private let library: PhotoLibrary
   private let selection: PhotoSelectionStore
@@ -56,7 +60,10 @@ final class UploadCoordinator {
     defer { isSending = false }
     let api = MobileAPIClient(baseURL: URL(string: "https://weblog.ason.as")!, token: token)
     let items = (try? await store.items()) ?? []
-    for item in items where item.shouldAttemptAutomatically {
+    for listed in items where listed.shouldAttemptAutomatically {
+      // 一覧を読んだ後に外された写真は、ここで取り出せず送られない
+      guard let item = try? await store.claim(listed.clientUploadID) else { continue }
+      await refreshState()
       do {
         try await send(item, api: api)
         try await store.remove(item.clientUploadID)
@@ -66,8 +73,16 @@ final class UploadCoordinator {
         lastError = failure.message
         if failure.automaticallyRetryable { await scheduleRetry() }
       }
+      await store.release(item.clientUploadID)
       await refreshState()
     }
+  }
+
+  /// 送信待ちの写真をタップで外す。送信中の写真は外せないので何もしない
+  func dequeue(assetID: String) async {
+    let removed = (try? await store.removeIfQueued(assetLocalIdentifier: assetID)) ?? false
+    if removed { selection.exclude(assetID) }
+    await refreshState()
   }
 
   func retryFailed(assetID: String) async {
@@ -141,12 +156,11 @@ final class UploadCoordinator {
   }
 
   private func refreshState() async {
-    let items = (try? await store.items()) ?? []
-    pendingCount = items.count
-    failuresByAssetID = Dictionary(
-      uniqueKeysWithValues: items.compactMap { item in
-        item.failure.map { (item.assetLocalIdentifier, $0) }
-      })
+    let snapshot = (try? await store.snapshot()) ?? QueueSnapshot()
+    pendingCount = snapshot.count
+    failuresByAssetID = snapshot.failures
+    queuedAssetIDs = snapshot.queued
+    inFlightAssetIDs = snapshot.inFlight
   }
 
   private func scheduleRetry() async {
