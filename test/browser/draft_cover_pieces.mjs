@@ -119,7 +119,7 @@ try {
   await fifth.waitFor();
   assert.equal(await fifth.inputValue(), "プラスで追加したかけら");
   const inbox = page.getByRole("region", { name: "素材", exact: true });
-  assert.equal(await inbox.locator(".draft-inbox__column").count(), 0);
+  assert.equal(await inbox.locator(".draft-inbox__column").count(), 5, "Empty columns keep their headers");
   inboxItems = [
     { id: "photo", source: "photo", kind: "photo", payload: {} },
     { id: "video", source: "video", kind: "video", payload: {} },
@@ -134,7 +134,7 @@ try {
   memos = [];
   await page.reload();
   await fifth.waitFor();
-  await page.waitForFunction(() => document.querySelectorAll(".draft-inbox__column").length === 0);
+  await page.getByRole("textbox", { name: "メモ本文", exact: true }).waitFor({ state: "detached" });
   const draftId = new URL(page.url()).searchParams.get("id");
   await open.click();
   deleteApproved = true;

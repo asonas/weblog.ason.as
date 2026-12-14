@@ -209,7 +209,6 @@ export function MemoInbox({
       );
     }
   };
-  if (memos.length === 0) return error ? <p role="alert">{error}</p> : null;
   return (
     <section className="draft-inbox__column memo-inbox" aria-label="メモ">
       <header className="draft-inbox__column-header">
@@ -269,6 +268,17 @@ export function MemoInbox({
         </button>
       )}
       {error && <p role="alert">{error}</p>}
+      {memos.length > 0 &&
+        !(session.pieces && session.metadata.page_type === "date") && (
+          <p className="memo-inbox__hint">
+            メモを本文へ取り込むには、かけら形式の日記を開いてください。
+          </p>
+        )}
+      {memos.length === 0 && (
+        <p className="draft-inbox__empty">
+          {store || error ? "まだメモがありません" : "読み込み中…"}
+        </p>
+      )}
       <div className="memo-inbox__list">
         {store &&
           memos.map((memo) => (

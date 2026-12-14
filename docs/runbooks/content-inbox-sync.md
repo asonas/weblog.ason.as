@@ -78,8 +78,11 @@ Alarm名から対象ソースと障害分類を確認する。
 
 `immediate-failure` Alarmは、認証失効、権限不足、永続化失敗、分類できない例外を検出する。
 
-Blueskyの `authentication` では、エディタからBluesky接続状態を確認する。
-`reauthorization_required` なら、Bluesky OAuthを再接続してから更新対象をBlueskyにして手動同期する。
+Blueskyの `authentication` では、エディタ下部の素材欄にある「Bsky（自分の投稿）」列のヘッダーで接続状態を確認する。
+接続済みなら「接続済み」、認可が失効していれば「再接続する」のボタンが出る。
+`reauthorization_required` なら、そのボタンでBluesky OAuthを再接続する。
+認可が終わると公開サイトのトップページ（`/?bluesky=connected`）に戻るので、エディタを開き直し、列の再読み込みで手動同期する。
+手動同期が失敗したときは、素材欄にソース名とエラー内容が出る。
 
 Raindropの `authentication` では、Parameter Storeの `/weblog-authoring-production/inbox-sources` にあるtokenを更新する。
 token値をCloudWatch Logs、Issue、コマンドライン引数へ出さない。

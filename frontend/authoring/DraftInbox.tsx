@@ -1,4 +1,5 @@
 import { type RefObject, useCallback, useEffect, useState } from "react";
+import { BlueskyConnection } from "./BlueskyConnection";
 import { insertMarkdownBlock } from "./draftMarkdown";
 import type { DraftSession } from "./draftSession";
 import { SessionExpired, SessionExpiredError } from "./LoginRequired";
@@ -11,8 +12,10 @@ type InboxItem = {
   id: string;
   source: InboxSource | "c4p";
   kind: "photo" | "video" | "post" | "bookmark" | "track";
+  occurred_at?: string;
   ingested_at: string;
   payload: Record<string, unknown>;
+  used_in_pages?: Array<{ id: string; route: string }>;
 };
 
 type InboxResponse = { items: Array<InboxItem> };
@@ -24,6 +27,7 @@ type InboxSyncStatus = {
     | "succeeded"
     | "completed_with_errors"
     | "failed";
+  sources?: Array<{ source: string; status: string; error?: string | null }>;
 };
 
 const COLUMNS: Array<{
@@ -36,6 +40,31 @@ const COLUMNS: Array<{
   { source: "raindrop", label: "Raindrop" },
   { source: "bluesky", kind: "post", label: "Bsky（自分の投稿）" },
 ];
+
+// Names the source that failed and why, which the run's status alone omits.
+function syncFailure(run: InboxSyncStatus): string {
+  const failed = (run.sources ?? []).filter(
+    (result) => result.status === "failed",
+  );
+  if (failed.length === 0) return "素材を更新できませんでした";
+  return failed
+    .map((result) => {
+      const label =
+        COLUMNS.find((column) => column.source === result.source)?.label ??
+        result.source;
+      return `${label}を更新できませんでした${result.error ? `（${result.error.slice(0, 120)}）` : ""}`;
+    })
+    .join(" / ");
+}
+
+function itemDetail(item: InboxItem): string {
+  const title = payloadString(item, "title") || payloadString(item, "text");
+  if (title) return title.slice(0, 40);
+  return new Date(item.occurred_at || item.ingested_at).toLocaleString(
+    "ja-JP",
+    { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" },
+  );
+}
 
 function payloadString(item: InboxItem, key: string): string | null {
   const value = item.payload[key];
@@ -103,6 +132,8 @@ export function DraftInbox({
   const [busyItem, setBusyItem] = useState<string>();
   const [syncingSource, setSyncingSource] = useState<InboxSource>();
   const [videoExpanded, setVideoExpanded] = useState<boolean>();
+  const [loaded, setLoaded] = useState(false);
+  const [blueskyRevision, setBlueskyRevision] = useState(0);
 
   const fail = useCallback((cause: unknown, fallback: string) => {
     if (cause instanceof SessionExpiredError) {
@@ -123,6 +154,8 @@ export function DraftInbox({
       setError("");
     } catch (cause) {
       fail(cause, "素材を読み込めませんでした");
+    } finally {
+      setLoaded(true);
     }
   }, [fail]);
 
@@ -168,10 +201,10 @@ export function DraftInbox({
             );
           }
           await load();
-          if (run.status === "failed")
-            throw new Error("素材を更新できませんでした");
+          if (source === "bluesky") setBlueskyRevision((value) => value + 1);
+          if (run.status === "failed") throw new Error(syncFailure(run));
           if (run.status === "completed_with_errors")
-            setError("一部の素材を更新できませんでした");
+            setError(syncFailure(run));
         }
       } catch (cause) {
         fail(cause, "素材を更新できませんでした");
@@ -250,10 +283,10 @@ export function DraftInbox({
           const columnItems = items.filter(
             (item) => item.source === source && (!kind || item.kind === kind),
           );
-          if (columnItems.length === 0) return null;
           const isVideo = source === "video";
           const isExpanded =
             !isVideo ||
+            columnItems.length === 0 ||
             (videoExpanded ??
               columnItems.some(
                 (item) =>
@@ -286,7 +319,7 @@ export function DraftInbox({
             >
               <header>
                 <h2>
-                  {isVideo ? (
+                  {isVideo && columnItems.length > 0 ? (
                     <button
                       type="button"
                       className="draft-inbox__toggle"
@@ -308,6 +341,14 @@ export function DraftInbox({
                     </>
                   )}
                 </h2>
+                {source === "bluesky" && (
+                  <BlueskyConnection
+                    refreshKey={blueskyRevision}
+                    onError={(cause) =>
+                      fail(cause, "Blueskyへ接続できませんでした")
+                    }
+                  />
+                )}
                 <button
                   className="draft-inbox__reload"
                   type="button"
@@ -332,7 +373,9 @@ export function DraftInbox({
                 </button>
               </header>
               {columnItems.length === 0 ? (
-                <p className="draft-inbox__empty">素材はありません</p>
+                <p className="draft-inbox__empty">
+                  {loaded ? "まだ素材がありません" : "読み込み中…"}
+                </p>
               ) : (
                 <ol
                   className={
@@ -361,7 +404,11 @@ export function DraftInbox({
                         <button
                           type="button"
                           className={`draft-inbox__item draft-inbox__item--${source}`}
-                          aria-label={`${label}を本文へ追加`}
+                          aria-label={
+                            isVideo
+                              ? `${label}を本文へ追加`
+                              : `${label}を本文へ追加（${itemDetail(item)}）`
+                          }
                           disabled={Boolean(busyItem) || session.isPublishing}
                           onClick={() => void insert(item)}
                         >
@@ -396,6 +443,15 @@ export function DraftInbox({
                             </span>
                           )}
                         </button>
+                        {item.used_in_pages &&
+                          item.used_in_pages.length > 0 && (
+                            <span className="draft-inbox__used">
+                              使用済み：
+                              {item.used_in_pages
+                                .map((page) => page.route)
+                                .join("、")}
+                            </span>
+                          )}
                       </li>
                     );
                   })}
