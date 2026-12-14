@@ -7,10 +7,10 @@ import { chromium } from "playwright-core";
 const port = 15183;
 const sizes = { landscape: [2560, 1707], portrait: [1200, 2600] };
 const svg = ([width, height], color) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="${color}"/><rect x="2%" y="2%" width="96%" height="96%" fill="none" stroke="#fff" stroke-width="${width / 60}"/></svg>`;
-const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/frontend/authoring/publicArticle.css"></head><body>
+const html = `<!doctype html><html lang="ja" data-theme="teal"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/frontend/authoring/publicArticle.css"></head><body>
 <style>.site-header{position:fixed;inset:0 0 auto 0;z-index:30;box-sizing:border-box;block-size:72px;background:#fff}body{padding-block-start:72px}</style><header class="site-header"><nav class="header-nav"><a href="/">ason.as</a></nav></header>
 <article data-public-article class="e-content ProseMirror public-article-body">
-<p>本文です。</p>
+<p>本文です。<a href="https://example.com/">外部リンク</a>と<a class="wiki-link wiki-link--existing" href="/exists">既存の名前</a>と<a class="wiki-link wiki-link--missing" href="/missing">未作成の名前</a>。</p>
 <p><span class="article-image"><img src="/assets/landscape.webp" alt="横長の写真" width="2560" height="1707" loading="eager"></span></p>
 <p>間の文章です。間の文章です。間の文章です。</p>
 <p><span class="article-image"><img src="/assets/portrait.webp" alt="縦長の写真" width="1200" height="2600" loading="eager"></span></p>
@@ -36,6 +36,7 @@ try {
   }
   browser = await chromium.launch({ channel: "chrome", headless: true });
   const results = {};
+  let linkDecorations;
   for (const [device, options] of Object.entries(devices)) {
     const context = await browser.newContext(options);
     const page = await context.newPage();
@@ -46,6 +47,18 @@ try {
     });
     await page.goto(`http://127.0.0.1:${port}/zoom-fixture`);
     await page.locator(".article-image__zoom").nth(1).waitFor();
+    if (device === "phone")
+      // The public pages set data-view="reading"; the zoom measurements below use the bare fixture.
+      linkDecorations = await page.evaluate(() => {
+        document.documentElement.dataset.view = "reading";
+        const decorations = {
+          body: [...document.querySelectorAll(".public-article-body p:first-child a")].map(a => getComputedStyle(a).textDecorationLine),
+          missingStyle: getComputedStyle(document.querySelector(".wiki-link--missing")).textDecorationStyle,
+          header: getComputedStyle(document.querySelector(".site-header a")).textDecorationLine,
+        };
+        delete document.documentElement.dataset.view;
+        return decorations;
+      });
     await page.waitForFunction(() => [...document.images].every(image => image.complete && image.naturalWidth > 0));
     results[device] = {};
     for (const [index, kind] of ["landscape", "portrait"].entries()) {
@@ -93,6 +106,10 @@ try {
   assert.ok(Math.abs(portrait.expanded.height - available(portrait.expanded)) <= 2, "desktop portrait uses the full available height");
   assert.ok(portrait.expanded.height > portrait.collapsed.height, "desktop portrait grows when expanded");
   assert.ok(Math.abs(portrait.expanded.width / portrait.expanded.height - sizes.portrait[0] / sizes.portrait[1]) < 0.01, "desktop portrait keeps its aspect ratio");
+  const decorations = linkDecorations;
+  assert.deepEqual(decorations.body, ["underline", "underline", "underline"], "text links in the article body stay underlined without hover");
+  assert.equal(decorations.missingStyle, "dotted", "a link to a missing article keeps its dotted underline");
+  assert.equal(decorations.header, "none", "navigation links are not underlined");
   console.log("PASS: phone zoom uses the full width and available height; desktop portrait uses the full height and other images keep the 75% cap");
 } finally {
   await browser?.close();
