@@ -78,7 +78,9 @@ registerHooks({
     return nextLoad(url, context);
   },
 });
-const { App, CoverJournalHome, HeaderSearch } = await import("./main");
+const { App, CoverJournalHome, HeaderSearch, fetchBootstrap } = await import(
+  "./main"
+);
 const { CardHome } = await import("./CardHome");
 const { CoverPhoto } = await import("./CoverPhoto");
 const { HomeCards } = await import("./HomeCards");
@@ -417,6 +419,61 @@ test("replaces card windows on explicit navigation and ignores an obsolete month
     await act(async () => root.unmount());
     globalThis.fetch = originalFetch;
     window.history.replaceState(null, "", "/");
+    container.remove();
+  }
+});
+
+const readerAuth = {
+  authenticated: false,
+  authentication_required: false,
+  can_edit: false,
+  login: null,
+  csrf_token: "",
+};
+
+test("gives up on a home request that never answers", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (_input, init) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () =>
+        reject(init.signal?.reason),
+      );
+    });
+  try {
+    await assert.rejects(
+      fetchBootstrap("/api/pages", { timeoutMs: 20 }),
+      /読み込めませんでした/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("a failed home load keeps the site header and search and speaks to readers", async () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response("<html>502</html>", { status: 502 });
+  try {
+    await act(async () =>
+      root.render(createElement(App, { auth: readerAuth })),
+    );
+    const alert = container.querySelector('[role="alert"]');
+    assert.match(alert?.textContent ?? "", /時間をおいて/);
+    assert.doesNotMatch(container.textContent ?? "", /Sinatra|HTTP 502|JSON/);
+    assert.ok(container.querySelector('.atlas-header a[href="/"]'));
+    assert.ok(container.querySelector(".atlas-header .site-search input"));
+    assert.equal(
+      Array.from(container.querySelectorAll("button")).some(
+        (button) => button.textContent === "再読み込み",
+      ),
+      true,
+    );
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = originalFetch;
     container.remove();
   }
 });
