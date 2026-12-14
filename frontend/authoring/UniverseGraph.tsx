@@ -102,6 +102,7 @@ export function UniverseGraph({
   const [selected, setSelected] = useState<string | null>(null);
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const detailId = useId();
+  const headingId = useId();
   const triggerRef = useRef<SVGElement | null>(null);
   const focusDetailRef = useRef(false);
   const layerRef = useRef<SVGGElement | null>(null);
@@ -280,7 +281,11 @@ export function UniverseGraph({
       });
     });
     const list = [...nodes.values()];
-    const bottom = Math.max(810, ...list.map((node) => node.ty + 100));
+    // With nothing to draw, the empty page area would only push the footer away.
+    const bottom =
+      list.length === 1
+        ? 150
+        : Math.max(810, ...list.map((node) => node.ty + 100));
     if (!isMobile)
       forceSimulation(list)
         .stop()
@@ -341,7 +346,9 @@ export function UniverseGraph({
           n.y = (source.y || 0) + 95 + Math.sin(angle) * r;
         });
       });
-      height = Math.max(380, 230 + Math.ceil(primary.length / 2) * 210);
+      height = primary.length
+        ? Math.max(380, 230 + Math.ceil(primary.length / 2) * 210)
+        : 110;
       for (const node of list) node.x = ((node.x ?? 195) * canvasWidth) / 390;
     } else {
       const spacing = Math.max(0.85, Math.min(1.1, canvasWidth / 1000));
@@ -519,14 +526,37 @@ export function UniverseGraph({
     }
     return null;
   }
+  // Related pages that are still being fetched may add nodes, so only claim "none" once they are in.
+  const lackingNodes = graph.nodes.length === 1 && !loading && !error;
+  const emptyMessage = !lackingNodes
+    ? null
+    : !isMobile
+      ? hasMore
+        ? null
+        : "リンクはありません"
+      : lane === "incoming"
+        ? `取得済みの記事に、この記事へのリンク元はありません${hasMore ? "。続きを読み込むと見つかる場合があります" : ""}`
+        : lane === "calendar"
+          ? "日付や曜日へのリンクはありません"
+          : "本文にリンク先はありません";
   return (
     <section
       ref={containerRef}
       className="ug-root"
       id="universe"
-      aria-label="ユニバース"
+      aria-labelledby={headingId}
+      aria-busy={loading}
     >
       <div className="ug-divider" />
+      <div className="ug-intro">
+        <h2 id={headingId}>この記事のつながり</h2>
+        <p>
+          この記事のリンク先と、この記事にリンクしている記事です。点を選ぶと詳細が開きます。
+        </p>
+        <p className="ug-status" role="status">
+          {loading ? "関連する記事を読み込んでいます…" : ""}
+        </p>
+      </div>
       {isMobile ? (
         <nav className="ug-lanes" aria-label="つながりの領域">
           {[
@@ -549,6 +579,7 @@ export function UniverseGraph({
           ))}
         </nav>
       ) : null}
+      {emptyMessage && <p className="ug-empty">{emptyMessage}</p>}
       <svg
         className="ug-canvas"
         data-hovered-node={active || ""}
@@ -760,7 +791,11 @@ export function UniverseGraph({
       <footer className="ug-footer">
         {hasMore && (
           <button type="button" disabled={loading} onClick={loadMore}>
-            {loading ? "読み込み中…" : "続きを読み込む"}
+            {loading
+              ? "読み込み中…"
+              : error
+                ? "もう一度読み込む"
+                : "続きを読み込む"}
           </button>
         )}
         {error && <p role="alert">{error}</p>}
