@@ -87,6 +87,56 @@ class UploadQueueStoreTest {
     }
 
     @Test
+    fun `a photo that has not started uploading can be taken out and is then never claimed`() = runTest {
+        val file = File(temporaryFolder.root, "queue.json")
+        val prepared = temporaryFolder.newFile("prepared.jpg")
+        val held = item("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "content://media/1").copy(preparedFilePath = prepared.path)
+        val kept = item("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "content://media/2")
+        val screen = UploadQueueStore(file)
+        val worker = UploadQueueStore(file)
+        screen.enqueue(listOf(held, kept))
+        assertEquals(QueueState.WAITING, screen.queueState(held))
+
+        assertTrue(screen.cancel(held.assetUri))
+
+        assertEquals(listOf(kept), worker.items())
+        assertEquals(null, worker.claim(held.clientUploadId))
+        assertEquals(false, prepared.exists())
+    }
+
+    @Test
+    fun `a photo the worker has claimed cannot be taken out until the worker lets go`() = runTest {
+        val file = File(temporaryFolder.root, "queue.json")
+        val sending = item("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "content://media/1")
+        val screen = UploadQueueStore(file)
+        val worker = UploadQueueStore(file)
+        screen.enqueue(listOf(sending))
+        assertEquals(sending, worker.claim(sending.clientUploadId))
+        assertEquals(null, worker.claim(sending.clientUploadId))
+
+        assertEquals(false, screen.cancel(sending.assetUri))
+        assertEquals(listOf(sending), screen.items())
+        assertEquals(QueueState.SENDING, screen.queueState(sending))
+
+        worker.release(sending.clientUploadId)
+        assertEquals(QueueState.WAITING, screen.queueState(sending))
+        assertTrue(screen.cancel(sending.assetUri))
+        assertTrue(screen.items().isEmpty())
+    }
+
+    @Test
+    fun `a photo whose complete call may have gone out cannot be taken out`() = runTest {
+        val store = UploadQueueStore(File(temporaryFolder.root, "queue.json"))
+        val completing = item("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "content://media/1")
+        store.enqueue(listOf(completing))
+        store.updateStage(completing.clientUploadId, UploadStage.COMPLETING, "upload-1")
+
+        assertEquals(false, store.cancel(completing.assetUri))
+        assertEquals(1, store.items().size)
+        assertEquals(QueueState.SENDING, store.queueState(store.items().single()))
+    }
+
+    @Test
     fun `screen and worker stores see each other's changes without losing queued photos`() = runTest {
         val file = File(temporaryFolder.root, "queue.json")
         val screen = UploadQueueStore(file)

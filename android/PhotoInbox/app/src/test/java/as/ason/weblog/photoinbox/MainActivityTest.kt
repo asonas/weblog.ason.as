@@ -180,6 +180,41 @@ class MainActivityTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test
+    fun `a photo that is being sent shows sending and stays queued and not excluded when tapped`() {
+        runBlocking {
+            store.remove(item.clientUploadId)
+            store.enqueue(listOf(item))
+            store.claim(item.clientUploadId)
+        }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val grid = laidOutGrid(activity)
+            assertEquals("送信中", statusOfFirstPhoto(grid))
+            grid.getChildAt(1).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, runBlocking { store.items().size })
+            assertEquals(PhotoSelectionStatus.SELECTED, PhotoSelectionStore(application).apply { updatePhotos(listOf(photo())) }.status(item.assetUri))
+            assertEquals("送信中", statusOfFirstPhoto(grid))
+        } finally {
+            store.release(item.clientUploadId)
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun `a queued photo shows waiting rather than selected`() {
+        runBlocking {
+            store.remove(item.clientUploadId)
+            store.enqueue(listOf(item))
+        }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            assertEquals("待機中", statusOfFirstPhoto(laidOutGrid(controller.get())))
+        } finally { controller.pause().stop().destroy() }
+    }
+
     private fun photo() = LibraryPhoto(android.net.Uri.parse(item.assetUri), item.capturedAt, "photos")
 
     private fun laidOutGrid(activity: MainActivity): RecyclerView {

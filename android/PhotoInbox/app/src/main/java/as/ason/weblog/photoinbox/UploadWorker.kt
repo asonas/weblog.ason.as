@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.graphics.BitmapFactory
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
@@ -16,9 +17,12 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         val items = store.items().filter { it.shouldAttemptAutomatically }
         if (items.isEmpty()) return Result.success()
         val token = Credentials(applicationContext).loadToken() ?: return Result.failure()
-        val api = MobileApiClient(API_BASE_URL.toHttpUrl(), token)
+        val api = MobileApiClient(apiBaseUrl(inputData), token)
         var failed = false
-        for (item in items) {
+        for (queued in items) {
+            // 一覧を読んだ後に、作者が取り消した写真は送らない
+            val item = store.claim(queued.clientUploadId) ?: continue
+            setProgress(workDataOf("updated_at" to System.nanoTime()))
             try {
                 process(item, store, api)
             } catch (error: Exception) {
@@ -26,6 +30,8 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
                 val failure = UploadFailure.from(error)
                 store.updateFailure(item.clientUploadId, failure)
                 failed = failed || failure.automaticallyRetryable
+            } finally {
+                store.release(item.clientUploadId)
             }
             setProgress(workDataOf("updated_at" to System.nanoTime()))
         }
@@ -101,6 +107,10 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
     companion object {
         const val UNIQUE_WORK_NAME = "photo-inbox-uploads"
         const val API_BASE_URL = "https://weblog.ason.as/"
+        /** テストが接続先を差し替えるための入力。本番では指定しない */
+        const val KEY_API_BASE_URL = "api_base_url"
+
+        fun apiBaseUrl(data: Data) = (data.getString(KEY_API_BASE_URL) ?: API_BASE_URL).toHttpUrl()
 
         fun queueStore(context: Context) = UploadQueueStore(File(context.filesDir, "PhotoInbox/queue.json"))
         fun preparedDirectory(context: Context) = File(context.filesDir, "PhotoInbox/prepared")

@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
     private var photos: List<LibraryPhoto> = emptyList()
     private lateinit var adapter: PhotoAdapter
     private var failures: Map<String, UploadFailure> = emptyMap()
+    private var queueStates: Map<String, QueueState> = emptyMap()
     private var pendingCount = 0
     private var isSending = false
     private val permission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
@@ -88,10 +89,15 @@ class MainActivity : ComponentActivity() {
         setContentView(root)
         ViewCompat.requestApplyInsets(root)
         selection = PhotoSelectionStore(this)
-        adapter = PhotoAdapter(this, lifecycleScope, selection::status, { failures[it] }, { isSending }) {
-            if (failures.containsKey(it)) showFailure(it) else {
-                selection.toggle(it)
-                renderSelectionCount()
+        adapter = PhotoAdapter(this, lifecycleScope, selection::status, { queueStates[it] }, { failures[it] }, { isSending }) {
+            when (queueStates[it]) {
+                QueueState.FAILED -> showFailure(it)
+                QueueState.WAITING -> takeOutOfQueue(it)
+                QueueState.SENDING -> Toast.makeText(this, R.string.cancel_unavailable, Toast.LENGTH_SHORT).show()
+                null -> {
+                    selection.toggle(it)
+                    renderSelectionCount()
+                }
             }
         }
         binding.photoGrid.layoutManager = GridLayoutManager(this, 3).apply {
@@ -137,14 +143,28 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             photos = withContext(Dispatchers.IO) { PhotoRepository(this@MainActivity).loadRecentPhotos() }
             selection.updatePhotos(photos)
-            val queue = UploadWorker.queueStore(this@MainActivity).items()
+            val queueStore = UploadWorker.queueStore(this@MainActivity)
+            val queue = queueStore.items()
             pendingCount = queue.size
             failures = queue.mapNotNull { item -> item.failure?.let { item.assetUri to it } }.toMap()
+            queueStates = queue.associate { it.assetUri to queueStore.queueState(it) }
             adapter.submitList(photos)
             binding.photoGrid.visibility = android.view.View.VISIBLE
             binding.emptyMessage.visibility = if (photos.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
             if (photos.isEmpty()) binding.emptyMessage.setText(R.string.no_recent_photos)
             renderSelectionCount()
+        }
+    }
+
+    /** 待機中の写真は、タップでキューから外して送らない。送信が始まっていれば外せない */
+    private fun takeOutOfQueue(uri: String) {
+        lifecycleScope.launch {
+            if (UploadWorker.queueStore(this@MainActivity).cancel(uri)) {
+                selection.exclude(uri)
+            } else {
+                Toast.makeText(this@MainActivity, R.string.cancel_unavailable, Toast.LENGTH_SHORT).show()
+            }
+            loadPhotos()
         }
     }
 
@@ -296,15 +316,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             .setNeutralButton(R.string.exclude_upload) { _, _ ->
-                lifecycleScope.launch {
-                    val store = UploadWorker.queueStore(this@MainActivity)
-                    store.items().firstOrNull { it.assetUri == uri }?.let { item ->
-                        item.preparedFilePath?.let { java.io.File(it).delete() }
-                        store.remove(item.clientUploadId)
-                    }
-                    selection.exclude(uri)
-                    loadPhotos()
-                }
+                takeOutOfQueue(uri)
             }
             .setNegativeButton(R.string.cancel, null)
             .show()

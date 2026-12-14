@@ -36,8 +36,12 @@ data class UploadItem(
     val shouldAttemptAutomatically: Boolean get() = failure?.automaticallyRetryable ?: true
 }
 
+/** 写真セルに出す、キュー内の写真の状態 */
+enum class QueueState { WAITING, SENDING, FAILED }
+
 class UploadQueueStore(private val file: File) {
     private val mutex = locks.computeIfAbsent(file.canonicalPath) { Mutex() }
+    private val claimed = claims.computeIfAbsent(file.canonicalPath) { ConcurrentHashMap.newKeySet() }
     private val json = Json { prettyPrint = true }
 
     suspend fun items(): List<UploadItem> = mutex.withLock { load() }
@@ -80,13 +84,45 @@ class UploadQueueStore(private val file: File) {
         save(load().filterNot { it.clientUploadId == id })
     }
 
+    /**
+     * ワーカーが項目を処理し始める時に呼ぶ。項目が取り消し済みなら null を返す。
+     * claim した項目は [cancel] できないので、取り消しと送信が行き違わない
+     */
+    suspend fun claim(id: UUID): UploadItem? = mutex.withLock {
+        val item = load().find { it.clientUploadId == id } ?: return@withLock null
+        if (claimed.add(id)) item else null
+    }
+
+    fun release(id: UUID) {
+        claimed.remove(id)
+    }
+
+    /** 送信が始まっている、または complete を呼んだ可能性がある項目 */
+    fun isInFlight(item: UploadItem): Boolean = item.clientUploadId in claimed || item.stage == UploadStage.COMPLETING
+
+    fun queueState(item: UploadItem): QueueState = when {
+        isInFlight(item) -> QueueState.SENDING
+        item.failure != null -> QueueState.FAILED
+        else -> QueueState.WAITING
+    }
+
+    /** 送信が始まっていない写真をキューから外す。外せたら true。送信中なら何もせず false */
+    suspend fun cancel(assetUri: String): Boolean = mutex.withLock {
+        val current = load()
+        val item = current.find { it.assetUri == assetUri } ?: return@withLock false
+        if (isInFlight(item)) return@withLock false
+        item.preparedFilePath?.let { File(it).delete() }
+        save(current - item)
+        true
+    }
+
     suspend fun updateFailure(id: UUID, failure: UploadFailure) = mutex.withLock {
         save(load().map { if (it.clientUploadId == id) it.copy(stage = UploadStage.FAILED, errorMessage = failure.message, failure = failure) else it })
     }
 
     suspend fun retry(id: UUID) = mutex.withLock {
         save(load().map { item ->
-            if (item.clientUploadId != id) item else {
+            if (item.clientUploadId != id || item.clientUploadId in claimed) item else {
                 val reset = item.failure?.requiresRepreparation == true
                 if (reset) item.preparedFilePath?.let { File(it).delete() }
                 item.copy(
@@ -121,6 +157,7 @@ class UploadQueueStore(private val file: File) {
 
     companion object {
         private val locks = ConcurrentHashMap<String, Mutex>()
+        private val claims = ConcurrentHashMap<String, MutableSet<UUID>>()
     }
 }
 

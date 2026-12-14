@@ -25,6 +25,7 @@ class PhotoAdapter(
     private val context: Context,
     private val scope: LifecycleCoroutineScope,
     private val status: (String) -> PhotoSelectionStatus,
+    private val queueState: (String) -> QueueState?,
     private val failure: (String) -> UploadFailure?,
     private val isSending: () -> Boolean,
     private val toggle: (String) -> Unit,
@@ -101,11 +102,28 @@ class PhotoAdapter(
         }
 
         private fun renderStatus(uri: String) {
-            if (failure(uri) != null) {
-                binding.status.setText(R.string.upload_failed)
-                binding.photo.alpha = 0.55f
-                binding.root.isEnabled = !isSending()
-                return
+            if (status(uri) != PhotoSelectionStatus.UPLOADED) {
+                when (queueState(uri)) {
+                    QueueState.WAITING -> {
+                        binding.status.setText(R.string.queue_waiting)
+                        binding.photo.alpha = 1f
+                        binding.root.isEnabled = true
+                        return
+                    }
+                    QueueState.SENDING -> {
+                        binding.status.setText(R.string.sending)
+                        binding.photo.alpha = 0.55f
+                        binding.root.isEnabled = false
+                        return
+                    }
+                    QueueState.FAILED -> {
+                        binding.status.setText(R.string.upload_failed)
+                        binding.photo.alpha = 0.55f
+                        binding.root.isEnabled = !isSending()
+                        return
+                    }
+                    null -> Unit
+                }
             }
             when (status(uri)) {
                 PhotoSelectionStatus.SELECTED -> {
