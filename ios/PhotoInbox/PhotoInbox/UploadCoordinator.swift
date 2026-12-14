@@ -2,6 +2,7 @@ import BackgroundTasks
 import Foundation
 import Observation
 @preconcurrency import Photos
+import UIKit
 
 @MainActor
 @Observable
@@ -57,7 +58,12 @@ final class UploadCoordinator {
   func processQueue() async {
     guard !isSending, let token = try? Credentials.loadToken() else { return }
     isSending = true
-    defer { isSending = false }
+    // 画面を閉じた後も、OSが許す間は次の写真へ進む
+    let background = BackgroundTaskLease(name: "weblog.upload-queue")
+    defer {
+      background.end()
+      isSending = false
+    }
     let api = MobileAPIClient(baseURL: URL(string: "https://weblog.ason.as")!, token: token)
     let items = (try? await store.items()) ?? []
     for listed in items where listed.shouldAttemptAutomatically {
@@ -175,5 +181,24 @@ final class UploadCoordinator {
     request.requiresNetworkConnectivity = true
     request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
     try? await BGTaskScheduler.shared.submitTaskRequest(request)
+  }
+}
+
+/// 送信中にアプリが背景へ移っても、OSが打ち切るまで処理を続けるための延長
+@MainActor
+private final class BackgroundTaskLease {
+  private var identifier = UIBackgroundTaskIdentifier.invalid
+
+  init(name: String) {
+    identifier = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+      // 時間切れ。ここで終えないとOSがアプリを終了する
+      self?.end()
+    }
+  }
+
+  func end() {
+    guard identifier != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(identifier)
+    identifier = .invalid
   }
 }
