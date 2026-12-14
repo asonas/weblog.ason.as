@@ -35,7 +35,7 @@ class PhotoAdapter(
     private val toggle: (String) -> Unit,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     /** 行の見た目を決める状態。変わった行だけを描き直すために、送信時点の値を持つ */
-    private data class PhotoState(val status: PhotoSelectionStatus, val queue: QueueState?, val failure: String?)
+    private data class PhotoState(val status: PhotoSelectionStatus, val queue: QueueState?, val failure: String?, val locked: Boolean)
 
     private sealed interface Row {
         data class Day(val date: LocalDate) : Row
@@ -50,7 +50,10 @@ class PhotoAdapter(
 
     private fun snapshot(photo: LibraryPhoto): PhotoState {
         val uri = photo.uri.toString()
-        return PhotoState(status(uri), queueState(uri), failure(uri)?.message)
+        val queue = queueState(uri)
+        // 失敗・再試行待ちのセルは、送信中の間だけ押せない。送信の開始と終了で描き直す
+        val locked = (queue == QueueState.FAILED || queue == QueueState.RETRYING) && isSending()
+        return PhotoState(status(uri), queue, failure(uri)?.message, locked)
     }
 
     fun submitList(values: List<LibraryPhoto>) {
