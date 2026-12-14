@@ -27,6 +27,17 @@ test("indents and unindents Markdown lines with Tab", () => {
   });
 });
 
+test("leaves Tab to focus movement outside lists, tables and multi-line selections", () => {
+  assert.equal(markdownKeyEdit("first\nsecond paragraph", 9, 9, "Tab"), null);
+  assert.equal(markdownKeyEdit("first\n    code", 10, 10, "Tab", true), null);
+  assert.equal(markdownKeyEdit("one line", 0, 4, "Tab"), null);
+  assert.deepEqual(markdownKeyEdit("first\nsecond", 0, 9, "Tab"), {
+    value: "    first\n    second",
+    selectionStart: 0,
+    selectionEnd: 20,
+  });
+});
+
 test("continues and ends Markdown lists with Enter", () => {
   assert.deepEqual(markdownKeyEdit("2. item", 7, 7, "Enter"), {
     value: "2. item\n3. ",
