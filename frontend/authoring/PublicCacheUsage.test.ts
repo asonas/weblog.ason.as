@@ -17,9 +17,13 @@ test("loads saved usage, refreshes explicitly with CSRF, and keeps the last resu
   const originalFetch = globalThis.fetch;
   const requests: RequestInit[] = [];
   let fail = false;
+  let failBody: unknown = null;
   globalThis.fetch = async (_url, options = {}) => {
     requests.push(options);
-    if (fail) return new Response(null, { status: 503 });
+    if (fail)
+      return new Response(failBody ? JSON.stringify(failBody) : null, {
+        status: 503,
+      });
     return Response.json({
       checked_at: "2026-10-22T12:00:00Z",
       month: "2026-10",
@@ -53,6 +57,13 @@ test("loads saved usage, refreshes explicitly with CSRF, and keeps the last resu
     assert.match(
       document.querySelector('[role="alert"]')?.textContent || "",
       /確認できませんでした/,
+    );
+    failBody = { error: "キャッシュ使用数の確認は有効になっていません。" };
+    fail = true;
+    await act(async () => button.click());
+    assert.equal(
+      document.querySelector('[role="alert"]')?.textContent,
+      "キャッシュ使用数の確認は有効になっていません。",
     );
   } finally {
     await act(async () => root.unmount());
