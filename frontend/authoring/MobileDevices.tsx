@@ -55,6 +55,10 @@ export function MobileDevices({ csrf }: { csrf: () => Promise<string> }) {
   useEffect(() => () => request.current?.abort(), []);
 
   useEffect(() => {
+    document.title = "端末 · weblog.ason.as";
+  }, []);
+
+  useEffect(() => {
     void revision;
     const controller = new AbortController();
     setLoading(true);

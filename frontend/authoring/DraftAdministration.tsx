@@ -151,6 +151,9 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
   );
   const reload = useCallback(() => load(), [load]);
   useEffect(() => {
+    document.title = "記事の管理 · weblog.ason.as";
+  }, []);
+  useEffect(() => {
     const timeout = window.setTimeout(() => setDebouncedQuery(query), 250);
     return () => window.clearTimeout(timeout);
   }, [query]);

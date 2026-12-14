@@ -99,8 +99,9 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.screenshot({ path: "/tmp/weblog-webmention-admin-mobile.png", fullPage: true });
   await page.setViewportSize({ width: 1440, height: 960 });
-  await page.getByRole("navigation", { name: "執筆メニュー" }).getByRole("link", { name: "記事一覧", exact: true }).click();
+  await page.getByRole("navigation", { name: "執筆メニュー" }).getByRole("link", { name: "記事の管理（記事一覧）", exact: true }).click();
   await menu.waitFor();
+  assert.equal(await page.title(), "記事の管理 · weblog.ason.as");
   const filters = page.getByRole("navigation", { name: "記事の状態" });
   assert.ok(await filters.evaluate((element) => Boolean(element.closest(".draft-admin-ledger"))));
   await page.screenshot({ path: "/tmp/weblog-draft-admin-tabs.png" });
