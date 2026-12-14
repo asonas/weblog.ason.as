@@ -233,10 +233,14 @@ try {
   await body.fill("前の行\n[[公");
   await wikiSuggestions.waitFor();
   await body.press("ArrowUp");
-  assert.ok(
-    (await body.evaluate((field) => field.selectionStart)) <
-      "前の行\n[[公".indexOf("[["),
-    "Arrow keys must retain native textarea cursor movement",
+  assert.equal(
+    await body.evaluate((field) => field.selectionStart),
+    "前の行\n[[公".length,
+    "Arrow keys move through open suggestions instead of the text",
+  );
+  assert.equal(
+    await wikiSuggestions.getByRole("option").last().getAttribute("aria-selected"),
+    "true",
   );
   await body.fill("[[公");
   await wikiSuggestions.waitFor();
