@@ -278,11 +278,13 @@ try {
     }),
     true,
   );
-  assert.equal(
-    await raindropCard.evaluate(
-      (card) => getComputedStyle(card).backgroundColor === "rgb(255, 255, 255)",
-    ),
-    true,
+  // DESIGN.md: cards are Bone on the Parchment column (authoringTheme.css).
+  assert.deepEqual(
+    await raindropCard.evaluate((card) => [
+      getComputedStyle(card).backgroundColor,
+      getComputedStyle(card.closest(".draft-inbox__column")).backgroundColor,
+    ]),
+    ["rgb(242, 241, 237)", "rgb(247, 247, 244)"],
   );
   assert.equal(await page.getByLabel("日記の日付（URL）").count(), 0);
   const coverButton = page.getByRole("button", { name: "記事の設定", exact: true });
@@ -298,9 +300,9 @@ try {
     await page.getByRole("button", { name: "サーバー保存を再試行" }).count(),
     0,
   );
-  assert.equal(
-    await page.locator(".draft-editor__sync-status [title='端末に保存済み']").count(),
-    1,
+  // The device state passes through 端末に保存中 on each write.
+  await until(async () =>
+    (await page.locator(".draft-editor__sync-status [title='端末に保存済み']").count()) === 1,
   );
   assert.equal(
     await page
@@ -622,6 +624,8 @@ end
   await remotePage.getByRole("textbox", { name: "本文", exact: true }).fill("別端末からの追記");
   await until(async () => (await remotePage.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));
   await page.bringToFront();
+  // Headless Chrome keeps every page focused, so bringToFront sends no focus event.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await until(async () => await body.inputValue() === "別端末からの追記");
   await body.evaluate((field) => {
     field.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
