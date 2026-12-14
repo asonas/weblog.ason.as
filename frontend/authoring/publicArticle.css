@@ -171,6 +171,10 @@
 .public-article-body {
   min-block-size: 0;
 }
+/* Without the script the search link stays a text link next to the round about button. */
+#public-search-fallback {
+  align-self: center;
+}
 /* Linked from public.html so the space is held before the script runs. */
 .diary-navigation-slot:not([data-settled]) {
   min-block-size: 5.9rem;
