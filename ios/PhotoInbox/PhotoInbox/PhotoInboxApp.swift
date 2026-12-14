@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 @main
 struct PhotoInboxApp: App {
   @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
+  @Environment(\.scenePhase) private var scenePhase
   @State private var library: PhotoLibrary
   @State private var uploads: UploadCoordinator
   @State private var selection: PhotoSelectionStore
@@ -54,6 +55,7 @@ struct PhotoInboxApp: App {
       TabView {
         PhotoGridView(library: library, uploads: uploads, selection: selection)
           .tabItem { Label("写真", systemImage: "photo") }
+          .badge(uploads.failuresByAssetID.count)
         MemoListView()
           .tabItem { Label("メモ", systemImage: "note.text") }
         RecordView(recorder: appDelegate.recorder)
@@ -63,6 +65,10 @@ struct PhotoInboxApp: App {
               ? Text("!") : nil)
       }
       .task { await uploads.restoreAndRetry() }
+      .onChange(of: scenePhase) { _, phase in
+        // 電波の戻った前面復帰で、失敗して待っている写真を送り直す
+        if phase == .active { Task { await uploads.restoreAndRetry() } }
+      }
     }
   }
 }

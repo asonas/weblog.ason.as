@@ -97,6 +97,13 @@ final class UploadCoordinator {
     await processQueue()
   }
 
+  func retryAllFailed() async {
+    guard !isSending else { return }
+    try? await store.retryAllFailed()
+    await refreshState()
+    await processQueue()
+  }
+
   func excludeFailed(assetID: String) async {
     guard !isSending else { return }
     guard

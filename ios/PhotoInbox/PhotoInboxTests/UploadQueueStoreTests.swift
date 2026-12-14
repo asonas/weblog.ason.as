@@ -308,6 +308,33 @@ final class UploadQueueStoreTests: XCTestCase {
     XCTAssertFalse(removed)
   }
 
+  func testRetryAllRequeuesEveryFailedPhotoAndKeepsTheOrder() async throws {
+    let fileURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let transientID = UUID()
+    let rejectedID = UUID()
+    let store = UploadQueueStore(fileURL: fileURL)
+    try await store.enqueue([
+      UploadItem(clientUploadID: transientID, assetLocalIdentifier: "transient", capturedAt: .now),
+      UploadItem(clientUploadID: rejectedID, assetLocalIdentifier: "rejected", capturedAt: .now),
+      UploadItem(assetLocalIdentifier: "waiting", capturedAt: .now),
+    ])
+    try await store.updateFailure(
+      transientID, failure: UploadFailure(message: "圏外", automaticallyRetryable: true))
+    try await store.updateFailure(
+      rejectedID,
+      failure: UploadFailure(
+        code: "invalid_sha256", message: "確認に失敗", automaticallyRetryable: false))
+
+    try await store.retryAllFailed()
+
+    let snapshot = try await store.snapshot()
+    XCTAssertEqual(snapshot.failures, [:])
+    XCTAssertEqual(snapshot.queued, ["transient", "rejected", "waiting"])
+    let items = try await store.items()
+    XCTAssertEqual(items.map(\.assetLocalIdentifier), ["transient", "rejected", "waiting"])
+    XCTAssertTrue(items.allSatisfy(\.shouldAttemptAutomatically))
+  }
+
   func testTransientBackgroundUploadFailuresRemainAutomaticallyRetryable() {
     XCTAssertTrue(
       UploadFailure(error: BackgroundUploadError.invalidResponse).automaticallyRetryable)

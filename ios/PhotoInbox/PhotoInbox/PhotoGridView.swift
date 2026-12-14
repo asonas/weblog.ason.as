@@ -151,13 +151,20 @@ struct PhotoGridView: View {
       HStack {
         Text("送信済み \(visibleUploadedCount)件・待機 \(waitingCount)件")
         if !uploads.failuresByAssetID.isEmpty {
-          Menu("失敗 \(uploads.failuresByAssetID.count)件") {
-            ForEach(Array(presentedFailures.enumerated()), id: \.element.id) { index, presented in
-              Button("失敗 \(index + 1): \(presented.failure.message)") {
+          Menu {
+            Button("失敗をすべて再送") { Task { await uploads.retryAllFailed() } }
+            ForEach(presentedFailures) { presented in
+              Button("\(presented.title): \(presented.failure.message)") {
                 presentedFailure = presented
               }
             }
+          } label: {
+            Label(
+              "失敗 \(uploads.failuresByAssetID.count)件", systemImage: "exclamationmark.triangle.fill"
+            )
+            .frame(minHeight: 44)
           }
+          .tint(.orange)
           .disabled(uploads.isSending)
         } else {
           Text("失敗 0件")
@@ -196,10 +203,13 @@ struct PhotoGridView: View {
   }
 
   private var presentedFailures: [PresentedUploadFailure] {
-    uploads.failuresByAssetID.keys.sorted().compactMap { assetID in
-      uploads.failuresByAssetID[assetID].map {
-        PresentedUploadFailure(assetID: assetID, failure: $0)
-      }
+    let capturedAt = Dictionary(
+      library.photos.map { ($0.id, $0.capturedAt) }, uniquingKeysWith: { first, _ in first })
+    return uploads.failuresByAssetID.map {
+      PresentedUploadFailure(assetID: $0.key, failure: $0.value, capturedAt: capturedAt[$0.key])
+    }
+    .sorted {
+      ($0.capturedAt ?? .distantPast, $0.assetID) > ($1.capturedAt ?? .distantPast, $1.assetID)
     }
   }
 }
@@ -207,8 +217,14 @@ struct PhotoGridView: View {
 private struct PresentedUploadFailure: Identifiable {
   let assetID: String
   let failure: UploadFailure
+  var capturedAt: Date? = nil
 
   var id: String { assetID }
+  /// 失敗した写真を見分ける手掛かり
+  var title: String {
+    guard let capturedAt else { return "写真" }
+    return "\(capturedAt.formatted(.dateTime.month().day().hour().minute()))の写真"
+  }
   var message: String {
     guard let requestID = failure.requestID else { return failure.message }
     return "\(failure.message)\n問い合わせID: \(requestID)"

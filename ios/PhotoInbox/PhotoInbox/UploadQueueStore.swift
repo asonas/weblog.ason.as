@@ -237,6 +237,12 @@ actor UploadQueueStore {
     try save(current)
   }
 
+  func retryAllFailed() throws {
+    for item in try load() where item.failure != nil {
+      try retry(item.clientUploadID)
+    }
+  }
+
   func remove(_ id: UUID) throws {
     claimed.remove(id)
     try save(try load().filter { $0.clientUploadID != id })
