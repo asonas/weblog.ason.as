@@ -165,6 +165,7 @@ class MainActivity : ComponentActivity() {
         binding.permissionSettingsButton.setOnClickListener { openAppSettings() }
         binding.partialAccessButton.setOnClickListener { permission.launch(photoPermissions()) }
         binding.settingsButton.setOnClickListener { showPairing() }
+        binding.connectHint.setOnClickListener { showPairing() }
         binding.sendButton.setOnClickListener { enqueueSelected() }
         binding.failureButton.setOnClickListener { showFailures() }
         WorkManager.getInstance(this).getWorkInfosForUniqueWorkLiveData(UploadWorker.UNIQUE_WORK_NAME)
@@ -252,12 +253,13 @@ class MainActivity : ComponentActivity() {
     private fun showPairing() {
         val dialogBinding = DialogPairingBinding.inflate(LayoutInflater.from(this))
         val credentials = Credentials(this)
-        dialogBinding.pairingStatus.setText(if (credentials.loadToken() == null) R.string.not_connected else R.string.connected)
+        val connected = credentials.loadToken() != null
+        dialogBinding.pairingStatus.setText(if (connected) R.string.connected else R.string.not_connected)
         val dialog = AlertDialog.Builder(this)
             .setTitle(UploadWorker.API_BASE_URL.removeSuffix("/"))
             .setView(dialogBinding.root)
             .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.connect, null)
+            .setPositiveButton(if (connected) R.string.reconnect else R.string.connect, null)
             .create()
         dialog.setOnShowListener {
             var busy = false
@@ -278,7 +280,9 @@ class MainActivity : ComponentActivity() {
                         val paired = MobileApiClient(UploadWorker.API_BASE_URL.toHttpUrl(), null)
                             .exchangePairing(code, deviceName)
                         credentials.saveToken(paired.token)
+                        UploadWorker.queueStore(this@MainActivity).retryUnauthorized()
                         renderSelectionCount()
+                        loadPhotos()
                         dialog.dismiss()
                         runUploadsNow()
                         Toast.makeText(this@MainActivity, R.string.pairing_succeeded, Toast.LENGTH_SHORT).show()
@@ -340,7 +344,9 @@ class MainActivity : ComponentActivity() {
     private fun renderSelectionCount() {
         val count = selection.selectedUris().size
         binding.selectionCount.text = getString(R.string.photo_count, count)
-        binding.sendButton.isEnabled = count > 0 && Credentials(this).loadToken() != null && !isSending
+        val connected = Credentials(this).loadToken() != null
+        binding.connectHint.visibility = if (connected) View.GONE else View.VISIBLE
+        binding.sendButton.isEnabled = count > 0 && connected && !isSending
         binding.sendButton.setText(if (isSending) R.string.sending else R.string.send_all)
         binding.uploadStatus.text = getString(R.string.upload_status, selection.uploadedCount(photos), maxOf(0, pendingCount - failedItems.size))
         binding.failureButton.text = getString(R.string.failed_count, failedItems.size)
@@ -371,7 +377,11 @@ class MainActivity : ComponentActivity() {
         AlertDialog.Builder(this)
             .setTitle(R.string.upload_failed)
             .setMessage(message)
-            .setPositiveButton(R.string.retry) { _, _ ->
+            .setPositiveButton(if (failure.needsReconnect) R.string.reconnect else R.string.retry) { _, _ ->
+                if (failure.needsReconnect) {
+                    showPairing()
+                    return@setPositiveButton
+                }
                 lifecycleScope.launch {
                     val store = UploadWorker.queueStore(this@MainActivity)
                     store.items().firstOrNull { it.assetUri == uri }?.let { store.retry(it.clientUploadId) }

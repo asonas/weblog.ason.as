@@ -125,6 +125,23 @@ class UploadQueueStoreTest {
     }
 
     @Test
+    fun `reconnecting retries only the photos that stopped for a revoked token`() = runTest {
+        val store = UploadQueueStore(File(temporaryFolder.root, "queue.json"))
+        val revoked = item("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "content://media/1")
+        val rejected = item("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "content://media/2")
+        store.enqueue(listOf(revoked, rejected))
+        store.updateFailure(revoked.clientUploadId, UploadFailure("接続が解除されています。", false, UploadFailure.UNAUTHORIZED))
+        store.updateFailure(rejected.clientUploadId, UploadFailure("拒否", false, "unsupported_content_type"))
+
+        store.retryUnauthorized()
+
+        val after = store.items()
+        assertEquals(null, after[0].failure)
+        assertEquals(QueueState.WAITING, store.queueState(after[0]))
+        assertEquals("拒否", after[1].failure?.message)
+    }
+
+    @Test
     fun `retrying every stopped photo leaves automatic retries and sending photos alone`() = runTest {
         val file = File(temporaryFolder.root, "queue.json")
         val store = UploadQueueStore(file)

@@ -130,6 +130,11 @@ class UploadQueueStore(private val file: File) {
         save(load().map { item -> if (item.failure != null && !item.failure.automaticallyRetryable) reset(item) else item })
     }
 
+    /** 接続し直したので、トークン失効で止まっていた写真を送り直せるようにする */
+    suspend fun retryUnauthorized() = mutex.withLock {
+        save(load().map { item -> if (item.failure?.needsReconnect == true) reset(item) else item })
+    }
+
     private fun reset(item: UploadItem): UploadItem {
         if (item.clientUploadId in claimed) return item
         val reset = item.failure?.requiresRepreparation == true

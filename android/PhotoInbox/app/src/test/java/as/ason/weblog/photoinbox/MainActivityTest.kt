@@ -136,6 +136,55 @@ class MainActivityTest {
     }
 
     @Test
+    fun `without a connection the send area says where to connect and the settings button offers to connect`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val hint = activity.findViewById<TextView>(R.id.connectHint)
+            assertEquals(View.VISIBLE, hint.visibility)
+            assertEquals("設定から接続してください", hint.text.toString())
+            assertEquals(false, activity.findViewById<Button>(R.id.sendButton).isEnabled)
+            activity.findViewById<Button>(R.id.settingsButton).performClick()
+            assertEquals("接続", ShadowAlertDialog.getLatestAlertDialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).text.toString())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `when connected the hint is gone and the dialog offers to connect again`() {
+        FakeAndroidKeyStore.install()
+        Credentials(application).saveToken("paired")
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            assertEquals(View.GONE, activity.findViewById<TextView>(R.id.connectHint).visibility)
+            activity.findViewById<Button>(R.id.settingsButton).performClick()
+            assertEquals("接続し直す", ShadowAlertDialog.getLatestAlertDialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).text.toString())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `a photo stopped by a revoked token explains it and leads to connecting again instead of retrying`() {
+        runBlocking {
+            store.updateFailure(item.clientUploadId, UploadFailure.from(MobileApiException("unauthorized", 401)))
+        }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val failures = activity.findViewById<Button>(R.id.failureButton)
+            until { failures.isEnabled }
+            failures.performClick()
+            shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(0)
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            assertTrue(shadowOf(dialog).message.toString().contains("接続が解除されています"))
+            assertEquals("接続し直す", dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).text.toString())
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertNotNull(ShadowAlertDialog.getLatestAlertDialog().findViewById<View>(R.id.pairingCode))
+            assertNotNull(runBlocking { store.items().single().failure })
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
     @Config(qualifiers = "w800dp-h1000dp")
     fun `failed photo can be excluded and wide grids adapt with accessible photo state`() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
@@ -273,6 +322,7 @@ class MainActivityTest {
     }
 
     @Test
+    @Config(qualifiers = "w400dp-h1000dp")
     fun `photos use local date headers across midnight and keep selection attached to photos`() {
         val previousZone = java.util.TimeZone.getDefault()
         val previousLocale = java.util.Locale.getDefault()

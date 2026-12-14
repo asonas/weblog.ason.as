@@ -112,7 +112,7 @@ class MobileApiClientTest {
 
     @Test
     fun `server failures preserve problem details and classify retries`() = runTest {
-        for ((status, retryable) in listOf(400 to false, 401 to false, 403 to false, 408 to true, 429 to true, 500 to true)) {
+        for ((status, retryable) in listOf(400 to false, 403 to false, 408 to true, 429 to true, 500 to true)) {
             server.enqueue(MockResponse().setResponseCode(status).setBody(
                 """{"title":"Invalid upload","status":$status,"code":"invalid_sha256","field":"sha256","request_id":"request-123"}""",
             ))
@@ -128,6 +128,15 @@ class MobileApiClientTest {
             assertEquals(retryable, failure.automaticallyRetryable)
             assertEquals(retryable, UploadFailure.from(UploadHttpException(status)).automaticallyRetryable)
         }
+        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"title":"Unauthorized","status":401,"request_id":"request-401"}"""))
+        val unauthorized = UploadFailure.from(try {
+            MobileApiClient(server.url("/"), "token", http).complete("upload-id")
+            throw AssertionError("Expected server failure")
+        } catch (error: MobileApiException) { error })
+        assertTrue(unauthorized.needsReconnect)
+        assertEquals(false, unauthorized.automaticallyRetryable)
+        assertEquals("接続が解除されています。設定から接続し直してください。", unauthorized.message)
+        assertEquals("request-401", unauthorized.requestId)
         assertTrue(UploadFailure.from(java.io.IOException("offline")).automaticallyRetryable)
         assertEquals(false, UploadFailure.from(ImagePreparationException("unavailable")).automaticallyRetryable)
     }
