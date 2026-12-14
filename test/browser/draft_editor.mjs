@@ -912,6 +912,13 @@ end
   assert.ok((await (await fetch(readerUrl)).text()).includes("読者向けの内容"));
   assert.ok((await (await fetch("http://127.0.0.1:18082/feed.xml")).text()).includes(`urn:uuid:${publicationId}`));
   assert.equal((await fetch(`http://127.0.0.1:18082/api/search?q=${encodeURIComponent("読者")}`)).status, 200);
+  // The public page's edit link carries no state; the editor learns it from the draft.
+  const statelessPage = await browser.newPage();
+  await statelessPage.goto(`http://127.0.0.1:15182/draft-editor?id=${publicationId}`);
+  await statelessPage.getByRole("button", { name: "更新する", exact: true }).waitFor();
+  await statelessPage.getByRole("button", { name: "記事の設定", exact: true }).click();
+  assert.equal(await statelessPage.getByRole("button", { name: "未公開の下書きを削除" }).count(), 0);
+  await statelessPage.close();
   await publicationPage.goto(`http://127.0.0.1:15182/draft-editor?id=${publicationId}&state=public`);
   await publicationBody.waitFor();
   await publicationBody.fill("まだ見せない追記");

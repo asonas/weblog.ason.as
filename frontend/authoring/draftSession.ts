@@ -78,6 +78,7 @@ type Page = {
   cursor: number;
   updates: { sequence: number; digest: string; data: string }[];
   checkpoint?: CheckpointChunk;
+  published?: boolean;
 };
 type Receipt = {
   update_id: string;
@@ -385,6 +386,7 @@ export class DraftSession extends EventTarget {
   private isSyncing = false;
   isPublishing = false;
   publicationStatus = "";
+  published = false;
   pendingPublication?: PublicationRequest;
   private isClosed = false;
   private isComposing = false;
@@ -629,6 +631,7 @@ export class DraftSession extends EventTarget {
         throw new Error("保存形式が対応していません。本文を退避してください。");
       if (this.isComposing || this.isClosed) return;
       through = page.through;
+      if (page.published) this.published = true;
       if (page.format === "pieces" && page.structure) {
         const recovered = recoverLegacyFormat(this.snapshot());
         if (

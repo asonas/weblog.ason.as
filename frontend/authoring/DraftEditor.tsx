@@ -370,6 +370,8 @@ export function DraftEditor({
     };
   });
   const [articleState, setArticleState] = useState(initialArticleState);
+  // The public page's edit link has no state; the draft says it is published.
+  if (session?.published && articleState === "draft") setArticleState("public");
   const recoveryKey = `draft-recovery:${id}`;
   // Login can finish after an offline start. Reopening a session the author
   // is typing into would drop that input, so the format is fixed once shown.
