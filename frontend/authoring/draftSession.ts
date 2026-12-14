@@ -83,6 +83,7 @@ type Page = {
 export type UploadAnchor = {
   at: Y.RelativePosition;
   through?: Y.RelativePosition;
+  selected?: string;
 };
 type Receipt = {
   update_id: string;
@@ -1039,8 +1040,9 @@ export class DraftSession extends EventTarget {
 
   // Uploads finish while the author types on, so they insert at a place that
   // moves with the text instead of at a fixed offset. A selection is removed
-  // only when an upload arrives, so a failed one leaves the text. Its ends
-  // stick to the selected characters, so text typed beside it stays.
+  // only when an upload arrives and only if it is unchanged, so a failed
+  // upload or an edit inside it keeps the text. Its ends stick to the
+  // selected characters, so text typed beside it stays.
   anchorAt(start: number, end = start): UploadAnchor {
     if (start === end)
       return {
@@ -1049,6 +1051,7 @@ export class DraftSession extends EventTarget {
     return {
       at: Y.createRelativePositionFromTypeIndex(this.body, start),
       through: Y.createRelativePositionFromTypeIndex(this.body, end, -1),
+      selected: this.body.toString().slice(start, end),
     };
   }
 
@@ -1073,16 +1076,19 @@ export class DraftSession extends EventTarget {
     const through =
       anchor.through &&
       Y.createAbsolutePositionFromRelativePosition(anchor.through, this.doc);
-    const removed =
-      through?.type === text ? Math.max(0, through.index - at.index) : 0;
+    const end =
+      through?.type === text ? Math.max(at.index, through.index) : at.index;
     const current = text.toString();
-    const body = current.slice(0, at.index) + current.slice(at.index + removed);
-    const next = insertMarkdownBlock(body, at.index, at.index, markdown);
+    const replace = current.slice(at.index, end) === (anchor.selected ?? "");
+    const index = replace ? at.index : end;
+    const removed = replace ? end - at.index : 0;
+    const body = current.slice(0, index) + current.slice(index + removed);
+    const next = insertMarkdownBlock(body, index, index, markdown);
     this.doc.transact(() => {
-      if (removed) text.delete(at.index, removed);
+      if (removed) text.delete(index, removed);
       text.insert(
-        at.index,
-        next.body.slice(at.index, next.body.length - body.length + at.index),
+        index,
+        next.body.slice(index, next.body.length - body.length + index),
       );
     }, LOCAL_ORIGIN);
     return { at: Y.createRelativePositionFromTypeIndex(text, next.caret, -1) };
