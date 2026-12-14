@@ -459,7 +459,7 @@ export function WebmentionModerationPage({ canEdit }: { canEdit: boolean }) {
 
   useEffect(() => {
     document.documentElement.dataset.view = "webmention-moderation";
-    document.title = "言及 · weblog.ason.as";
+    document.title = "Webmention · weblog.ason.as";
     return () => {
       delete document.documentElement.dataset.view;
     };
