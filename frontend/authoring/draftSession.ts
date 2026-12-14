@@ -1413,6 +1413,19 @@ export class DraftSession extends EventTarget {
               "カバー設定を保存できません。カバー設定で「自動」「なし」、またはアップロード済みの画像を選んでください。本文は端末に保持しています。",
             );
           }
+          // The route check rejects the transaction before recording the update.
+          if (
+            error instanceof DraftRequestError &&
+            error.status === 409 &&
+            (error.message === "このURLは別の記事で使用中です。" ||
+              error.message === "このURLは別の下書きが予約しています。")
+          ) {
+            this.flight = undefined;
+            await this.persist();
+            throw new Error(
+              `${error.message}タイトルを変えると保存を再開します。本文は端末に保持しています。`,
+            );
+          }
           // Metadata validation rejects the transaction before recording the update.
           if (
             error instanceof DraftRequestError &&

@@ -1004,6 +1004,8 @@ export function DraftEditor({
             onChange={(event) => {
               session?.setMetadata(draftMetadataForTitle(event.target.value));
             }}
+            onCompositionStart={() => session?.setComposing(true)}
+            onCompositionEnd={() => session?.setComposing(false)}
           />
           {session && <DraftTagInput session={session} />}
         </div>
