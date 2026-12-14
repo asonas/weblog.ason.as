@@ -870,7 +870,7 @@ body:has(.draft-admin) .page-shell {
   font-size: 0.8125rem;
 }
 .draft-inbox__connection button {
-  min-block-size: 2rem;
+  min-block-size: 2.5rem;
   padding: 0 0.5rem;
   border: 1px solid var(--danger);
   border-radius: 4px;

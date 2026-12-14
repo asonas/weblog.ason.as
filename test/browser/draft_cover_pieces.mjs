@@ -144,7 +144,7 @@ try {
   console.log("PASS: cover candidates include all pieces in article order, deduplicate images, exclude code, and remain unchanged when changing the active piece");
   console.log("PASS: a named article displays four editable pieces and preserves later-piece edits after reload");
   console.log("PASS: the plus button appends an empty focused piece and saves its input across reloads");
-  console.log("PASS: all six inbox columns appear with items and disappear when empty");
+  console.log("PASS: all five inbox columns keep their headers whether or not they hold items");
   console.log("PASS: article settings contains download and guarded deletion, exports all pieces, fits 1280/390/320px, and restores focus on Escape");
 } finally {
   await browser?.close();
