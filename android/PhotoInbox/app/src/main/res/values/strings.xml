@@ -23,7 +23,7 @@
     <string name="exclude_upload">送信対象から外す</string>
     <string name="photo_count">%1$d枚</string>
     <string name="photo_count_zero">0枚</string>
-    <string name="send_all">すべて送る</string>
+    <string name="send_selected">選択中を送る</string>
     <string name="selected">選択</string>
     <string name="excluded">除外</string>
     <string name="uploaded">送信済み</string>

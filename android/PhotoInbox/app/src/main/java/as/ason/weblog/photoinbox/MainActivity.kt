@@ -347,7 +347,7 @@ class MainActivity : ComponentActivity() {
         val connected = Credentials(this).loadToken() != null
         binding.connectHint.visibility = if (connected) View.GONE else View.VISIBLE
         binding.sendButton.isEnabled = count > 0 && connected && !isSending
-        binding.sendButton.setText(if (isSending) R.string.sending else R.string.send_all)
+        binding.sendButton.setText(if (isSending) R.string.sending else R.string.send_selected)
         binding.uploadStatus.text = getString(R.string.upload_status, selection.uploadedCount(photos), maxOf(0, pendingCount - failedItems.size))
         binding.failureButton.text = getString(R.string.failed_count, failedItems.size)
         binding.failureButton.isEnabled = failedItems.isNotEmpty() && !isSending
