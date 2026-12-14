@@ -55,8 +55,9 @@ try {
   browser = await chromium.launch({ channel: "chrome", headless: true });
   const page = await browser.newPage();
   let registered;
+  // A video added just now: the inbox folds the video column when all its items are a week old.
   await page.route("**/api/inbox", (route) =>
-    route.fulfill({ contentType: "application/json", body: JSON.stringify({ items: registered ? [{ id: "uploaded-video", source: "video", kind: "video", payload: registered }] : [] }) }),
+    route.fulfill({ contentType: "application/json", body: JSON.stringify({ items: registered ? [{ id: "uploaded-video", source: "video", kind: "video", ingested_at: new Date().toISOString(), payload: registered }] : [] }) }),
   );
   await page.route("**/api/page-names", (route) =>
     route.fulfill({ contentType: "application/json", body: '{"names":[]}' }),
