@@ -56,6 +56,21 @@ class DraftAdministrationTest < Minitest::Test
     assert_nil filtered.fetch("cursor")
   end
 
+  def test_search_pages_do_not_skip_matches_when_a_page_fills_midway
+    60.times { |index| @admin.daily((Date.new(2026, 1, 1) + index).iso8601) }
+    titles = []
+    cursor = ""
+    loop do
+      page = @admin.list(query: "2026-01-", cursor:)
+      assert_operator page.fetch("articles").length, :<=, 25
+      titles.concat(page.fetch("articles").map { |article| article.dig("metadata", "title") })
+      cursor = page.fetch("cursor")
+      break if cursor.nil?
+    end
+
+    assert_equal 31, titles.uniq.length
+  end
+
   def test_listing_batches_published_content_reconstruction
     ids = 2.times.map do |index|
       result = @admin.daily("2026-09-#{20 + index}")
