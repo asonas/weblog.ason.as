@@ -112,7 +112,7 @@ class MobileApiClientTest {
 
     @Test
     fun `server failures preserve problem details and classify retries`() = runTest {
-        for ((status, retryable) in listOf(400 to false, 401 to false, 403 to false, 408 to true, 429 to true, 500 to true)) {
+        for ((status, retryable) in listOf(400 to false, 403 to false, 408 to true, 429 to true, 500 to true)) {
             server.enqueue(MockResponse().setResponseCode(status).setBody(
                 """{"title":"Invalid upload","status":$status,"code":"invalid_sha256","field":"sha256","request_id":"request-123"}""",
             ))
@@ -128,7 +128,46 @@ class MobileApiClientTest {
             assertEquals(retryable, failure.automaticallyRetryable)
             assertEquals(retryable, UploadFailure.from(UploadHttpException(status)).automaticallyRetryable)
         }
+        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"title":"Unauthorized","status":401,"request_id":"request-401"}"""))
+        val unauthorized = UploadFailure.from(try {
+            MobileApiClient(server.url("/"), "token", http).complete("upload-id")
+            throw AssertionError("Expected server failure")
+        } catch (error: MobileApiException) { error })
+        assertTrue(unauthorized.needsReconnect)
+        assertEquals(false, unauthorized.automaticallyRetryable)
+        assertEquals("接続が解除されています。設定から接続し直してください。", unauthorized.message)
+        assertEquals("request-401", unauthorized.requestId)
+        val outOfMemory = UploadFailure.from(OutOfMemoryError("Failed to allocate"))
+        assertEquals(false, outOfMemory.automaticallyRetryable)
+        assertEquals("out_of_memory", outOfMemory.code)
+        assertEquals("写真が大きすぎて、この端末では処理できませんでした。", outOfMemory.message)
         assertTrue(UploadFailure.from(java.io.IOException("offline")).automaticallyRetryable)
         assertEquals(false, UploadFailure.from(ImagePreparationException("unavailable")).automaticallyRetryable)
+    }
+
+    @Test
+    fun `pairing failures tell a rejected code, a locked code, an outage and no signal apart`() = runTest {
+        suspend fun failure(): Exception = try {
+            MobileApiClient(server.url("/"), null, http).exchangePairing("AB12CD34EF56", "Pixel")
+            throw AssertionError("Expected pairing to fail")
+        } catch (error: Exception) { error }
+
+        server.enqueue(MockResponse().setResponseCode(410).setBody("""{"error":"Pairing code is expired or already used"}"""))
+        assertEquals(R.string.pairing_code_rejected, pairingFailureMessage(failure()))
+        server.enqueue(MockResponse().setResponseCode(429).setBody("""{"error":"Pairing exchange attempts exceeded"}"""))
+        assertEquals(R.string.pairing_locked, pairingFailureMessage(failure()))
+        server.enqueue(MockResponse().setResponseCode(503))
+        assertEquals(R.string.pairing_server_error, pairingFailureMessage(failure()))
+        server.enqueue(MockResponse().setResponseCode(422).setBody("""{"error":"bad"}"""))
+        assertEquals(R.string.pairing_failed, pairingFailureMessage(failure()))
+
+        val unreachable = MobileApiClient(server.url("/"), null, http)
+        server.shutdown()
+        val offline = try {
+            unreachable.exchangePairing("AB12CD34EF56", "Pixel")
+            throw AssertionError("Expected pairing to fail")
+        } catch (error: Exception) { error }
+        assertTrue(offline is NetworkUnavailableException)
+        assertEquals(R.string.pairing_offline, pairingFailureMessage(offline))
     }
 }

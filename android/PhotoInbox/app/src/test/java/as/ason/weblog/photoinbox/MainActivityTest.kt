@@ -14,6 +14,7 @@ import android.widget.TextView
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -51,7 +52,7 @@ class MainActivityTest {
         shadowOf(application).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
         WorkManagerTestInitHelper.initializeTestWorkManager(application, Configuration.Builder().setExecutor(SynchronousExecutor()).build())
         provider = TestPhotoProvider()
-        provider.onCreate()
+        provider.attachInfo(application, android.content.pm.ProviderInfo().apply { authority = "media" })
         provider.add(1, Instant.now().toString())
         provider.photoFile = File(application.cacheDir, "test-photo.jpg").also { file ->
             file.outputStream().use { Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
@@ -136,6 +137,147 @@ class MainActivityTest {
     }
 
     @Test
+    fun `no message about missing access is shown while the photos are still loading`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create()
+        try {
+            assertEquals("", controller.get().findViewById<TextView>(R.id.emptyMessage).text.toString())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `reloading the same photos redraws nothing and a changed status redraws only that photo`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val states = mutableMapOf<String, PhotoSelectionStatus>()
+            val adapter = PhotoAdapter(activity, activity.lifecycleScope, { states[it] ?: PhotoSelectionStatus.SELECTED }, { null }, { null }, { false }, {})
+            val day = Instant.parse("2026-10-15T03:00:00Z")
+            val photos = (1L..3L).map { LibraryPhoto(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, it), day.plusSeconds(it), "photos") }
+            adapter.submitList(photos)
+            val events = mutableListOf<String>()
+            adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+                override fun onChanged() { events += "changed-all" }
+                override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) { events += "changed $positionStart+$itemCount" }
+                override fun onItemRangeInserted(positionStart: Int, itemCount: Int) { events += "inserted $positionStart+$itemCount" }
+                override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) { events += "removed $positionStart+$itemCount" }
+                override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) { events += "moved $fromPosition-$toPosition" }
+            })
+
+            adapter.submitList(photos)
+            assertEquals(emptyList<String>(), events)
+
+            // 新しい順に並ぶので、位置 0 が見出し、位置 1 が3枚目、位置 2 が2枚目
+            states[photos[1].uri.toString()] = PhotoSelectionStatus.UPLOADED
+            adapter.submitList(photos)
+            assertEquals(listOf("changed 2+1"), events)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `a stopped photo becomes tappable again when the run that was sending ends`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val grid = laidOutGrid(activity)
+            var sending = true
+            val adapter = PhotoAdapter(activity, activity.lifecycleScope, { PhotoSelectionStatus.SELECTED }, { QueueState.FAILED }, { null }, { sending }, {})
+            val photos = listOf(LibraryPhoto(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, 1), Instant.parse("2026-10-15T03:00:00Z"), "photos"))
+            adapter.submitList(photos)
+            val changed = mutableListOf<Int>()
+            adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+                override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) { changed += positionStart }
+            })
+            fun enabledAfterBind(): Boolean {
+                val holder = adapter.createViewHolder(grid, adapter.getItemViewType(1))
+                adapter.bindViewHolder(holder, 1)
+                return holder.itemView.isEnabled
+            }
+            assertEquals(false, enabledAfterBind())
+
+            sending = false
+            adapter.submitList(photos)
+
+            assertEquals(listOf(1), changed)
+            assertEquals(true, enabledAfterBind())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `a photo that scrolls back into view is not decoded again`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val grid = laidOutGrid(activity)
+            val adapter = grid.adapter as PhotoAdapter
+            val position = (0 until adapter.itemCount).first { !adapter.isDayHeader(it) }
+            fun bindOnce(): android.widget.ImageView {
+                val holder = adapter.createViewHolder(grid, adapter.getItemViewType(position))
+                adapter.bindViewHolder(holder, position)
+                return holder.itemView.findViewById(R.id.photo)
+            }
+            val first = bindOnce()
+            until { first.drawable != null }
+            val opened = provider.opened
+
+            val second = bindOnce()
+
+            assertNotNull(second.drawable)
+            until { true }
+            assertEquals(opened, provider.opened)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `without a connection the send area says where to connect and the settings button offers to connect`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val hint = activity.findViewById<TextView>(R.id.connectHint)
+            assertEquals(View.VISIBLE, hint.visibility)
+            assertEquals("未接続です。接続すると写真を送れます。", hint.text.toString())
+            assertEquals(false, activity.findViewById<Button>(R.id.sendButton).isEnabled)
+            activity.findViewById<Button>(R.id.settingsButton).performClick()
+            assertEquals("接続", ShadowAlertDialog.getLatestAlertDialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).text.toString())
+            assertEquals("接続設定", shadowOf(ShadowAlertDialog.getLatestAlertDialog()).title.toString())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `when connected the hint is gone and the dialog offers to connect again`() {
+        FakeAndroidKeyStore.install()
+        Credentials(application).saveToken("paired")
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            assertEquals(View.GONE, activity.findViewById<TextView>(R.id.connectHint).visibility)
+            activity.findViewById<Button>(R.id.settingsButton).performClick()
+            assertEquals("接続し直す", ShadowAlertDialog.getLatestAlertDialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).text.toString())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `a photo stopped by a revoked token explains it and leads to connecting again instead of retrying`() {
+        runBlocking {
+            store.updateFailure(item.clientUploadId, UploadFailure.from(MobileApiException("unauthorized", 401)))
+        }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val failures = activity.findViewById<Button>(R.id.failureButton)
+            until { failures.isEnabled }
+            failures.performClick()
+            shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(0)
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            assertTrue(shadowOf(dialog).message.toString().contains("接続が解除されています"))
+            assertEquals("接続し直す", dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).text.toString())
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertNotNull(ShadowAlertDialog.getLatestAlertDialog().findViewById<View>(R.id.pairingCode))
+            assertNotNull(runBlocking { store.items().single().failure })
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
     @Config(qualifiers = "w800dp-h1000dp")
     fun `failed photo can be excluded and wide grids adapt with accessible photo state`() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
@@ -163,6 +305,106 @@ class MainActivityTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test
+    fun `tapping a queued photo takes it out of the queue so it is not sent`() {
+        runBlocking {
+            store.remove(item.clientUploadId)
+            store.enqueue(listOf(item))
+        }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val grid = laidOutGrid(activity)
+            grid.getChildAt(1).performClick()
+            until { runBlocking { store.items().isEmpty() } }
+            until { PhotoSelectionStore(application).apply { updatePhotos(listOf(photo())) }.status(item.assetUri) == PhotoSelectionStatus.EXCLUDED }
+            until { statusOfFirstPhoto(grid) == "除外" }
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `a photo that is being sent shows sending and stays queued and not excluded when tapped`() {
+        runBlocking {
+            store.remove(item.clientUploadId)
+            store.enqueue(listOf(item))
+            store.claim(item.clientUploadId)
+        }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val grid = laidOutGrid(activity)
+            assertEquals("送信中", statusOfFirstPhoto(grid))
+            grid.getChildAt(1).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, runBlocking { store.items().size })
+            assertEquals(PhotoSelectionStatus.SELECTED, PhotoSelectionStore(application).apply { updatePhotos(listOf(photo())) }.status(item.assetUri))
+            assertEquals("送信中", statusOfFirstPhoto(grid))
+        } finally {
+            store.release(item.clientUploadId)
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun `a failure that is retried automatically shows as waiting to retry and is not counted as failed`() {
+        runBlocking { store.updateFailure(item.clientUploadId, UploadFailure("通信できませんでした。接続を確認してください。", true)) }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            assertEquals("再試行待ち", statusOfFirstPhoto(laidOutGrid(activity)))
+            assertEquals("失敗 0件", activity.findViewById<Button>(R.id.failureButton).text.toString())
+            assertEquals(false, activity.findViewById<Button>(R.id.failureButton).isEnabled)
+            assertEquals("送信済み 0件・待機 1件", activity.findViewById<TextView>(R.id.uploadStatus).text.toString())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `a stopped upload shows a short badge and the list can retry all of them`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            assertEquals("失敗", statusOfFirstPhoto(laidOutGrid(activity)))
+            val failures = activity.findViewById<Button>(R.id.failureButton)
+            until { failures.isEnabled }
+            failures.performClick()
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            assertEquals("すべて再送", dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).text.toString())
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick()
+            until { runBlocking { store.items().single().failure == null } }
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `a queued photo shows waiting rather than selected`() {
+        runBlocking {
+            store.remove(item.clientUploadId)
+            store.enqueue(listOf(item))
+        }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            assertEquals("待機中", statusOfFirstPhoto(laidOutGrid(controller.get())))
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    private fun photo() = LibraryPhoto(android.net.Uri.parse(item.assetUri), item.capturedAt, "photos")
+
+    private fun laidOutGrid(activity: MainActivity): RecyclerView {
+        val grid = activity.findViewById<RecyclerView>(R.id.photoGrid)
+        until { grid.adapter?.itemCount == 2 }
+        grid.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        grid.layout(0, 0, 800, 600)
+        shadowOf(Looper.getMainLooper()).idle()
+        until { grid.childCount > 1 }
+        return grid
+    }
+
+    private fun statusOfFirstPhoto(grid: RecyclerView): String {
+        grid.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        grid.layout(0, 0, 800, 600)
+        shadowOf(Looper.getMainLooper()).idle()
+        return grid.getChildAt(1)?.findViewById<TextView>(R.id.status)?.text?.toString().orEmpty()
+    }
+
     private fun until(check: () -> Boolean) {
         repeat(100) {
             shadowOf(Looper.getMainLooper()).idle()
@@ -173,6 +415,7 @@ class MainActivityTest {
     }
 
     @Test
+    @Config(qualifiers = "w400dp-h1000dp")
     fun `photos use local date headers across midnight and keep selection attached to photos`() {
         val previousZone = java.util.TimeZone.getDefault()
         val previousLocale = java.util.Locale.getDefault()
@@ -223,6 +466,53 @@ class MainActivityTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(android.view.View.GONE, controller.get().findViewById<RecyclerView>(R.id.photoGrid).visibility)
             assertEquals("写真へのアクセスを許可してください", controller.get().findViewById<TextView>(R.id.emptyMessage).text.toString())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `denied photo access offers the system settings for this app`() {
+        shadowOf(application).denyPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            shadowOf(Looper.getMainLooper()).idle()
+            val button = activity.findViewById<Button>(R.id.permissionSettingsButton)
+            assertEquals(View.VISIBLE, button.visibility)
+            button.performClick()
+            val intent = shadowOf(activity).nextStartedActivity
+            assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
+            assertEquals("package:${application.packageName}", intent.dataString)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun `partial photo access says so and asks again for photo access`() {
+        shadowOf(application).denyPermissions(Manifest.permission.READ_MEDIA_IMAGES)
+        shadowOf(application).grantPermissions(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            until { activity.findViewById<View>(R.id.partialAccessBar).visibility == View.VISIBLE }
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.permissionSettingsButton).visibility)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.photoGrid).visibility)
+            activity.findViewById<Button>(R.id.partialAccessButton).performClick()
+            assertEquals(
+                setOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED),
+                shadowOf(activity).lastRequestedPermission.requestedPermissions.toSet(),
+            )
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun `full photo access shows no partial access notice`() {
+        shadowOf(application).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            until { activity.findViewById<View>(R.id.photoGrid).visibility == View.VISIBLE }
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.partialAccessBar).visibility)
         } finally { controller.pause().stop().destroy() }
     }
 }

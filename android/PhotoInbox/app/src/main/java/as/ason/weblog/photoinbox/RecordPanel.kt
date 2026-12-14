@@ -50,13 +50,19 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
     private val store = LocationLogStore.shared(activity)
     private val toggle = Button(activity)
     private val shareButton = Button(activity).apply { text = "書き出す" }
-    private val endButton = Button(activity).apply { text = "記録を終了" }
+    private val endButton = Button(activity).apply { text = "記録を停止" }
     private val deleteButton = Button(activity).apply { text = "削除" }
     private val status = TextView(activity).apply { setTextColor(Color.WHITE) }
+    private val permissionButton = Button(activity).apply { text = "設定を開く"; visibility = View.GONE; setOnClickListener { activity.openAppSettings() } }
     private val dateLabel = TextView(activity).apply { setTextColor(Color.WHITE); gravity = Gravity.CENTER; textSize = 16f }
     private val nextDay = Button(activity).apply { text = "次の日" }
     private val mapContainer = FrameLayout(activity)
     private val rows = LinearLayout(activity).apply { orientation = VERTICAL }
+    private val scroll = ScrollView(activity)
+    // 一覧に今描いている内容。同じなら作り直さず、スクロールの位置を保つ
+    private var renderedSegments: List<TimelineSegment>? = null
+    private var renderedSelected: String? = null
+    private var renderedDay: LocalDate? = null
     private var day = LocalDate.now()
     private var segments: List<TimelineSegment> = emptyList()
     private var selected: String? = null
@@ -64,34 +70,40 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
     private var map: MapLibreMap? = null
     private var style: Style? = null
     private val asked = mutableSetOf<String>()
+    private var locationDenied = false
 
     private val foregroundPermission = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (LocationRecording.hasForegroundLocation(activity)) requestBackground() else render()
+        locationDenied = !LocationRecording.hasForegroundLocation(activity)
+        if (locationDenied) render() else requestBackground()
     }
     private val nextPermission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { continueStart() }
 
     init {
         orientation = VERTICAL
-        setPadding(16, 12, 16, 12)
-        val toolbar = LinearLayout(activity)
-        toolbar.addView(toggle, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        toolbar.addView(endButton)
-        toolbar.addView(shareButton)
-        toolbar.addView(deleteButton)
-        addView(toolbar)
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        // 4つのボタンを1行に並べると、狭い画面で文字が折り返す。操作と書き出しの2行に分ける
+        val operations = LinearLayout(activity)
+        operations.addView(toggle, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        operations.addView(endButton)
+        addView(operations)
+        val exports = LinearLayout(activity)
+        exports.addView(shareButton, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        exports.addView(deleteButton, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(exports)
         addView(status)
+        addView(permissionButton)
         val dates = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         dates.addView(Button(activity).apply { text = "前の日"; setOnClickListener { changeDay(-1) } })
         dates.addView(dateLabel, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         dates.addView(nextDay.apply { setOnClickListener { changeDay(1) } })
         addView(dates)
         addView(mapContainer, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        addView(ScrollView(activity).apply { addView(rows) }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(scroll.apply { addView(rows) }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         toggle.setOnClickListener { if (LocationRecording.isRecording(activity) && LocationRecordingService.running) stop() else startRecording() }
         shareButton.setOnClickListener { share() }
         endButton.setOnClickListener { stop() }
         deleteButton.setOnClickListener {
-            AlertDialog.Builder(activity).setMessage("この日の記録を削除しますか？").setNegativeButton("キャンセル", null)
+            AlertDialog.Builder(activity).setMessage("この日の記録を削除しますか？\n元に戻せません。この端末内のみの記録です。").setNegativeButton("キャンセル", null)
                 .setPositiveButton("削除") { _, _ ->
                     store.delete(dayKey())
                     File(activity.cacheDir, SHARE_DIRECTORY).listFiles()?.filter { it.name.startsWith(dayKey()) }?.forEach { it.delete() }
@@ -150,6 +162,14 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
 
     private fun dayKey() = day.toString()
 
+    /** 画面を作り直す時に、見ている日を引き継ぐための値 */
+    val shownDay: String get() = dayKey()
+
+    fun showDay(value: String) {
+        val restored = runCatching { LocalDate.parse(value) }.getOrNull() ?: return
+        if (restored <= LocalDate.now()) day = restored
+    }
+
     private fun changeDay(offset: Long) {
         day = day.plusDays(offset)
         selected = null
@@ -164,10 +184,11 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
         val today = LocalDate.now(zone)
         val until = if (day == today) Instant.now() else day.plusDays(1).atStartOfDay(zone).toInstant()
         val earlier = store.observationsBefore(dayKey())
+        val previous = segments
         segments = LocationTimeline.segments(store.observations(dayKey()), earlier, day.atStartOfDay(zone).toInstant(), until)
         if (segments.none { it.id == selected }) selected = null
         render()
-        drawMap(fit = false)
+        if (segments != previous) drawMap(fit = false)
     }
 
     private fun render() {
@@ -185,16 +206,22 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
         shareButton.isEnabled = hasFile
         deleteButton.isEnabled = hasFile
         val last = listOf(today, today.minusDays(1)).firstNotNullOfOrNull { date -> store.observations(date.toString()).lastOrNull { it.kind == ObservationKind.LOCATION } }
+        val warnings = LocationRecording.permissionWarnings(activity, recording, locationDenied)
         status.text = buildList {
             add(last?.let { "最終観測: ${TIME.format(it.recordedAt.atZone(ZoneId.systemDefault()))}" } ?: "最終観測: 昨日から今日はまだありません")
             if (store.hasPending()) add("記録を端末に書き込めません。書き込めるまでメモリに保持していますが、アプリが終了すると失われます。空き容量を確認してください。")
-            if (recording) {
-                if (!LocationRecording.hasForegroundLocation(activity)) add("位置情報が許可されていません。写真とメモはそのまま使えます。")
-                else if (!LocationRecording.hasBackgroundLocation(activity)) add("位置情報が「アプリの使用中のみ」です。再起動の後に自動で再開できません。設定で「常に許可」を選んでください。")
-                if (!LocationRecording.hasActivityRecognition(activity)) add("身体活動の許可が無いため、移動と滞在の切り替えが遅れます。")
-            }
+            addAll(warnings)
             if (LocationRecording.isPowerSave(activity)) add("省電力モードです。記録の頻度が下がることがあります。")
         }.joinToString("\n")
+        permissionButton.visibility = if (warnings.isEmpty()) View.GONE else View.VISIBLE
+        if (renderedSegments != segments || renderedSelected != selected || renderedDay != day) renderRows()
+    }
+
+    private fun renderRows() {
+        val keep = if (renderedDay == day) scroll.scrollY else 0
+        renderedSegments = segments
+        renderedSelected = selected
+        renderedDay = day
         rows.removeAllViews()
         if (segments.isEmpty()) rows.addView(TextView(activity).apply { text = "この日の記録はありません"; setTextColor(Color.WHITE) })
         for (segment in segments) {
@@ -211,6 +238,8 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
                 }
             })
         }
+        // 作り直した後も、読んでいた位置に留まる
+        scroll.post { scroll.scrollTo(0, keep) }
     }
 
     private fun rowText(segment: TimelineSegment): String {
@@ -284,7 +313,12 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
             }
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !LocationRecording.hasNotifications(activity) && !asked.contains(Manifest.permission.POST_NOTIFICATIONS) -> {
                 asked += Manifest.permission.POST_NOTIFICATIONS
-                nextPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                AlertDialog.Builder(activity)
+                    .setMessage("位置の記録が止まった時にお知らせするため、通知を許可してください。")
+                    .setNegativeButton("今はしない") { _, _ -> continueStart() }
+                    .setPositiveButton("次へ") { _, _ -> nextPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                    .setOnCancelListener { continueStart() }
+                    .show()
             }
             else -> {
                 asked.clear()

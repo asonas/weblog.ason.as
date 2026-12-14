@@ -143,7 +143,7 @@ class LocationRecordingService : Service() {
     }
 
     private fun notification(): Notification {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, 0, MainActivity.openRecordIntent(this), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, LocationRecording.CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentTitle("位置を記録しています")
@@ -282,14 +282,15 @@ class LocationRecordingService : Service() {
 
         fun notifyResumeNeeded(context: Context) {
             if (!LocationRecording.hasNotifications(context)) return
-            LocationRecording.ensureChannel(context)
-            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-            val notification = NotificationCompat.Builder(context, LocationRecording.CHANNEL)
+            LocationRecording.ensureStoppedChannel(context)
+            val open = PendingIntent.getActivity(context, 0, MainActivity.openRecordIntent(context), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val notification = NotificationCompat.Builder(context, LocationRecording.STOPPED_CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
                 .setContentTitle("位置の記録が止まっています")
                 .setContentText("位置情報の設定と許可を確認し、アプリの「記録」から再開してください")
                 .setContentIntent(open)
                 .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
                 .build()
             context.getSystemService(NotificationManager::class.java)?.notify(RESUME_NOTIFICATION_ID, notification)
         }

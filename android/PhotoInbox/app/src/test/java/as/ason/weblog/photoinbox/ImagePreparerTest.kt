@@ -99,4 +99,35 @@ class ImagePreparerTest {
             assertTrue(directory.listFiles()!!.isEmpty())
         }
     }
+
+    @Test
+    fun `a photo with more pixels than the budget is read at a coarser size`() {
+        val source = temporaryFolder.newFile("huge.png")
+        val bitmap = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.BLUE)
+        source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+        val prepared = ImagePreparer(ApplicationProvider.getApplicationContext(), maxPixels = 2_500).prepare(
+            Uri.fromFile(source), temporaryFolder.newFolder("budget"), UUID.randomUUID(),
+        )
+
+        assertEquals(50, prepared.width)
+        assertEquals(50, prepared.height)
+        val result = android.graphics.BitmapFactory.decodeFile(prepared.file.path)
+        assertEquals(50, result.width)
+        assertEquals(sha256(prepared.file), prepared.sha256)
+    }
+
+    @Test
+    fun `a photo inside the budget keeps its full size`() {
+        val source = temporaryFolder.newFile("fits.png")
+        Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.BLUE) }
+            .let { image -> source.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+
+        val prepared = ImagePreparer(ApplicationProvider.getApplicationContext(), maxPixels = 10_000).prepare(
+            Uri.fromFile(source), temporaryFolder.newFolder("fits"), UUID.randomUUID(),
+        )
+
+        assertEquals(100, prepared.width)
+    }
 }

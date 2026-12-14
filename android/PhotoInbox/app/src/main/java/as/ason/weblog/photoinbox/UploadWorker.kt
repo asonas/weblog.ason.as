@@ -3,7 +3,13 @@ package com.asonas.weblog.photoinbox
 import android.content.Context
 import android.net.Uri
 import android.graphics.BitmapFactory
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
@@ -16,16 +22,22 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         val items = store.items().filter { it.shouldAttemptAutomatically }
         if (items.isEmpty()) return Result.success()
         val token = Credentials(applicationContext).loadToken() ?: return Result.failure()
-        val api = MobileApiClient(API_BASE_URL.toHttpUrl(), token)
+        val api = MobileApiClient(apiBaseUrl(inputData), token)
         var failed = false
-        for (item in items) {
+        for (queued in items) {
+            // 一覧を読んだ後に、作者が取り消した写真は送らない
+            val item = store.claim(queued.clientUploadId) ?: continue
+            setProgress(workDataOf("updated_at" to System.nanoTime()))
             try {
                 process(item, store, api)
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
+            } catch (error: Throwable) {
+                // メモリ不足だけは記録して次の写真へ進む。それ以外の Error は握りつぶさない
+                if (error is CancellationException || (error is Error && error !is OutOfMemoryError)) throw error
                 val failure = UploadFailure.from(error)
                 store.updateFailure(item.clientUploadId, failure)
                 failed = failed || failure.automaticallyRetryable
+            } finally {
+                store.release(item.clientUploadId)
             }
             setProgress(workDataOf("updated_at" to System.nanoTime()))
         }
@@ -101,6 +113,18 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
     companion object {
         const val UNIQUE_WORK_NAME = "photo-inbox-uploads"
         const val API_BASE_URL = "https://weblog.ason.as/"
+        /** テストが接続先を差し替えるための入力。本番では指定しない */
+        const val KEY_API_BASE_URL = "api_base_url"
+
+        fun apiBaseUrl(data: Data) = (data.getString(KEY_API_BASE_URL) ?: API_BASE_URL).toHttpUrl()
+
+        /** 送信の仕事を予約する。ポリシーは呼び出し側が、再試行の待ちとの関係を見て選ぶ */
+        fun schedule(context: Context, policy: ExistingWorkPolicy) {
+            val request = OneTimeWorkRequestBuilder<UploadWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK_NAME, policy, request)
+        }
 
         fun queueStore(context: Context) = UploadQueueStore(File(context.filesDir, "PhotoInbox/queue.json"))
         fun preparedDirectory(context: Context) = File(context.filesDir, "PhotoInbox/prepared")
