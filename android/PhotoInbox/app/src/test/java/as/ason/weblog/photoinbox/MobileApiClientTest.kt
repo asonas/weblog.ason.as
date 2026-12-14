@@ -131,4 +131,30 @@ class MobileApiClientTest {
         assertTrue(UploadFailure.from(java.io.IOException("offline")).automaticallyRetryable)
         assertEquals(false, UploadFailure.from(ImagePreparationException("unavailable")).automaticallyRetryable)
     }
+
+    @Test
+    fun `pairing failures tell a rejected code, a locked code, an outage and no signal apart`() = runTest {
+        suspend fun failure(): Exception = try {
+            MobileApiClient(server.url("/"), null, http).exchangePairing("AB12CD34EF56", "Pixel")
+            throw AssertionError("Expected pairing to fail")
+        } catch (error: Exception) { error }
+
+        server.enqueue(MockResponse().setResponseCode(410).setBody("""{"error":"Pairing code is expired or already used"}"""))
+        assertEquals(R.string.pairing_code_rejected, pairingFailureMessage(failure()))
+        server.enqueue(MockResponse().setResponseCode(429).setBody("""{"error":"Pairing exchange attempts exceeded"}"""))
+        assertEquals(R.string.pairing_locked, pairingFailureMessage(failure()))
+        server.enqueue(MockResponse().setResponseCode(503))
+        assertEquals(R.string.pairing_server_error, pairingFailureMessage(failure()))
+        server.enqueue(MockResponse().setResponseCode(422).setBody("""{"error":"bad"}"""))
+        assertEquals(R.string.pairing_failed, pairingFailureMessage(failure()))
+
+        val unreachable = MobileApiClient(server.url("/"), null, http)
+        server.shutdown()
+        val offline = try {
+            unreachable.exchangePairing("AB12CD34EF56", "Pixel")
+            throw AssertionError("Expected pairing to fail")
+        } catch (error: Exception) { error }
+        assertTrue(offline is NetworkUnavailableException)
+        assertEquals(R.string.pairing_offline, pairingFailureMessage(offline))
+    }
 }

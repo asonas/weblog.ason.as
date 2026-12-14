@@ -1,5 +1,6 @@
 package com.asonas.weblog.photoinbox
 
+import androidx.annotation.StringRes
 import java.io.File
 import java.io.IOException
 import java.time.Instant
@@ -105,14 +106,18 @@ class MobileApiClient(
                     }
                 }
                 .build()
-            http.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    val problem = runCatching { problemJson.decodeFromString<ProblemDetails>(body) }.getOrNull()
-                    val message = if (path.startsWith("api/mobile/memos")) "メモの通信を確認できませんでした（${response.code}）。" else problemMessage(problem?.code)
-                    throw MobileApiException(message, response.code, problem)
+            try {
+                http.newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        val problem = runCatching { problemJson.decodeFromString<ProblemDetails>(body) }.getOrNull()
+                        val message = if (path.startsWith("api/mobile/memos")) "メモの通信を確認できませんでした（${response.code}）。" else problemMessage(problem?.code)
+                        throw MobileApiException(message, response.code, problem)
+                    }
+                    body
                 }
-                body
+            } catch (error: IOException) {
+                throw NetworkUnavailableException(error)
             }
         }
 
@@ -154,3 +159,16 @@ private fun problemMessage(code: String?) = when (code) {
 
 class MobileApiException(message: String, val status: Int? = null, val problem: ProblemDetails? = null) : Exception(message)
 class UploadHttpException(val status: Int) : IOException("Upload returned $status")
+
+/** サーバーに届かなかった通信の失敗。端末内のファイル入出力の失敗と見分けるために包む */
+class NetworkUnavailableException(cause: IOException) : IOException("Network request failed", cause)
+
+/** 接続できなかった理由に合う案内。打ち間違い、期限切れ、ロック、通信断を区別する */
+@StringRes
+fun pairingFailureMessage(error: Exception): Int = when {
+    error is MobileApiException && error.status == 410 -> R.string.pairing_code_rejected
+    error is MobileApiException && error.status == 429 -> R.string.pairing_locked
+    error is MobileApiException && (error.status ?: 0) >= 500 -> R.string.pairing_server_error
+    error is IOException -> R.string.pairing_offline
+    else -> R.string.pairing_failed
+}

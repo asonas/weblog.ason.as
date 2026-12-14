@@ -36,6 +36,10 @@
     <string name="connect">接続</string>
     <string name="pairing_code_error">12文字で入力してください</string>
     <string name="pairing_failed">接続できませんでした。コードを確認してください。</string>
+    <string name="pairing_code_rejected">コードが違うか、期限切れ・使用済みです。管理画面で新しいコードを発行してください。</string>
+    <string name="pairing_locked">試行回数が上限に達しました。管理画面で新しいコードを発行してください。</string>
+    <string name="pairing_offline">通信できませんでした。接続を確認してもう一度お試しください。</string>
+    <string name="pairing_server_error">サーバーが応答しませんでした。しばらくしてからもう一度お試しください。</string>
     <string name="pairing_succeeded">接続しました</string>
     <string name="queued_photos">%1$d枚を送信キューに追加しました</string>
 </resources>

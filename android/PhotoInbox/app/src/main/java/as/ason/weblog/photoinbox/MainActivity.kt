@@ -285,7 +285,7 @@ class MainActivity : ComponentActivity() {
                         Toast.makeText(this@MainActivity, R.string.pairing_succeeded, Toast.LENGTH_SHORT).show()
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
-                        dialogBinding.pairingStatus.setText(R.string.pairing_failed)
+                        dialogBinding.pairingStatus.setText(pairingFailureMessage(error))
                     } finally {
                         setBusy(false)
                     }
