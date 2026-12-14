@@ -1197,8 +1197,8 @@ export function DraftEditor({
           >
             {session?.isPublishing
               ? articleState === "draft"
-                ? "公開中"
-                : "更新中"
+                ? "公開しています…"
+                : "更新しています…"
               : session?.pendingPublication
                 ? "公開を再試行"
                 : articleState === "draft"
