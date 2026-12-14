@@ -174,6 +174,35 @@ class MainActivityTest {
     }
 
     @Test
+    fun `a stopped photo becomes tappable again when the run that was sending ends`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val grid = laidOutGrid(activity)
+            var sending = true
+            val adapter = PhotoAdapter(activity, activity.lifecycleScope, { PhotoSelectionStatus.SELECTED }, { QueueState.FAILED }, { null }, { sending }, {})
+            val photos = listOf(LibraryPhoto(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, 1), Instant.parse("2026-10-15T03:00:00Z"), "photos"))
+            adapter.submitList(photos)
+            val changed = mutableListOf<Int>()
+            adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+                override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) { changed += positionStart }
+            })
+            fun enabledAfterBind(): Boolean {
+                val holder = adapter.createViewHolder(grid, adapter.getItemViewType(1))
+                adapter.bindViewHolder(holder, 1)
+                return holder.itemView.isEnabled
+            }
+            assertEquals(false, enabledAfterBind())
+
+            sending = false
+            adapter.submitList(photos)
+
+            assertEquals(listOf(1), changed)
+            assertEquals(true, enabledAfterBind())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
     fun `a photo that scrolls back into view is not decoded again`() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
         try {
