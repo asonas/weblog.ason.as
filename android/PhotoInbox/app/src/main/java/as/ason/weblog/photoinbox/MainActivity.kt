@@ -114,6 +114,8 @@ class MainActivity : ComponentActivity() {
                 adapter.notifyItemRangeChanged(0, adapter.itemCount)
             }
         }
+        binding.permissionSettingsButton.setOnClickListener { openAppSettings() }
+        binding.partialAccessButton.setOnClickListener { permission.launch(photoPermissions()) }
         binding.settingsButton.setOnClickListener { showPairing() }
         binding.sendButton.setOnClickListener { enqueueSelected() }
         binding.failureButton.setOnClickListener { showFailures() }
@@ -150,6 +152,8 @@ class MainActivity : ComponentActivity() {
             queueStates = queue.associate { it.assetUri to queueStore.queueState(it) }
             adapter.submitList(photos)
             binding.photoGrid.visibility = android.view.View.VISIBLE
+            binding.permissionSettingsButton.visibility = View.GONE
+            binding.partialAccessBar.visibility = if (hasPartialPhotoAccess()) View.VISIBLE else View.GONE
             binding.emptyMessage.visibility = if (photos.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
             if (photos.isEmpty()) binding.emptyMessage.setText(R.string.no_recent_photos)
             renderSelectionCount()
@@ -326,7 +330,14 @@ class MainActivity : ComponentActivity() {
         binding.photoGrid.visibility = android.view.View.GONE
         binding.emptyMessage.visibility = android.view.View.VISIBLE
         binding.emptyMessage.setText(R.string.photo_permission_required)
+        binding.permissionSettingsButton.visibility = View.VISIBLE
+        binding.partialAccessBar.visibility = View.GONE
     }
+
+    /** Android 14 以降で「写真を選択」を選ぶと、選んだ写真しか見えない */
+    private fun hasPartialPhotoAccess() = Build.VERSION.SDK_INT >= 34 &&
+        ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED &&
+        ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED
 
     private fun hasPhotoPermission() = photoPermissions().any {
         ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED

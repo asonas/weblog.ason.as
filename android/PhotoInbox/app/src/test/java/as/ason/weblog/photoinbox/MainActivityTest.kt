@@ -296,4 +296,51 @@ class MainActivityTest {
             assertEquals("写真へのアクセスを許可してください", controller.get().findViewById<TextView>(R.id.emptyMessage).text.toString())
         } finally { controller.pause().stop().destroy() }
     }
+
+    @Test
+    fun `denied photo access offers the system settings for this app`() {
+        shadowOf(application).denyPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            shadowOf(Looper.getMainLooper()).idle()
+            val button = activity.findViewById<Button>(R.id.permissionSettingsButton)
+            assertEquals(View.VISIBLE, button.visibility)
+            button.performClick()
+            val intent = shadowOf(activity).nextStartedActivity
+            assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
+            assertEquals("package:${application.packageName}", intent.dataString)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun `partial photo access says so and asks again for photo access`() {
+        shadowOf(application).denyPermissions(Manifest.permission.READ_MEDIA_IMAGES)
+        shadowOf(application).grantPermissions(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            until { activity.findViewById<View>(R.id.partialAccessBar).visibility == View.VISIBLE }
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.permissionSettingsButton).visibility)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.photoGrid).visibility)
+            activity.findViewById<Button>(R.id.partialAccessButton).performClick()
+            assertEquals(
+                setOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED),
+                shadowOf(activity).lastRequestedPermission.requestedPermissions.toSet(),
+            )
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun `full photo access shows no partial access notice`() {
+        shadowOf(application).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            until { activity.findViewById<View>(R.id.photoGrid).visibility == View.VISIBLE }
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.partialAccessBar).visibility)
+        } finally { controller.pause().stop().destroy() }
+    }
 }

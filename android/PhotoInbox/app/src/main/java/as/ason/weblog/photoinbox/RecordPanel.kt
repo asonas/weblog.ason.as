@@ -53,6 +53,7 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
     private val endButton = Button(activity).apply { text = "記録を終了" }
     private val deleteButton = Button(activity).apply { text = "削除" }
     private val status = TextView(activity).apply { setTextColor(Color.WHITE) }
+    private val permissionButton = Button(activity).apply { text = "設定を開く"; visibility = View.GONE; setOnClickListener { activity.openAppSettings() } }
     private val dateLabel = TextView(activity).apply { setTextColor(Color.WHITE); gravity = Gravity.CENTER; textSize = 16f }
     private val nextDay = Button(activity).apply { text = "次の日" }
     private val mapContainer = FrameLayout(activity)
@@ -64,9 +65,11 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
     private var map: MapLibreMap? = null
     private var style: Style? = null
     private val asked = mutableSetOf<String>()
+    private var locationDenied = false
 
     private val foregroundPermission = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (LocationRecording.hasForegroundLocation(activity)) requestBackground() else render()
+        locationDenied = !LocationRecording.hasForegroundLocation(activity)
+        if (locationDenied) render() else requestBackground()
     }
     private val nextPermission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { continueStart() }
 
@@ -80,6 +83,7 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
         toolbar.addView(deleteButton)
         addView(toolbar)
         addView(status)
+        addView(permissionButton)
         val dates = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         dates.addView(Button(activity).apply { text = "前の日"; setOnClickListener { changeDay(-1) } })
         dates.addView(dateLabel, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
@@ -185,16 +189,14 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
         shareButton.isEnabled = hasFile
         deleteButton.isEnabled = hasFile
         val last = listOf(today, today.minusDays(1)).firstNotNullOfOrNull { date -> store.observations(date.toString()).lastOrNull { it.kind == ObservationKind.LOCATION } }
+        val warnings = LocationRecording.permissionWarnings(activity, recording, locationDenied)
         status.text = buildList {
             add(last?.let { "最終観測: ${TIME.format(it.recordedAt.atZone(ZoneId.systemDefault()))}" } ?: "最終観測: 昨日から今日はまだありません")
             if (store.hasPending()) add("記録を端末に書き込めません。書き込めるまでメモリに保持していますが、アプリが終了すると失われます。空き容量を確認してください。")
-            if (recording) {
-                if (!LocationRecording.hasForegroundLocation(activity)) add("位置情報が許可されていません。写真とメモはそのまま使えます。")
-                else if (!LocationRecording.hasBackgroundLocation(activity)) add("位置情報が「アプリの使用中のみ」です。再起動の後に自動で再開できません。設定で「常に許可」を選んでください。")
-                if (!LocationRecording.hasActivityRecognition(activity)) add("身体活動の許可が無いため、移動と滞在の切り替えが遅れます。")
-            }
+            addAll(warnings)
             if (LocationRecording.isPowerSave(activity)) add("省電力モードです。記録の頻度が下がることがあります。")
         }.joinToString("\n")
+        permissionButton.visibility = if (warnings.isEmpty()) View.GONE else View.VISIBLE
         rows.removeAllViews()
         if (segments.isEmpty()) rows.addView(TextView(activity).apply { text = "この日の記録はありません"; setTextColor(Color.WHITE) })
         for (segment in segments) {

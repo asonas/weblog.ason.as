@@ -3,6 +3,9 @@
     <string name="recent_photos">直近7日分の写真</string>
     <string name="settings">設定</string>
     <string name="photo_permission_required">写真へのアクセスを許可してください</string>
+    <string name="open_settings">設定を開く</string>
+    <string name="photo_partial_access">一部の写真だけが許可されています。新しく撮った写真を出すには、選び直すか「すべて許可」にしてください。</string>
+    <string name="photo_repick">写真を選び直す</string>
     <string name="no_recent_photos">直近7日分の写真はありません</string>
     <string name="sending">送信中</string>
     <string name="upload_status">送信済み %1$d件・待機 %2$d件</string>

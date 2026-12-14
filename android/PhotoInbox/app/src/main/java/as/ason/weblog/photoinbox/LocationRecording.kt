@@ -100,6 +100,19 @@ object LocationRecording {
     fun hasNotifications(context: Context) =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || granted(context, Manifest.permission.POST_NOTIFICATIONS)
 
+    /**
+     * 記録タブに出す、許可についての警告。位置情報を断られた直後は、記録を始める前でも出す。
+     * 記録中の取り消しや、「常に許可」が無い場合も含む
+     */
+    fun permissionWarnings(context: Context, recording: Boolean, locationDenied: Boolean): List<String> = buildList {
+        if (!hasForegroundLocation(context)) {
+            if (recording || locationDenied) add("位置情報が許可されていません。写真とメモはそのまま使えます。")
+        } else if (recording && !hasBackgroundLocation(context)) {
+            add("位置情報が「アプリの使用中のみ」です。再起動の後に自動で再開できません。設定で「常に許可」を選んでください。")
+        }
+        if (recording && !hasActivityRecognition(context)) add("身体活動の許可が無いため、移動と滞在の切り替えが遅れます。")
+    }
+
     fun permissionSummary(context: Context) = buildList {
         add(if (hasBackgroundLocation(context)) "location=always" else if (hasForegroundLocation(context)) "location=while_in_use" else "location=denied")
         add(if (hasActivityRecognition(context)) "activity=granted" else "activity=denied")
