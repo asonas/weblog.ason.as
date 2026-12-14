@@ -83,7 +83,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
       }
       setError("");
       if (isReload && !background) setAvailable(false);
-      if (isReload && !background)
+      if (isReload)
         void readLocalDraftSummaries()
           .then((value) => {
             if (!controller.signal.aborted) {
@@ -149,9 +149,10 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
     return () => window.clearTimeout(timeout);
   }, [query]);
   useEffect(() => {
-    void reload();
+    void load();
+    // Refresh quietly: keep the rows already loaded and the scroll position.
     const refresh = () => {
-      void reload();
+      void load(null, true);
     };
     window.addEventListener("focus", refresh);
     window.addEventListener("online", refresh);
@@ -160,7 +161,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("online", refresh);
     };
-  }, [reload]);
+  }, [load]);
 
   useEffect(() => {
     const pending = articles.filter(
@@ -450,16 +451,18 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
           <span role="status">
             {loading
               ? "記事を読み込み中…"
-              : `${visible.length}件を表示${cursor ? "・続きあり" : ""}${available ? "" : "（取得済み分）"}`}
+              : `${cursor && filter !== "all" ? "読み込み済みの記事のうち" : ""}${visible.length}件を表示${cursor ? "・続きあり" : ""}${available ? "" : "（取得済み分）"}`}
           </span>
         </div>
         {error && <p role="alert">{error}</p>}
         {localError && <p role="alert">{localError}</p>}
         {!loading && !visible.length && (
           <p>
-            {query
-              ? "一致する記事はありません。"
-              : "この状態の記事はありません。"}
+            {cursor
+              ? "読み込み済みの記事には該当がありません。「さらに読み込む」で続きを確認できます。"
+              : query
+                ? "一致する記事はありません。"
+                : "この状態の記事はありません。"}
           </p>
         )}
         <table className="draft-admin-table">
@@ -549,9 +552,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
                         className="draft-admin-state"
                         data-state={checking ? "checking" : row.state}
                       >
-                        {row.localOnly
-                          ? "端末に保存した記事"
-                          : STATES[row.state]}
+                        {STATES[row.state]}
                       </span>
                       <span
                         className="draft-admin-save-status"
@@ -590,7 +591,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
                               ? "詳細記録なし"
                               : row.publication.status === "superseded"
                                 ? "失効済み"
-                                : "公開処理中"}
+                                : "処理中"}
                           </p>
                         )}
                         {row.publication.status === "superseded" && (

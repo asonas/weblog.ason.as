@@ -56,9 +56,17 @@ try {
   await page.getByRole("button", { name: "さらに読み込む" }).waitFor();
   assert.equal(listRequests, 1);
   assert.equal(await ledger.locator("tbody tr").count(), 1);
+  const stateTabs = page.getByRole("navigation", { name: "記事の状態" });
+  await stateTabs.getByRole("button", { name: "公開中", exact: true }).click();
+  await page.getByText("読み込み済みの記事には該当がありません。", { exact: false }).waitFor();
+  assert.ok(await page.getByRole("button", { name: "さらに読み込む" }).isVisible());
+  await stateTabs.getByRole("button", { name: "すべて", exact: true }).click();
   await page.getByRole("button", { name: "さらに読み込む" }).click();
   await until(async () => await ledger.locator("tbody tr").count() === 2);
   assert.equal(listRequests, 2);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await until(async () => listRequests === 4);
+  assert.equal(await ledger.locator("tbody tr").count(), 2, "returning to the tab keeps the pages already loaded");
   await page.unroute("**/api/authoring/drafts?*");
   await page.reload();
   const menu = page.getByRole("navigation", { name: "執筆メニュー" });
