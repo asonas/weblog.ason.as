@@ -110,6 +110,16 @@ struct UploadItem: Codable, Equatable, Identifiable, Sendable {
   }
 }
 
+/// 写真ごとの送信状態。画面のセルが「送信待ち」「送信中」を区別するために使う
+struct QueueSnapshot: Equatable, Sendable {
+  /// まだ送り始めておらず、タップで送信対象から外せる写真
+  var queued: Set<String> = []
+  /// 送信中、またはすでにサーバーへ渡し始めていて、外せない写真
+  var inFlight: Set<String> = []
+  var failures: [String: UploadFailure] = [:]
+  var count = 0
+}
+
 actor UploadQueueStore {
   private let fileURL: URL
   private var values: [UploadItem]?
@@ -120,6 +130,20 @@ actor UploadQueueStore {
 
   func items() throws -> [UploadItem] {
     try load()
+  }
+
+  func snapshot() throws -> QueueSnapshot {
+    QueueSnapshot()
+  }
+
+  func claim(_ id: UUID) throws -> UploadItem? {
+    try load().first { $0.clientUploadID == id }
+  }
+
+  func release(_ id: UUID) {}
+
+  func removeIfQueued(assetLocalIdentifier: String) throws -> Bool {
+    false
   }
 
   func enqueue(_ newItems: [UploadItem]) throws {

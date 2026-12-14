@@ -217,6 +217,97 @@ final class UploadQueueStoreTests: XCTestCase {
     XCTAssertTrue(FileManager.default.fileExists(atPath: preparedFileURL.path))
   }
 
+  func testTakingAQueuedPhotoOutMeansItIsNeverSent() async throws {
+    let fileURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let keptID = UUID()
+    let droppedID = UUID()
+    let store = UploadQueueStore(fileURL: fileURL)
+    try await store.enqueue([
+      UploadItem(clientUploadID: keptID, assetLocalIdentifier: "kept", capturedAt: .now),
+      UploadItem(clientUploadID: droppedID, assetLocalIdentifier: "dropped", capturedAt: .now),
+    ])
+    // processQueue works through a list it read before the tap
+    let staleList = try await store.items()
+
+    let removed = try await store.removeIfQueued(assetLocalIdentifier: "dropped")
+
+    XCTAssertTrue(removed)
+    for item in staleList where item.assetLocalIdentifier == "dropped" {
+      let claimed = try await store.claim(item.clientUploadID)
+      XCTAssertNil(claimed, "a photo taken out of the queue must not be claimed for sending")
+    }
+    let remaining = try await UploadQueueStore(fileURL: fileURL).items()
+    XCTAssertEqual(remaining.map(\.assetLocalIdentifier), ["kept"])
+  }
+
+  func testAPhotoBeingSentCannotBeTakenOutAndIsReportedAsInFlight() async throws {
+    let fileURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let id = UUID()
+    let store = UploadQueueStore(fileURL: fileURL)
+    try await store.enqueue([
+      UploadItem(clientUploadID: id, assetLocalIdentifier: "sending", capturedAt: .now)
+    ])
+    let waiting = try await store.snapshot()
+    XCTAssertEqual(waiting.queued, ["sending"])
+    XCTAssertEqual(waiting.inFlight, [])
+
+    let claimed = try await store.claim(id)
+    XCTAssertNotNil(claimed)
+    let claimedAgain = try await store.claim(id)
+    XCTAssertNil(claimedAgain, "the same photo must not be sent twice at once")
+    let removedWhileSending = try await store.removeIfQueued(assetLocalIdentifier: "sending")
+    XCTAssertFalse(removedWhileSending)
+    let sending = try await store.snapshot()
+    XCTAssertEqual(sending.queued, [])
+    XCTAssertEqual(sending.inFlight, ["sending"])
+    XCTAssertEqual(sending.count, 1)
+
+    await store.release(id)
+
+    let released = try await store.snapshot()
+    XCTAssertEqual(released.queued, ["sending"])
+    let removedAfterRelease = try await store.removeIfQueued(assetLocalIdentifier: "sending")
+    XCTAssertTrue(removedAfterRelease)
+  }
+
+  func testAPhotoAlreadyHandedToTheServerStaysInFlightAfterRelaunch() async throws {
+    let fileURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let id = UUID()
+    let first = UploadQueueStore(fileURL: fileURL)
+    try await first.enqueue([
+      UploadItem(clientUploadID: id, assetLocalIdentifier: "handed-over", capturedAt: .now)
+    ])
+    try await first.updateStage(id, stage: .uploading(uploadID: "server-upload"))
+
+    let relaunched = UploadQueueStore(fileURL: fileURL)
+    let snapshot = try await relaunched.snapshot()
+    let removed = try await relaunched.removeIfQueued(assetLocalIdentifier: "handed-over")
+
+    XCTAssertEqual(snapshot.inFlight, ["handed-over"])
+    XCTAssertEqual(snapshot.queued, [])
+    XCTAssertFalse(
+      removed, "the bytes may already be at the server, so it cannot be shown as excluded")
+  }
+
+  func testAFailedPhotoIsNotQueuedAndIsLeftToTheFailureActions() async throws {
+    let fileURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let id = UUID()
+    let store = UploadQueueStore(fileURL: fileURL)
+    try await store.enqueue([
+      UploadItem(clientUploadID: id, assetLocalIdentifier: "failed", capturedAt: .now)
+    ])
+    let failure = UploadFailure(message: "失敗", automaticallyRetryable: false)
+    try await store.updateFailure(id, failure: failure)
+
+    let snapshot = try await store.snapshot()
+    let removed = try await store.removeIfQueued(assetLocalIdentifier: "failed")
+
+    XCTAssertEqual(snapshot.failures["failed"], failure)
+    XCTAssertEqual(snapshot.queued, [])
+    XCTAssertEqual(snapshot.inFlight, [])
+    XCTAssertFalse(removed)
+  }
+
   func testTransientBackgroundUploadFailuresRemainAutomaticallyRetryable() {
     XCTAssertTrue(
       UploadFailure(error: BackgroundUploadError.invalidResponse).automaticallyRetryable)
