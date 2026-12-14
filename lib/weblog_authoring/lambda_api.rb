@@ -538,10 +538,10 @@ module WeblogAuthoring
       store = @draft_store
       return json_response(404, error: "Not Found") unless store
       session = read_cookie(event, AUTH_COOKIE, kind: "session")
-      return json_response(401, error: "GitHub login is required") unless session
-      return json_response(403, error: "Editing is not allowed") unless allowed_session?(session)
+      return json_response(401, error: "ログインが切れました。GitHubでログインし直してください。") unless session
+      return json_response(403, error: "このGitHubアカウントには編集の権限がありません。") unless allowed_session?(session)
       if method != "GET" && !secure_equal?(session.fetch("csrf_token", ""), csrf_token_from(event))
-        return json_response(403, error: "CSRF token mismatch")
+        return json_response(403, error: "ログインの確認が古くなりました。GitHubでログインし直してください。")
       end
       if path == "/api/authoring/drafts/cache-usage"
         return json_response(503, error: "キャッシュ使用数の確認は有効になっていません。") unless @public_cache_usage

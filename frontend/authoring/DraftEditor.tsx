@@ -29,7 +29,9 @@ import {
 import { joinPieces } from "./draftPieces";
 import {
   DRAFT_BODY_LIMIT,
+  DraftLoginError,
   type DraftMetadata,
+  DraftRequestError,
   DraftSession,
 } from "./draftSession";
 import {
@@ -72,6 +74,22 @@ type DraftRecovery = {
   tags: string[];
   metadata: DraftMetadata;
 };
+
+// Opening failed and nothing is on this device, so the editor has no text to keep.
+function loadFailureMessage(error: unknown): string {
+  if (error instanceof DraftLoginError)
+    return "ログインが切れました。ログインし直すと下書きを開けます。";
+  if (error instanceof DraftRequestError && error.status === 0)
+    return "通信できないため下書きを読み込めませんでした。通信が戻ったら再読み込みしてください。";
+  if (error instanceof DraftRequestError && error.status === 404)
+    return "この下書きはサーバーにありません。一度も保存されずに閉じたか、削除された下書きです。";
+  return error instanceof Error ? error.message : "下書きを開けませんでした";
+}
+
+function loginHref() {
+  const here = window.location.pathname + window.location.search;
+  return `/api/auth/github?return_to=${encodeURIComponent(here)}`;
+}
 
 type WikiLinkSuggestionsResponse = {
   names: Array<string>;
@@ -304,6 +322,7 @@ export function DraftEditor({
     Math.round(window.innerHeight / 3),
   );
   const [loadError, setLoadError] = useState("");
+  const [loadNeedsLogin, setLoadNeedsLogin] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [publicationError, setPublicationError] = useState("");
   const [imageUploadError, setImageUploadError] = useState("");
@@ -412,9 +431,8 @@ export function DraftEditor({
       .catch((error: unknown) => {
         opened?.close();
         if (isActive) {
-          setLoadError(
-            error instanceof Error ? error.message : "下書きを開けませんでした",
-          );
+          setLoadError(loadFailureMessage(error));
+          setLoadNeedsLogin(error instanceof DraftLoginError);
           setProofreadingStatus("文章を確認できませんでした");
         }
       });
@@ -1178,6 +1196,21 @@ export function DraftEditor({
             )}
           </div>
           <div className="draft-editor__save-actions">
+            {(loadNeedsLogin || session?.needsLogin) && (
+              <a className="button-link" href={loginHref()}>
+                ログインし直す
+              </a>
+            )}
+            {loadError && (
+              <>
+                <button type="button" onClick={() => window.location.reload()}>
+                  再読み込み
+                </button>
+                <a className="button-link" href="/draft-editor">
+                  新しく書く
+                </a>
+              </>
+            )}
             {session?.error && (
               <button type="button" onClick={() => void session.sync()}>
                 サーバー保存を再試行

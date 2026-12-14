@@ -108,7 +108,7 @@ description: エディタの下書き保存（端末のIndexedDBとサーバー�
 
 - 複数タブ（`readShared`、`BroadcastChannel`、`tabConflicts`）。
 - IndexedDBへの書き込み失敗（「端末に保存できません」）と `failedBase`。
-- 512 KiBの上限、カバー設定の400・422、`Draft changed; retry this update` の409など、一時的でない失敗による `isBackgroundPaused`。
+- 512 KiBの上限、カバー設定の400・422、ログイン切れの401・403など、一時的でない失敗による `isBackgroundPaused`。`Draft changed; retry this update` の409は一時的な失敗として再送するが、モデルには入れていない。
 - ピース形式の構造（`/structure` のPATCH、`pieces.conflicts`）とlegacyからの移行。
 - 日本語IMEの変換中（`isComposing`）、タブを閉じる操作（`isClosed`）。
 - 公開（`preparePublication`、`publish`）。公開処理側の検証は別のスキルが扱う。

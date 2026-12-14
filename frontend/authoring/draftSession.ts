@@ -22,6 +22,9 @@ const LOCAL_ORIGIN = "local-input";
 const REMOTE_ORIGIN = "server";
 const UPLOAD_CHUNK_BYTES = 256 * 1024;
 const OFFLINE_MESSAGE = "通信できません。本文を保持して再接続を待っています。";
+const LOGIN_MESSAGE =
+  "ログインが切れました。本文は端末に保存しています。ログインし直すとサーバーへの保存を再開します。";
+const RESEND_MESSAGE = "サーバーへの保存をやり直しています。";
 export type DraftMetadata = {
   title: string;
   page_type: string;
@@ -311,7 +314,7 @@ export async function readLocalDraftSummaries(): Promise<LocalDraftSummary[]> {
   }
 }
 
-class DraftRequestError extends Error {
+export class DraftRequestError extends Error {
   constructor(
     message: string,
     readonly status: number,
@@ -322,6 +325,9 @@ class DraftRequestError extends Error {
 
 // The message tells the author what to change; a new draft would not help.
 class DraftActionError extends Error {}
+
+// The draft API answers 401 and 403 only for the login and its CSRF token.
+export class DraftLoginError extends DraftRequestError {}
 
 export class DraftSession extends EventTarget {
   legacyRecovery?: SavedDraft["legacyRecovery"];
@@ -393,6 +399,10 @@ export class DraftSession extends EventTarget {
   // Saving stopped for a reason that neither waiting nor an edit removes.
   get needsRecovery() {
     return this.error !== "" && this.error === this.recoverableError;
+  }
+
+  get needsLogin() {
+    return this.error === LOGIN_MESSAGE;
   }
 
   private readonly refresh = () => {
@@ -562,6 +572,8 @@ export class DraftSession extends EventTarget {
           body: payload === undefined ? undefined : JSON.stringify(payload),
         },
       );
+      if (response.status === 401 || response.status === 403)
+        throw new DraftLoginError(LOGIN_MESSAGE, response.status);
       if (!response.ok) {
         const result = await response.json().catch(() => ({}));
         throw new DraftRequestError(
@@ -1520,10 +1532,21 @@ export class DraftSession extends EventTarget {
           error.status === 429 ||
           (error.status === 404 &&
             error.message === "Upload manifest not found") ||
+          // Another save reached the server first and this one was rolled
+          // back, so the same update can be sent again.
+          (error.status === 409 &&
+            error.message === "Draft changed; retry this update") ||
           error.status >= 500);
+      // Those two are protocol words, not text for the author.
+      if (isTransient && (error.status === 404 || error.status === 409))
+        this.error = RESEND_MESSAGE;
       this.isBackgroundPaused = !isTransient;
       this.recoverableError =
-        isTransient || error instanceof DraftActionError ? "" : this.error;
+        isTransient ||
+        error instanceof DraftActionError ||
+        error instanceof DraftLoginError
+          ? ""
+          : this.error;
       if (isTransient && !this.isClosed) {
         const delay = Math.min(
           30_000,

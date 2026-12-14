@@ -569,7 +569,7 @@ module WeblogAuthoring
 
     def document(db, id)
       row = db.query("SELECT * FROM #{db.prefix}articles WHERE id = $1", [id]).first
-      raise Error.new("Draft not found", 404) unless row
+      raise Error.new("下書きが見つかりません。削除された可能性があります。", 404) unless row
       { "id" => id, "generation" => row.fetch("generation").to_i, "protocol" => 1, "head" => row.fetch("head").to_i,
         "metadata" => DEFAULT_METADATA.transform_values { |value| { "value" => value, "revision" => 0 } }.merge(JSON.parse(row.fetch("metadata"))), "created_at" => row.fetch("created_at"), "updated_at" => row.fetch("updated_at"), }.merge(content_structure(db, id))
     end
