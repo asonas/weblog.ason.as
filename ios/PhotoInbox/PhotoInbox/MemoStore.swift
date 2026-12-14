@@ -41,7 +41,12 @@ struct RemoteMemo: Decodable, Sendable {
   let id: String
   let body: String
   let revision: Int
-  let updated_at: String
+  let updatedAt: String
+
+  enum CodingKeys: String, CodingKey {
+    case id, body, revision
+    case updatedAt = "updated_at"
+  }
 }
 
 extension MobileAPIClient {
@@ -205,12 +210,12 @@ final class MemoStore {
           if memos[index].needsSave || memos[index].flight != nil { continue }
           memos[index] = InboxMemo(
             id: memos[index].id, remoteID: memo.id, body: memo.body, revision: memo.revision,
-            savedBody: memo.body, updatedAt: memo.updated_at)
+            savedBody: memo.body, updatedAt: memo.updatedAt)
         } else {
           memos.append(
             InboxMemo(
               id: memo.id, body: memo.body, revision: memo.revision, savedBody: memo.body,
-              updatedAt: memo.updated_at))
+              updatedAt: memo.updatedAt))
         }
       }
       memos.removeAll { memo in
