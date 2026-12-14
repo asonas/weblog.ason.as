@@ -7,6 +7,7 @@ import {
 import { draftCoverMetadata } from "./draftCoverMetadata";
 import { recoverLegacyFormat } from "./draftFormatRecovery";
 import { mergeLocalDraft } from "./draftLocalMerge";
+import { insertMarkdownBlock } from "./draftMarkdown";
 import {
   type DraftPieces,
   type PieceStructure,
@@ -1014,6 +1015,35 @@ export class DraftSession extends EventTarget {
       if (removed) this.body.delete(start, removed);
       if (added) this.body.insert(start, added);
     }, LOCAL_ORIGIN);
+  }
+
+  // Uploads finish while the author types on, so they insert at a place that
+  // moves with the text instead of at a fixed offset.
+  anchorAt(index: number) {
+    return Y.createRelativePositionFromTypeIndex(this.body, index, -1);
+  }
+
+  insertBlock(anchor: Y.RelativePosition, markdown: string) {
+    if (this.isPublishing) return;
+    const at = Y.createAbsolutePositionFromRelativePosition(anchor, this.doc);
+    const text = at?.type;
+    if (!at || !(text instanceof Y.Text)) return;
+    if (
+      this.pieces &&
+      !this.pieces.local.piece_ids.some(
+        (id) => this.doc.getText(`piece:${id}`) === text,
+      )
+    )
+      return;
+    const body = text.toString();
+    const next = insertMarkdownBlock(body, at.index, at.index, markdown);
+    this.doc.transact(() => {
+      text.insert(
+        at.index,
+        next.body.slice(at.index, next.body.length - body.length + at.index),
+      );
+    }, LOCAL_ORIGIN);
+    return Y.createRelativePositionFromTypeIndex(text, next.caret, -1);
   }
 
   setMetadata(values: Partial<DraftMetadata>) {

@@ -18,7 +18,6 @@ import { DraftPreview } from "./DraftPreview";
 import { DraftSuggestions } from "./DraftSuggestions";
 import { takeDraftInitialBody } from "./draftInitialBody";
 import {
-  insertMarkdownBlock,
   markdownBlockIndexAt,
   markdownKeyEdit,
   suggestionHorizontalPosition,
@@ -91,32 +90,55 @@ async function uploadImage(file: File, csrf: () => Promise<string>) {
     prepared.file.type,
   );
   if (!dimensions) throw new Error("画像の寸法を読み取れませんでした");
-  const response = await fetch("/api/uploads", {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      "X-CSRF-Token": await csrf(),
+  // A stalled connection would otherwise hold every later image.
+  const send = (url: string, init: RequestInit, seconds: number) =>
+    fetch(url, { ...init, signal: AbortSignal.timeout(seconds * 1000) }).catch(
+      (error: unknown) => {
+        throw new Error(
+          error instanceof DOMException && error.name === "TimeoutError"
+            ? "時間内に送信が終わりませんでした。通信状態を確かめて、もう一度追加してください"
+            : "通信できないため送信できませんでした。通信状態を確かめて、もう一度追加してください",
+        );
+      },
+    );
+  const response = await send(
+    "/api/uploads",
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "X-CSRF-Token": await csrf(),
+      },
+      body: JSON.stringify({
+        width: dimensions.width,
+        height: dimensions.height,
+        content_type: prepared.file.type,
+        size: prepared.file.size,
+      }),
     },
-    body: JSON.stringify({
-      width: dimensions.width,
-      height: dimensions.height,
-      content_type: prepared.file.type,
-      size: prepared.file.size,
-    }),
-  });
-  const result = (await response.json()) as UploadResponse & { error?: string };
-  if (!response.ok)
+    30,
+  );
+  const result = (await response.json().catch(() => ({}))) as Partial<
+    UploadResponse & { error: string }
+  >;
+  if (
+    !response.ok ||
+    !result.fields ||
+    !result.upload_url ||
+    !result.public_url
+  )
     throw new Error(result.error || "画像をアップロードできませんでした");
   const form = new FormData();
   for (const [key, value] of Object.entries(result.fields))
     form.append(key, value);
   form.append("file", prepared.file);
-  const uploaded = await fetch(result.upload_url, {
-    method: "POST",
-    body: form,
-  });
-  if (!uploaded.ok) throw new Error("画像をS3へ送信できませんでした");
+  const uploaded = await send(
+    result.upload_url,
+    { method: "POST", body: form },
+    120,
+  );
+  if (!uploaded.ok) throw new Error("画像を保存先へ送信できませんでした");
   if (!result.public_url.startsWith("/assets/uploads/"))
     throw new Error("画像のURLが不正です");
   return result.public_url;
@@ -790,65 +812,81 @@ export function DraftEditor({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // The body stays editable during uploads. Text typed meanwhile is kept, and
+  // each finished file is inserted where it was added.
+  function uploadAnchor(field: HTMLTextAreaElement) {
+    if (!session) return;
+    if (field.selectionStart !== field.selectionEnd)
+      session.setBody(
+        field.value.slice(0, field.selectionStart) +
+          field.value.slice(field.selectionEnd),
+      );
+    return session.anchorAt(field.selectionStart);
+  }
+
+  async function insertUploaded(anchor: Y.RelativePosition, markdown: string) {
+    // Inserting while the IME composes would be undone when the composition ends.
+    while (composing.current)
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    session?.undo.stopCapturing();
+    const next = session?.insertBlock(anchor, markdown);
+    session?.undo.stopCapturing();
+    return next;
+  }
+
   async function insertImageFiles(
     files: Array<File>,
-    selectionStart: number,
-    selectionEnd: number,
+    field: HTMLTextAreaElement,
   ) {
-    if (files.length === 0 || !session || imageUploadStatus) return;
-    const field = textarea.current;
-    if (!field) return;
-    setImageUploadError("");
-    try {
-      const markdown: Array<string> = [];
-      for (const [index, file] of files.entries()) {
-        setImageUploadStatus(
-          `画像をアップロード中 ${index + 1}/${files.length}`,
-        );
-        markdown.push(`![](${await uploadImage(file, csrf)})`);
-      }
-      const next = insertMarkdownBlock(
-        field.value,
-        selectionStart,
-        selectionEnd,
-        markdown.join("\n\n"),
-      );
-      session.undo.stopCapturing();
-      session.setBody(next.body);
-      session.undo.stopCapturing();
-      requestAnimationFrame(() => {
-        field.focus();
-        field.setSelectionRange(next.caret, next.caret);
-      });
-    } catch (error) {
+    if (files.length === 0 || !session) return;
+    if (imageUploadStatus) {
       setImageUploadError(
-        error instanceof Error ? error.message : "画像を追加できませんでした",
+        "追加中のファイルが終わってから、次を追加してください",
       );
-    } finally {
-      setImageUploadStatus("");
+      return;
     }
+    setImageUploadError("");
+    let anchor = uploadAnchor(field);
+    const failures: Array<string> = [];
+    for (const [index, file] of files.entries()) {
+      setImageUploadStatus(`画像をアップロード中 ${index + 1}/${files.length}`);
+      try {
+        const url = await uploadImage(file, csrf);
+        anchor = anchor && (await insertUploaded(anchor, `![](${url})`));
+        if (!anchor)
+          throw new Error(
+            "追加先のかけらが無くなったため、本文に入れられませんでした",
+          );
+      } catch (error) {
+        failures.push(
+          `${file.name || `${index + 1}枚目`}: ${error instanceof Error ? error.message : "画像を追加できませんでした"}`,
+        );
+        if (!anchor) break;
+      }
+    }
+    setImageUploadStatus("");
+    if (failures.length)
+      setImageUploadError(
+        `追加できなかった画像があります。${failures.join(" / ")}`,
+      );
   }
 
   async function insertVideoFiles(files: Array<File>) {
     const field = textarea.current;
-    if (
-      !field ||
-      !session ||
-      imageUploadStatus ||
-      videoUpload.current ||
-      session.isPublishing
-    )
+    if (!field || !session || session.isPublishing) return;
+    if (imageUploadStatus || videoUpload.current) {
+      setImageUploadError(
+        "追加中のファイルが終わってから、次を追加してください",
+      );
       return;
+    }
     if (files.some((file) => !file.type.startsWith("video/"))) {
       setImageUploadError("画像と動画は分けて追加してください");
       return;
     }
     const controller = new AbortController();
     videoUpload.current = controller;
-    const start = field.selectionStart;
-    const end = field.selectionEnd;
-    const body = field.value;
-    const pieceId = session.activePieceId;
+    const anchor = uploadAnchor(field);
     setImageUploadError("");
     setImageUploadStatus("動画の変換を準備中…");
     try {
@@ -868,18 +906,10 @@ export function DraftEditor({
         links.push(`[${name || "動画"}](${video.avc})`);
       }
       controller.signal.throwIfAborted();
-      if (session.activePieceId !== pieceId || field.value !== body)
+      if (!anchor || !(await insertUploaded(anchor, links.join("\n\n"))))
         throw new Error(
-          "本文が変更されたため挿入を中止しました。動画は素材一覧から追加できます。",
+          "追加先のかけらが無くなったため、本文に入れられませんでした。動画は素材一覧から追加できます。",
         );
-      const next = insertMarkdownBlock(body, start, end, links.join("\n\n"));
-      session.undo.stopCapturing();
-      session.setBody(next.body);
-      session.undo.stopCapturing();
-      requestAnimationFrame(() => {
-        field.focus();
-        field.setSelectionRange(next.caret, next.caret);
-      });
     } catch (error) {
       if (!controller.signal.aborted)
         setImageUploadError(
@@ -904,11 +934,11 @@ export function DraftEditor({
     const files = Array.from(event.dataTransfer.files).filter((file) =>
       file.type.startsWith("image/"),
     );
-    if (files.length === 0 || !session || imageUploadStatus) return;
+    if (files.length === 0 || !session) return;
     event.preventDefault();
     const field = textarea.current;
     if (!field) return;
-    await insertImageFiles(files, field.selectionStart, field.selectionEnd);
+    await insertImageFiles(files, field);
   }
 
   async function handleImagePaste(
@@ -926,10 +956,9 @@ export function DraftEditor({
     const files = Array.from(event.clipboardData.files).filter((file) =>
       file.type.startsWith("image/"),
     );
-    if (files.length === 0 || !session || imageUploadStatus) return;
+    if (files.length === 0 || !session) return;
     event.preventDefault();
-    const field = event.currentTarget;
-    await insertImageFiles(files, field.selectionStart, field.selectionEnd);
+    await insertImageFiles(files, event.currentTarget);
   }
 
   async function publish() {
@@ -1342,7 +1371,6 @@ export function DraftEditor({
                   disabled={
                     !session ||
                     session.isPublishing ||
-                    !!imageUploadStatus ||
                     session.pieces?.local.piece_ids.length === 0
                   }
                   spellCheck={false}
@@ -1427,7 +1455,7 @@ export function DraftEditor({
               className="draft-piece-add"
               aria-label="かけらを追加"
               title="かけらを追加"
-              disabled={session.isPublishing || !!imageUploadStatus}
+              disabled={session.isPublishing}
               onClick={() => {
                 session.addPiece();
                 requestAnimationFrame(() => {

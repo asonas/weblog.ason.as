@@ -140,8 +140,61 @@ try {
     await body.inputValue(),
     "![](/assets/uploads/2026/09/dropped-image.webp)\n\n画像の前\n\n![](/assets/uploads/2026/09/dropped-image.webp)\n\n画像の後",
   );
+
+  // Several images: the body stays editable, each finished image is inserted
+  // where the files were dropped, and a failed one does not drop the others.
+  const sequenceId = crypto.randomUUID();
+  await page.request.put(`http://127.0.0.1:15182/api/authoring/drafts/${sequenceId}`, {
+    data: { protocol: 1, generation: 1 },
+  });
+  await page.goto(`http://127.0.0.1:15182/draft-editor?id=${sequenceId}`);
+  await body.fill("前\n\n後");
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  let sequenceUploads = 0;
+  await page.unroute("**/api/uploads");
+  await page.route("**/api/uploads", (route) => {
+    sequenceUploads++;
+    if (sequenceUploads === 2)
+      return route.fulfill({ status: 502, contentType: "text/html", body: "<html>Bad Gateway</html>" });
+    return route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        upload_url: "http://127.0.0.1:15182/test-image-upload",
+        fields: { key: "assets/uploads/2026/09/dropped-image.webp" },
+        public_url: "/assets/uploads/2026/09/dropped-image.webp",
+      }),
+    });
+  });
+  let storageUploads = 0;
+  await page.unroute("**/test-image-upload");
+  await page.route("**/test-image-upload", async (route) => {
+    if (++storageUploads === 1) await held;
+    return route.fulfill({ status: 204 });
+  });
+  await body.evaluate(async (field) => {
+    field.setSelectionRange(1, 1);
+    const blob = await (await fetch("/assets/uploads/drop-source.webp")).blob();
+    const transfer = new DataTransfer();
+    for (const name of ["first.webp", "second.webp", "third.webp"])
+      transfer.items.add(new File([blob], name, { type: "image/webp" }));
+    field.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+  });
+  await until(() => storageUploads === 1);
+  assert.equal(await body.isEditable(), true);
+  await body.evaluate((field) => field.setSelectionRange(field.value.length, field.value.length));
+  await page.keyboard.type("、続きを書く");
+  release();
+  const image = "![](/assets/uploads/2026/09/dropped-image.webp)";
+  await until(async () => (await body.inputValue()) === `前\n\n${image}\n\n${image}\n\n後、続きを書く`);
+  const alert = await page.locator(".draft-editor__status > [role=alert]").textContent();
+  assert.match(alert, /second\.webp: 画像をアップロードできませんでした/);
+  assert.doesNotMatch(alert, /JSON|Unexpected|Failed to fetch/);
+
   console.log(
-    "PASS: dropped and pasted images upload and insert Markdown at the textarea selection",
+    "PASS: dropped and pasted images upload and insert Markdown at the textarea selection; several images stay editable, insert one by one and survive a failed one",
   );
 } finally {
   await browser?.close();
