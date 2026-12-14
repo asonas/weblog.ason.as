@@ -29,6 +29,26 @@ class MemoStoreTest {
     }
 
     @Test
+    fun aMemoNobodyTypedInIsNotSentToTheServer() = runTest {
+        val directory = java.nio.file.Files.createTempDirectory("inbox-memos").toFile()
+        val server = MockWebServer()
+        server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
+        try {
+            val api = MobileApiClient(server.url("/").newBuilder().host("127.0.0.1").build(), "paired", okhttp3.OkHttpClient.Builder().retryOnConnectionFailure(false).build())
+            val store = MemoStore(File(directory, "memos.json"))
+            store.add()
+            assertEquals(false, store.hasUnsent())
+            server.enqueue(MockResponse().setBody("""{"memos":[]}"""))
+
+            store.sync(api)
+
+            assertEquals(1, server.requestCount)
+            assertEquals("GET", server.takeRequest().method)
+            assertEquals(1, store.memos.value.size)
+        } finally { server.shutdown(); directory.deleteRecursively() }
+    }
+
+    @Test
     fun lostResponseRetriesTheSameOperationAfterRestart() = runTest {
         val directory = java.nio.file.Files.createTempDirectory("inbox-memos").toFile()
         val server = MockWebServer()
