@@ -79,5 +79,6 @@ private struct MemoEditorView: View {
     .padding()
     .navigationTitle("メモ")
     .task { bodyFocused = true }
+    .onDisappear { store.discardIfEmpty(id: localID) }
   }
 }

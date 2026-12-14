@@ -11,6 +11,8 @@ struct InboxMemo: Codable, Identifiable, Sendable {
   var updatedAt: String
   var flight: MemoSave?
   var needsSave: Bool { revision == 0 || body != savedBody }
+  /// 「+」を押しただけで、一度も書き込んでいないメモ。サーバーへ送らない
+  var isEmptyAndUnsaved: Bool { revision == 0 && body.isEmpty && flight == nil }
 }
 
 struct MemoSave: Codable, Sendable {
@@ -108,6 +110,7 @@ final class MemoStore {
     do {
       if FileManager.default.fileExists(atPath: self.file.path) {
         memos = try JSONDecoder().decode([InboxMemo].self, from: Data(contentsOf: self.file))
+          .filter { !$0.isEmptyAndUnsaved }
       }
     } catch {
       isAvailable = false
@@ -160,7 +163,15 @@ final class MemoStore {
     }
   }
 
-  func discardIfEmpty(id: String) {}
+  /// エディタを閉じる時に呼ぶ。書き込まれなかった新しいメモを端末から消す
+  func discardIfEmpty(id: String) {
+    guard let index = memos.firstIndex(where: { $0.id == id }), memos[index].isEmptyAndUnsaved
+    else { return }
+    memos.remove(at: index)
+    do { try persist() } catch {
+      self.error = "端末に保存できません。\(error.localizedDescription)"
+    }
+  }
 
   func sync(client: MobileAPIClient? = nil) async {
     guard isAvailable, !isSyncing else { return }
@@ -174,7 +185,8 @@ final class MemoStore {
       try persist()
       for id in memos.map(\.id) {
         guard let index = memos.firstIndex(where: { $0.id == id }),
-          memos[index].needsSave || memos[index].flight != nil
+          memos[index].needsSave || memos[index].flight != nil,
+          !memos[index].isEmptyAndUnsaved
         else { continue }
         guard memos[index].body.utf8.count <= 512 * 1024 else { throw MemoError.server(413) }
         if memos[index].flight == nil {
