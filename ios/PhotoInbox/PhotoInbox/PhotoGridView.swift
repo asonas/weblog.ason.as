@@ -29,6 +29,7 @@ struct PhotoGridView: View {
       }
       .padding(.horizontal)
       .background(.regularMaterial)
+      .environment(\.colorScheme, .dark)
     }
     .safeAreaInset(edge: .bottom) { sendBar }
     .sheet(isPresented: $showingSettings) { SettingsView() }
@@ -106,7 +107,16 @@ struct PhotoGridView: View {
     }
   }
 
-  private var photoGrid: some View {
+  @ViewBuilder private var photoGrid: some View {
+    if library.photos.isEmpty {
+      ContentUnavailableView("直近7日分の写真はありません", systemImage: "photo")
+        .environment(\.colorScheme, .dark)
+    } else {
+      photoScroll
+    }
+  }
+
+  private var photoScroll: some View {
     ScrollView {
       LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
         ForEach(PhotoDay.sections(for: library.photos)) { day in
@@ -186,7 +196,7 @@ struct PhotoGridView: View {
         Text("\(selection.selectedIDs.count)枚")
           .font(.headline.monospacedDigit())
         Spacer()
-        Button(uploads.isSending ? "送信中" : "すべて送る") {
+        Button(uploads.isSending ? "送信中" : "選択中を送る") {
           let selected = library.photos.filter { selection.selectedIDs.contains($0.id) }
           Task { await uploads.enqueue(selected) }
         }
@@ -196,6 +206,7 @@ struct PhotoGridView: View {
     }
     .padding()
     .background(.ultraThinMaterial)
+    .environment(\.colorScheme, .dark)
   }
 
   private func queueState(of assetID: String) -> PhotoQueueState {
@@ -342,7 +353,7 @@ private struct PhotoCell: View {
     return switch status {
     case .selected: "選択中"
     case .excluded: "除外"
-    case .uploaded: "アップロード済み"
+    case .uploaded: "送信済み"
     }
   }
 }
