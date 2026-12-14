@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthoringIcon } from "./AuthoringIcon";
+import { type Article, buildRows, type Row } from "./articleRows";
 import { DraftArticleMenu } from "./DraftArticleMenu";
 import { DraftNavigation } from "./DraftNavigation";
 import { DraftWebmentionStatus } from "./DraftWebmentionStatus";
 import { localDiaryDate, requestedDiaryDate } from "./diaryDate";
 import { storeDraftInitialBody } from "./draftInitialBody";
 import {
-  type DraftMetadata,
   DraftSession,
   draftRoute,
   type LocalDraftSummary,
@@ -17,31 +17,6 @@ import "./draftEditor.css";
 import "./draftAdministration.css";
 import "./authoringTheme.css";
 
-type Article = {
-  format?: "legacy" | "pieces";
-  id: string;
-  head: number;
-  metadata: DraftMetadata;
-  updated_at: string;
-  published_at: string | null;
-  webmention_count: number | null;
-  public_route: string | null;
-  public_hash: string | null;
-  state: "draft" | "public" | "unpublished_changes" | "unknown";
-  state_error?: string;
-  publication: {
-    id: string;
-    status: string;
-    error?: string;
-    stages: {
-      stage: string;
-      status: string;
-      error?: string;
-      next_attempt_at?: string | null;
-    }[];
-  } | null;
-};
-type Row = Article & { local?: LocalDraftSummary; localOnly?: boolean };
 const FILTERS = [
   ["all", "すべて"],
   ["draft", "下書き"],
@@ -300,59 +275,32 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
     };
   }, [articles, busy, csrf, dispatches, load, loading, loadingMore]);
 
-  const byId = new Map(local.map((row) => [row.id, row]));
-  const rows: Row[] = articles.map((row) => ({
-    ...row,
-    state:
-      row.public_hash && byId.get(row.id)?.pending
-        ? byId.get(row.id)?.contentHash === row.public_hash
-          ? "public"
-          : "unpublished_changes"
-        : row.state,
-    local: byId.get(row.id),
-  }));
-  const remoteIds = new Set(articles.map((row) => row.id));
-  if (cursor === null && (!available || debouncedQuery === ""))
-    for (const saved of local)
-      if (!remoteIds.has(saved.id))
-        rows.push({
-          id: saved.id,
-          metadata: saved.metadata,
-          head: 0,
-          updated_at: "",
-          published_at: null,
-          webmention_count: null,
-          public_route: null,
-          public_hash: null,
-          state: available ? "draft" : "unknown",
-          publication: null,
-          local: saved,
-          localOnly: true,
-        });
+  const rows = buildRows({
+    articles,
+    local,
+    cursor,
+    available,
+    query: debouncedQuery,
+  });
   const matches = (row: Row, value: Filter) =>
     value === "all" ||
     (value === "attention"
       ? !(loading && row.localOnly) && needsAttention(row)
       : row.state === value);
-  const visible = rows
-    .filter(
-      (row) =>
-        matches(row, filter) &&
-        [
-          row.metadata.title,
-          row.local?.metadata.title,
-          row.public_route,
-          draftRoute(row.local?.metadata || row.metadata),
-          `${window.location.origin}/${row.public_route || draftRoute(row.metadata)}`,
-          `${window.location.origin}/${encodeURIComponent(row.public_route || draftRoute(row.metadata))}`,
-        ].some((value) =>
-          value?.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
-        ),
-    )
-    .sort(
-      (a, b) =>
-        b.updated_at.localeCompare(a.updated_at) || a.id.localeCompare(b.id),
-    );
+  const visible = rows.filter(
+    (row) =>
+      matches(row, filter) &&
+      [
+        row.metadata.title,
+        row.local?.metadata.title,
+        row.public_route,
+        draftRoute(row.local?.metadata || row.metadata),
+        `${window.location.origin}/${row.public_route || draftRoute(row.metadata)}`,
+        `${window.location.origin}/${encodeURIComponent(row.public_route || draftRoute(row.metadata))}`,
+      ].some((value) =>
+        value?.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
+      ),
+  );
 
   const create = useCallback(
     async (daily: boolean, date = localDiaryDate(new Date())) => {
