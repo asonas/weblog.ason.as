@@ -33,6 +33,7 @@ import {
   type DraftMetadata,
   DraftRequestError,
   DraftSession,
+  type UploadAnchor,
 } from "./draftSession";
 import {
   draftMetadataForTitle,
@@ -861,16 +862,10 @@ export function DraftEditor({
   // The body stays editable during uploads. Text typed meanwhile is kept, and
   // each finished file is inserted where it was added.
   function uploadAnchor(field: HTMLTextAreaElement) {
-    if (!session) return;
-    if (field.selectionStart !== field.selectionEnd)
-      session.setBody(
-        field.value.slice(0, field.selectionStart) +
-          field.value.slice(field.selectionEnd),
-      );
-    return session.anchorAt(field.selectionStart);
+    return session?.anchorAt(field.selectionStart, field.selectionEnd);
   }
 
-  async function insertUploaded(anchor: Y.RelativePosition, markdown: string) {
+  async function insertUploaded(anchor: UploadAnchor, markdown: string) {
     // Inserting while the IME composes would be undone when the composition ends.
     while (composing.current)
       await new Promise((resolve) => setTimeout(resolve, 100));

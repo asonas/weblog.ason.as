@@ -234,9 +234,27 @@ try {
   );
   assert.equal(await body.inputValue(), selected);
   refuseUpload = false;
+  let releaseAccepted;
+  const accepted = new Promise((resolve) => {
+    releaseAccepted = resolve;
+  });
+  let acceptedHeld = false;
+  await page.unroute("**/test-image-upload");
+  await page.route("**/test-image-upload", async (route) => {
+    acceptedHeld = true;
+    await accepted;
+    return route.fulfill({ status: 204 });
+  });
   await dropOnSelection("accepted.webp");
+  await until(() => acceptedHeld);
+  // Text typed right beside the selection while the image uploads stays.
+  await body.evaluate((field) => field.setSelectionRange(5, 5));
+  await page.keyboard.type("前");
+  await body.evaluate((field) => field.setSelectionRange(13, 13));
+  await page.keyboard.type("後");
+  releaseAccepted();
   await until(async () => (await body.inputValue()).includes(image));
-  assert.equal(await body.inputValue(), `残す言葉と\n\n${image}\n\n。続き`);
+  assert.equal(await body.inputValue(), `残す言葉と前\n\n${image}\n\n後。続き`);
 
   console.log(
     "PASS: dropped and pasted images upload and insert Markdown at the textarea selection; several images stay editable, insert one by one and survive a failed one; selected text is replaced only by an image that arrives",
