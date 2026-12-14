@@ -88,3 +88,8 @@
     max-width: 20rem;
   }
 }
+.mobile-devices .mobile-devices-revoke {
+  margin-block-start: 0.75rem;
+  border-color: var(--danger);
+  color: var(--danger);
+}
