@@ -148,6 +148,9 @@ struct PhotoGridView: View {
 
   private var sendBar: some View {
     VStack(alignment: .leading, spacing: 8) {
+      if let lastError = uploads.lastError {
+        Text(lastError).font(.caption).foregroundStyle(.red)
+      }
       if !uploads.isPaired {
         HStack {
           Text("未接続です。接続すると写真を送れます。").foregroundStyle(.orange)

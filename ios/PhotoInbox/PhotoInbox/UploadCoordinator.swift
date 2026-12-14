@@ -41,10 +41,12 @@ final class UploadCoordinator {
 
   /// 設定で接続できた。接続前から待っていた写真をすぐ送り始める
   func pairingCompleted() async {
+    try? await store.retryAllFailed(code: UploadFailure.unauthorizedCode)
     await restoreAndRetry()
   }
 
   func enqueue(_ photos: [LibraryPhoto]) async {
+    lastError = nil
     do {
       try await store.enqueue(
         photos.map {
@@ -58,13 +60,14 @@ final class UploadCoordinator {
       await scheduleRetry()
       await processQueue()
     } catch {
-      lastError = error.localizedDescription
+      lastError = "送信待ちの一覧を保存できませんでした。アプリを再起動してもう一度お試しください。"
     }
   }
 
   func processQueue() async {
     guard !isSending, let token = try? Credentials.loadToken() else { return }
     isSending = true
+    lastError = nil
     // 画面を閉じた後も、OSが許す間は次の写真へ進む
     let background = BackgroundTaskLease(name: "weblog.upload-queue")
     defer {

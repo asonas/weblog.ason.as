@@ -335,6 +335,33 @@ final class UploadQueueStoreTests: XCTestCase {
     XCTAssertTrue(items.allSatisfy(\.shouldAttemptAutomatically))
   }
 
+  func testReconnectingRetriesOnlyThePhotosRejectedForALostConnection() async throws {
+    let fileURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let disconnectedID = UUID()
+    let rejectedID = UUID()
+    let store = UploadQueueStore(fileURL: fileURL)
+    try await store.enqueue([
+      UploadItem(
+        clientUploadID: disconnectedID, assetLocalIdentifier: "disconnected", capturedAt: .now),
+      UploadItem(clientUploadID: rejectedID, assetLocalIdentifier: "rejected", capturedAt: .now),
+    ])
+    try await store.updateFailure(
+      disconnectedID,
+      failure: UploadFailure(
+        code: UploadFailure.unauthorizedCode, message: "接続が解除されています。",
+        automaticallyRetryable: false))
+    let rejection = UploadFailure(
+      code: "unsupported_content_type", message: "この写真形式には対応していません。",
+      automaticallyRetryable: false)
+    try await store.updateFailure(rejectedID, failure: rejection)
+
+    try await store.retryAllFailed(code: UploadFailure.unauthorizedCode)
+
+    let snapshot = try await store.snapshot()
+    XCTAssertEqual(snapshot.queued, ["disconnected"])
+    XCTAssertEqual(snapshot.failures, ["rejected": rejection])
+  }
+
   func testTransientBackgroundUploadFailuresRemainAutomaticallyRetryable() {
     XCTAssertTrue(
       UploadFailure(error: BackgroundUploadError.invalidResponse).automaticallyRetryable)

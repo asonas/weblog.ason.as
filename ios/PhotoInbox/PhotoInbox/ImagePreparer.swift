@@ -16,6 +16,17 @@ struct PreparedPhoto: Sendable {
 
 enum ImagePreparationError: Error { case unavailable, conversionFailed }
 
+extension ImagePreparationError: LocalizedError {
+  var errorDescription: String? {
+    switch self {
+    case .unavailable:
+      "写真を端末から読み込めませんでした。ライブラリから削除されたか、iCloudから取得できなかった可能性があります。"
+    case .conversionFailed:
+      "写真を送信用の形式に変換できませんでした。"
+    }
+  }
+}
+
 struct ImagePreparer {
   private let maxBytes: Int
 

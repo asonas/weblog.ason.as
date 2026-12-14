@@ -7,6 +7,9 @@ struct UploadFailure: Codable, Equatable, Sendable {
   let requestID: String?
   let automaticallyRetryable: Bool
 
+  /// 端末の接続が解除されている。再接続すれば送り直せる
+  static let unauthorizedCode = "unauthorized"
+
   var requiresRepreparation: Bool {
     code == "invalid_upload_size" || code == "invalid_sha256"
   }
@@ -30,9 +33,9 @@ struct UploadFailure: Codable, Equatable, Sendable {
       switch apiError {
       case .invalidResponse:
         self.init(message: apiError.localizedDescription, automaticallyRetryable: true)
-      case .server(_, let problem):
+      case .server(let status, let problem):
         self.init(
-          code: problem?.code,
+          code: problem?.code ?? (status == 401 ? Self.unauthorizedCode : nil),
           field: problem?.field,
           message: apiError.localizedDescription,
           requestID: problem?.requestID,
@@ -237,8 +240,10 @@ actor UploadQueueStore {
     try save(current)
   }
 
-  func retryAllFailed() throws {
-    for item in try load() where item.failure != nil {
+  /// code を渡すと、その失敗だけをやり直す
+  func retryAllFailed(code: String? = nil) throws {
+    for item in try load() {
+      guard let failure = item.failure, code == nil || failure.code == code else { continue }
       try retry(item.clientUploadID)
     }
   }
