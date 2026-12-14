@@ -95,7 +95,7 @@ test("every saved draft missing from the server is listed once all pages are loa
   assert.equal(rows.find((row) => row.id === "old-copy")?.localOnly, true);
 });
 
-test("the list tells apart a draft never sent from one with unsent edits to a server draft", () => {
+test("a draft the server already acknowledged is never listed, or offered for deletion, before its page loads", () => {
   const rows = buildRows({
     articles: page,
     local: [
@@ -106,11 +106,25 @@ test("the list tells apart a draft never sent from one with unsent edits to a se
     available: true,
     query: "",
   });
-  const label = (id: string) => {
-    const row = rows.find((candidate) => candidate.id === id);
-    return row && serverStatus(row, true).label;
-  };
 
-  assert.equal(label("never-sent"), "端末のみ");
-  assert.equal(label("edited-offline"), "未送信あり");
+  assert.deepEqual(
+    rows.map((row) => row.id),
+    ["never-sent", "server-new", "server-old"],
+  );
+  const neverSent = rows[0];
+  assert.equal(neverSent && serverStatus(neverSent, true).label, "端末のみ");
+});
+
+test("unsent edits to a server draft show as 未送信あり on the draft's own page", () => {
+  const rows = buildRows({
+    articles: [...page, article("edited-offline", "2026-09-01T00:00:00Z")],
+    local: [saved("edited-offline", { pending: true, cursor: 4 })],
+    cursor: null,
+    available: true,
+    query: "",
+  });
+  const row = rows.find((candidate) => candidate.id === "edited-offline");
+
+  assert.equal(row?.localOnly, undefined);
+  assert.equal(row && serverStatus(row, true).label, "未送信あり");
 });

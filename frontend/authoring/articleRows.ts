@@ -27,8 +27,6 @@ export type Article = {
 export type Row = Article & {
   local?: LocalDraftSummary;
   localOnly?: boolean;
-  // More server pages remain, so the server may still hold this draft.
-  serverUnchecked?: boolean;
 };
 
 // Merges the server's articles with this device's saved drafts, newest first.
@@ -58,12 +56,16 @@ export function buildRows({
   }));
   const remoteIds = new Set(articles.map((row) => row.id));
   // While more server pages remain, a saved draft that is not on the loaded
-  // pages may still be on the server. List only the ones with unsent content,
-  // which are at risk; the others appear on their own page.
+  // pages may still be on the server, possibly published. List only the ones
+  // the server never acknowledged (cursor 0) and that hold unsent content;
+  // the others appear on their own page, where their real state is known.
   const partial = available && cursor !== null;
   if (!available || query === "")
     for (const saved of local)
-      if (!remoteIds.has(saved.id) && (!partial || saved.pending))
+      if (
+        !remoteIds.has(saved.id) &&
+        (!partial || (saved.pending && saved.cursor === 0))
+      )
         rows.push({
           id: saved.id,
           metadata: saved.metadata,
@@ -77,7 +79,6 @@ export function buildRows({
           publication: null,
           local: saved,
           localOnly: true,
-          serverUnchecked: partial,
         });
   // Device-only rows have no server time; keep them in view above the rest.
   return rows.sort(
@@ -89,12 +90,6 @@ export function buildRows({
 }
 
 export function serverStatus(row: Row, available: boolean) {
-  if (row.localOnly && row.serverUnchecked && row.local?.cursor)
-    return {
-      label: "未送信あり",
-      detail: "端末に未送信の変更あり",
-      tone: "pending",
-    };
   if (row.localOnly)
     return available
       ? { label: "端末のみ", detail: "サーバー未保存", tone: "pending" }
