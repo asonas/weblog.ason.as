@@ -20,6 +20,7 @@ export const DRAFT_BODY_LIMIT = 512 * 1024;
 const LOCAL_ORIGIN = "local-input";
 const REMOTE_ORIGIN = "server";
 const UPLOAD_CHUNK_BYTES = 256 * 1024;
+const OFFLINE_MESSAGE = "通信できません。本文を保持して再接続を待っています。";
 export type DraftMetadata = {
   title: string;
   page_type: string;
@@ -533,6 +534,10 @@ export class DraftSession extends EventTarget {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
+      // The token comes from the login check, which fails while offline.
+      const token = await this.csrf().catch(() => {
+        throw new DraftRequestError(OFFLINE_MESSAGE, 0);
+      });
       const response = await fetch(
         `/api/authoring/drafts/${encodeURIComponent(this.id)}${suffix}`,
         {
@@ -542,7 +547,7 @@ export class DraftSession extends EventTarget {
           signal: controller.signal,
           headers: {
             "Content-Type": "application/json",
-            "X-CSRF-Token": await this.csrf(),
+            "X-CSRF-Token": token,
           },
           body: payload === undefined ? undefined : JSON.stringify(payload),
         },
@@ -559,10 +564,7 @@ export class DraftSession extends EventTarget {
       if (error instanceof DraftRequestError) throw error;
       if (!(error instanceof TypeError) && !controller.signal.aborted)
         throw error;
-      throw new DraftRequestError(
-        "通信できません。本文を保持して再接続を待っています。",
-        0,
-      );
+      throw new DraftRequestError(OFFLINE_MESSAGE, 0);
     } finally {
       clearTimeout(timeout);
     }

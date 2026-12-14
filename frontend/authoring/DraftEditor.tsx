@@ -297,6 +297,11 @@ export function DraftEditor({
   });
   const [articleState, setArticleState] = useState(initialArticleState);
   const recoveryKey = `draft-recovery:${id}`;
+  // Login can finish after an offline start. Reopening a session the author
+  // is typing into would drop that input, so the format is fixed once shown.
+  const [openWithPieces, setOpenWithPieces] = useState(piecesEnabled);
+  if (!session && openWithPieces !== piecesEnabled)
+    setOpenWithPieces(piecesEnabled);
   useEffect(() => {
     document.documentElement.dataset.draftWorkspace = "true";
     return () => {
@@ -314,7 +319,7 @@ export function DraftEditor({
   useEffect(() => {
     let isActive = true;
     let opened: DraftSession | undefined;
-    void DraftSession.open(id, csrf, isNew, piecesEnabled)
+    void DraftSession.open(id, csrf, isNew, openWithPieces)
       .then(async (value) => {
         opened = value;
         if (!isActive) return value.close();
@@ -341,7 +346,7 @@ export function DraftEditor({
           url.searchParams.delete("recovery");
           window.history.replaceState(null, "", url);
         }
-        if (piecesEnabled && !isNew) await value.migrateIfNeeded();
+        if (openWithPieces && !isNew) await value.migrateIfNeeded();
         if (isActive) setSession(value);
         else value.close();
       })
@@ -358,7 +363,7 @@ export function DraftEditor({
       isActive = false;
       opened?.close();
     };
-  }, [id, isNew, initialTitle, recoveryKey, csrf, piecesEnabled]);
+  }, [id, isNew, initialTitle, recoveryKey, csrf, openWithPieces]);
 
   useEffect(() => {
     if (!session) return;
