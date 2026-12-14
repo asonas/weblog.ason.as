@@ -303,8 +303,20 @@ module WeblogAuthoring
         elsif embed_url
           embed_card_html(embed_url, indent)
         else
-          format_as_block_html("p", el.attr, inner(el, indent), indent)
+          context = self.class.context
+          context[:standalone_image] = standalone_image?(el)
+          begin
+            format_as_block_html("p", el.attr, inner(el, indent), indent)
+          ensure
+            context[:standalone_image] = false
+          end
         end
+      end
+
+      # 画像だけの段落。公開ページのJSが縦長の判定に使う条件と同じにそろえる
+      def standalone_image?(element)
+        children = element.children.reject { |child| child.type == :text && child.value.to_s.strip.empty? }
+        children.one? && children.first.type == :img
       end
 
       def convert_spoiler(el, indent)
@@ -354,9 +366,11 @@ module WeblogAuthoring
             width, height = measured if measured
             dimensions = [width, height].all? { |value| value.to_s.match?(/\A[1-9]\d{0,4}\z/) }
             size = dimensions ? %( width="#{width}" height="#{height}") : ""
-            style = dimensions ? %( style="--image-width: #{width}px") : ""
+            # 縦長の本文画像はJSの実行後に回り込むので、寸法が分かる間はHTMLの時点で同じ状態にしておく
+            portrait = dimensions && self.class.context[:standalone_image] && height.to_i >= width.to_i * 1.5
+            style = dimensions ? %( style="--image-width: #{width}px#{portrait ? "; --image-ratio: #{(width.to_f / height.to_i).round(5)}" : ""}") : ""
             caption = alt.strip.empty? ? "" : %(<span class="article-image__caption">#{CGI.escapeHTML(CGI.unescapeHTML(alt))}</span>)
-            return %(<span class="article-image"#{style}><img#{html_attributes('src' => src, 'alt' => alt)}#{size} loading="#{loading}" decoding="async" />#{caption}</span>)
+            return %(<span class="article-image#{portrait ? " article-image--portrait" : ""}"#{style}><img#{html_attributes('src' => src, 'alt' => alt)}#{size} loading="#{loading}" decoding="async" />#{caption}</span>)
           end
           return "<img#{html_attributes('src' => src, 'alt' => alt)} />"
         end

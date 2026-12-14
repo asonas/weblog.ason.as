@@ -345,7 +345,11 @@ class WebmentionSitePublisherTest < Minitest::Test
       status: "published", created_at: day, updated_at: day, published_at: day,
       path: Pathname("content/pages/diary.md"), body: "本文", links: []
     )
-    refute_includes publish_page(diary), "article-reading-dates"
+    diary_html = publish_page(diary)
+    refute_includes diary_html, "article-reading-dates"
+    # Diary navigation arrives after the page; the slot keeps its space from the first paint.
+    assert_includes diary_html, '<div class="diary-navigation-slot"></div>'
+    refute_includes html, "diary-navigation-slot"
   end
 
   def publish_page(page)

@@ -171,6 +171,10 @@
 .public-article-body {
   min-block-size: 0;
 }
+/* Linked from public.html so the space is held before the script runs. */
+.diary-navigation-slot:not([data-settled]) {
+  min-block-size: 5.9rem;
+}
 .article-reading-dates {
   max-inline-size: var(--measure-content);
   margin: 0 auto;

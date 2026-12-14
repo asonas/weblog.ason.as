@@ -190,6 +190,7 @@ module WeblogAuthoring
           </div>
           </div>
           #{render_feedback(page, source_url)}
+          #{page.page_type == "date" ? '<div class="diary-navigation-slot"></div>' : ""}
           #{render_mentions(mentions)}
           <div data-public-universe="#{CGI.escapeHTML(JSON.generate({ route: page.route, id: page.id, wiki: rendered.links.map(&:name).uniq, urls: WeblogAuthoring.extract_external_urls(page.body.to_s) }))}"></div>
         </article>
