@@ -899,6 +899,11 @@ end
   await publicationPage.goto(`http://127.0.0.1:15182/draft-editor?id=${publicationId}&state=public`);
   await publicationBody.waitFor();
   assert.ok((await (await fetch(readerUrl)).text()).includes("別のタブで追記した内容"));
+  // Nothing to update: the editor says so instead of leaving for the list.
+  await publicationPage.getByRole("button", { name: "更新する", exact: true }).click();
+  await publicationPage.getByRole("heading", { name: "公開版と同じ内容です" }).waitFor();
+  assert.ok(new URL(publicationPage.url()).pathname === "/draft-editor");
+  await publicationPage.getByRole("button", { name: "エディタに戻る", exact: true }).click();
   await concurrentContext.close();
   const referencePage = await browser.newPage();
   await referencePage.goto("http://127.0.0.1:15182/draft-editor");
@@ -913,6 +918,16 @@ end
   await referenceBody.fill("非公開で編集中の参照元");
   await until(async () => (await referencePage.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));
   await publicationPage.getByLabel("タイトル", { exact: true }).fill("名前変更した記事");
+  // Only a publish that moves the public URL asks first, and it says what moves.
+  const renameQuestion = publicationPage.waitForEvent("dialog");
+  await publicationPage.getByRole("button", { name: "更新する", exact: true }).click();
+  const declinedRename = await renameQuestion;
+  assert.match(declinedRename.message(), /\/確認して公開する記事 から \/名前変更した記事 に変わります/);
+  assert.match(declinedRename.message(), /公開済みの記事1件/);
+  await declinedRename.dismiss();
+  await until(async () => await publicationPage.getByRole("button", { name: "更新する", exact: true }).isEnabled());
+  assert.equal((await fetch(`http://127.0.0.1:18082/${encodeURIComponent("確認して公開する記事")}`, { redirect: "manual" })).status, 200);
+  publicationPage.once("dialog", (dialog) => dialog.accept());
   await publicationPage.getByRole("button", { name: "更新する", exact: true }).click();
   await publicationPage.waitForURL("**/authoring/articles");
   await publicationPage.goto(`http://127.0.0.1:15182/draft-editor?id=${publicationId}&state=public`);

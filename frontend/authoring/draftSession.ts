@@ -1319,6 +1319,7 @@ export class DraftSession extends EventTarget {
       this.emit();
       this.pendingPublication = undefined;
       sessionStorage.removeItem(`draft-publication:${this.id}`);
+      return accepted.status;
     } catch (error) {
       if (error instanceof DraftRequestError && error.status === 409) {
         this.pendingPublication = undefined;

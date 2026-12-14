@@ -285,7 +285,7 @@ export function DraftEditor({
   const videoUpload = useRef<AbortController | null>(null);
   useEffect(() => () => videoUpload.current?.abort(), []);
   const [publicationFlow, setPublicationFlow] = useState<
-    "idle" | "running" | "error"
+    "idle" | "running" | "error" | "unchanged"
   >("idle");
   const [publicationIntent, setPublicationIntent] = useState<
     "publish" | "update"
@@ -980,7 +980,27 @@ export function DraftEditor({
           prepared.article_state === "draft" ? "publish" : "update",
         );
       }
-      await session.publish(prepared);
+      // Publishing needs no confirmation, except when it moves the public URL.
+      const rename = prepared?.rename;
+      if (
+        rename &&
+        !window.confirm(
+          `公開URLが /${rename.from} から /${rename.to} に変わります。古いURLは新しいURLへ転送されます。${
+            rename.references.length
+              ? `この記事へリンクしている公開済みの記事${rename.references.length}件も、リンクを書き換えて公開し直します。`
+              : ""
+          }続けますか？`,
+        )
+      ) {
+        session.cancelPublication();
+        setPublicationFlow("idle");
+        publicationDialog.current?.close();
+        return;
+      }
+      if ((await session.publish(prepared)) === "unchanged") {
+        setPublicationFlow("unchanged");
+        return;
+      }
       publicationDialog.current?.close();
       window.location.assign("/authoring/articles");
     } catch (error) {
@@ -1662,18 +1682,22 @@ export function DraftEditor({
         <h2 id="draft-publication-title">
           {publicationFlow === "error"
             ? "処理を完了できませんでした"
-            : publicationIntent === "publish"
-              ? "公開を受け付けています"
-              : "更新を受け付けています"}
+            : publicationFlow === "unchanged"
+              ? "公開版と同じ内容です"
+              : publicationIntent === "publish"
+                ? "公開を受け付けています"
+                : "更新を受け付けています"}
         </h2>
         <p role="status" aria-live="polite">
           {publicationFlow === "running"
             ? session?.publicationStatus ||
               "本文と設定をサーバーへ保存しています。"
-            : publicationError}
+            : publicationFlow === "unchanged"
+              ? "公開中の記事から変わった所が無いため、更新はしませんでした。"
+              : publicationError}
         </p>
         <div className="draft-publication-dialog__actions">
-          {publicationFlow === "error" && (
+          {(publicationFlow === "error" || publicationFlow === "unchanged") && (
             <button
               type="button"
               onClick={() => publicationDialog.current?.close()}
