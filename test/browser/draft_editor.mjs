@@ -824,60 +824,6 @@ end
   await until(async () => await storageRecoveredPage.getByRole("textbox", { name: "本文", exact: true }).inputValue() === retainedText);
   await storageRecoveredContext.close();
 
-  const recoveryContext = await browser.newContext();
-  const recoveryPage = await recoveryContext.newPage();
-  await recoveryPage.goto("http://127.0.0.1:15182/draft-editor");
-  const recoveryBody = recoveryPage.getByRole("textbox", {
-    name: "本文",
-    exact: true,
-  });
-  await recoveryBody.fill("復旧前に保存された本文");
-  await until(async () =>
-    (await recoveryPage.locator(".draft-editor__sync-status").textContent()).includes(
-      "サーバーに保存済み",
-    ),
-  );
-  const previousGenerationUrl = recoveryPage.url();
-  await recoveryPage.route("**/api/authoring/drafts/**", (route) =>
-    route.abort("internetdisconnected"),
-  );
-  await recoveryBody.fill("破損を避けて新しい下書きへ復旧する本文");
-  await until(async () =>
-    (await recoveryPage.locator(".draft-editor__status > [role=alert]").textContent()).includes("通信できません"),
-  );
-  await recoveryPage
-    .getByRole("button", { name: "内容を新しい下書きへ復旧" })
-    .click();
-  await until(async () =>
-    (await recoveryBody.inputValue()) ===
-    "破損を避けて新しい下書きへ復旧する本文",
-  );
-  assert.notEqual(recoveryPage.url(), previousGenerationUrl);
-  assert.ok(!new URL(recoveryPage.url()).searchParams.has("recovery"));
-  await recoveryPage.unroute("**/api/authoring/drafts/**");
-  await recoveryPage.evaluate(() => window.dispatchEvent(new Event("online")));
-  await until(async () =>
-    (await recoveryPage.locator(".draft-editor__sync-status").textContent()).includes(
-      "サーバーに保存済み",
-    ),
-  );
-  const recoveredGenerationUrl = recoveryPage.url();
-  const generationCheck = await browser.newContext();
-  const oldGeneration = await generationCheck.newPage();
-  await oldGeneration.goto(previousGenerationUrl);
-  await until(async () =>
-    (await oldGeneration.getByRole("textbox", { name: "本文", exact: true }).inputValue()) ===
-    "復旧前に保存された本文",
-  );
-  const newGeneration = await generationCheck.newPage();
-  await newGeneration.goto(recoveredGenerationUrl);
-  await until(async () =>
-    (await newGeneration.getByRole("textbox", { name: "本文", exact: true }).inputValue()) ===
-    "破損を避けて新しい下書きへ復旧する本文",
-  );
-  await generationCheck.close();
-  await recoveryContext.close();
-
   await body.fill("あ".repeat(174_763));
   await until(async () => (await page.locator(".draft-editor__status > [role=alert]").textContent()).includes("512 KiB"));
   assert.equal((await body.inputValue()).length, 174_763);
@@ -998,7 +944,7 @@ end
   assert.deepEqual(errors, []);
   console.log(process.argv.includes("--publication-only")
     ? "PASS: publication acceptance, lost response retry, concurrent edit rejection, update, rename & public isolation"
-    : "PASS: reopen, shared public preview wide/narrow/offline, Undo/Redo, API-offline reload/reconnect, lost response retry, deployment failure recovery, remote refresh, continuous-input save, metadata conflicts/reload/choice/send race, independent metadata merge, same-browser offline tabs/reload/conflict/flight handoff, storage quota warning/export/recovery, explicit generation recovery, oversized retention, public isolation");
+    : "PASS: reopen, shared public preview wide/narrow/offline, Undo/Redo, API-offline reload/reconnect, lost response retry, deployment failure recovery, remote refresh, continuous-input save, metadata conflicts/reload/choice/send race, independent metadata merge, same-browser offline tabs/reload/conflict/flight handoff, storage quota warning/export/recovery, oversized retention, public isolation");
 } finally {
   await browser?.close();
   for (const child of children) child.kill("SIGTERM");

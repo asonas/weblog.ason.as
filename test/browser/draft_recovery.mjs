@@ -66,6 +66,7 @@ try {
   assert.equal(await page.getByRole("textbox", { name: "タグ", exact: true }).inputValue(), "旅行, 写真");
   await until(async () => (await status.textContent()).includes("サーバーに保存済み"));
   const recoveredUrl = page.url();
+  assert.ok(!new URL(recoveredUrl).searchParams.has("recovery"));
 
   const check = await browser.newPage();
   await check.goto(recoveredUrl);
@@ -73,6 +74,9 @@ try {
   assert.equal(await check.getByRole("textbox", { name: "1番目のかけら", exact: true }).inputValue(), "piece one text");
   assert.equal(await check.getByRole("textbox", { name: "2番目のかけら", exact: true }).inputValue(), "piece two text, written offline");
   assert.equal(await check.getByRole("textbox", { name: "タグ", exact: true }).inputValue(), "旅行, 写真");
+  await check.goto(sourceUrl);
+  await until(async () => await check.getByRole("textbox", { name: "2番目のかけら", exact: true }).count() === 1);
+  assert.equal(await check.getByRole("textbox", { name: "2番目のかけら", exact: true }).inputValue(), "piece two text", "the source keeps what the server last accepted");
   await check.close();
 
   // Recovering a published article makes a separate article, so the author confirms first.

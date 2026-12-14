@@ -319,6 +319,9 @@ class DraftRequestError extends Error {
   }
 }
 
+// The message tells the author what to change; a new draft would not help.
+class DraftActionError extends Error {}
+
 export class DraftSession extends EventTarget {
   legacyRecovery?: SavedDraft["legacyRecovery"];
   readonly doc = new Y.Doc();
@@ -379,11 +382,17 @@ export class DraftSession extends EventTarget {
   private isClosed = false;
   private isComposing = false;
   private isBackgroundPaused = false;
+  private recoverableError = "";
   private retryCount = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private continuousTimer?: ReturnType<typeof setTimeout>;
   private retryTimer?: ReturnType<typeof setTimeout>;
   private pollTimer?: ReturnType<typeof setInterval>;
+
+  // Saving stopped for a reason that neither waiting nor an edit removes.
+  get needsRecovery() {
+    return this.error !== "" && this.error === this.recoverableError;
+  }
 
   private readonly refresh = () => {
     if (document.visibilityState === "visible" && !this.isBackgroundPaused)
@@ -1109,11 +1118,13 @@ export class DraftSession extends EventTarget {
         this.persistedRevision = revision;
         if (revision === this.revision) this.localStatus = "端末に保存済み";
       })
-      .catch((error: unknown) => {
+      .catch(() => {
         this.localStatus = "端末に保存できません。本文を退避してください";
-        this.error =
-          error instanceof Error ? error.message : "端末内保存に失敗しました";
-        throw error;
+        const failure = new DraftActionError(
+          "端末に保存できません。記事の設定からMarkdownをダウンロードして本文を退避してください。",
+        );
+        this.error = failure.message;
+        throw failure;
       })
       .finally(() => this.emit());
     return this.writes;
@@ -1303,7 +1314,7 @@ export class DraftSession extends EventTarget {
       await this.writes;
       if (this.persistedRevision !== this.revision) return;
       if (new TextEncoder().encode(this.markdown).length > DRAFT_BODY_LIMIT)
-        throw new Error(
+        throw new DraftActionError(
           "本文が512 KiBを超えています。端末内には保持していますが、サーバーへは保存できません。",
         );
       if (!this.flight) await this.catchUp(true);
@@ -1409,7 +1420,7 @@ export class DraftSession extends EventTarget {
           ) {
             this.flight = undefined;
             await this.persist();
-            throw new Error(
+            throw new DraftActionError(
               "カバー設定を保存できません。カバー設定で「自動」「なし」、またはアップロード済みの画像を選んでください。本文は端末に保持しています。",
             );
           }
@@ -1422,7 +1433,7 @@ export class DraftSession extends EventTarget {
           ) {
             this.flight = undefined;
             await this.persist();
-            throw new Error(
+            throw new DraftActionError(
               `${error.message}タイトルを変えると保存を再開します。本文は端末に保持しています。`,
             );
           }
@@ -1480,6 +1491,8 @@ export class DraftSession extends EventTarget {
             error.message === "Upload manifest not found") ||
           error.status >= 500);
       this.isBackgroundPaused = !isTransient;
+      this.recoverableError =
+        isTransient || error instanceof DraftActionError ? "" : this.error;
       if (isTransient && !this.isClosed) {
         const delay = Math.min(
           30_000,

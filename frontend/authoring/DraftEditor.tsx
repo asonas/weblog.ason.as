@@ -27,6 +27,7 @@ import {
   type WikiLinkQuery,
   wrapTextareaSelectionInWikiLink,
 } from "./draftMarkdown";
+import { joinPieces } from "./draftPieces";
 import {
   DRAFT_BODY_LIMIT,
   type DraftMetadata,
@@ -61,6 +62,12 @@ const FIELD_LABELS: Record<keyof DraftMetadata, string> = {
   page_date: "日記の日付（URL）",
   cover_mode: "カバー",
   cover_image_url: "カバー画像のパス",
+};
+
+type DraftRecovery = {
+  pieces: string[];
+  tags: string[];
+  metadata: DraftMetadata;
 };
 
 type WikiLinkSuggestionsResponse = {
@@ -335,11 +342,15 @@ export function DraftEditor({
         if (initialBody !== null) value.setBody(initialBody);
         const recovery = sessionStorage.getItem(recoveryKey);
         if (recovery) {
-          const parsed = JSON.parse(recovery) as {
-            body: string;
-            metadata: DraftMetadata;
-          };
-          value.setBody(parsed.body);
+          const parsed: DraftRecovery = JSON.parse(recovery);
+          if (value.pieces) {
+            const [first = "", ...rest] = parsed.pieces;
+            const firstId = value.activePieceId;
+            value.setBody(first);
+            for (const body of rest) value.addPiece(body);
+            if (firstId) value.selectPiece(firstId);
+            value.setTags(parsed.tags);
+          } else value.setBody(joinPieces(parsed.pieces, parsed.tags));
           value.setMetadata(parsed.metadata);
           sessionStorage.removeItem(recoveryKey);
           const url = new URL(window.location.href);
@@ -926,13 +937,24 @@ export function DraftEditor({
 
   function recoverAsNewDraft() {
     if (!session) return;
+    if (
+      articleState !== "draft" &&
+      !window.confirm(
+        "公開済みの記事は更新されず、内容は別の新しい下書きになります。続けますか？",
+      )
+    )
+      return;
     const nextId = crypto.randomUUID();
+    const recovery: DraftRecovery = {
+      pieces: session.contentPieces?.map((piece) => piece.body) ?? [
+        session.markdown,
+      ],
+      tags: session.pieces?.local.tags ?? [],
+      metadata: session.metadata,
+    };
     sessionStorage.setItem(
       `draft-recovery:${nextId}`,
-      JSON.stringify({
-        body: textarea.current?.value || session.body.toString(),
-        metadata: session.metadata,
-      }),
+      JSON.stringify(recovery),
     );
     window.location.assign(`/draft-editor?id=${nextId}&recovery=1`);
   }
@@ -1052,7 +1074,7 @@ export function DraftEditor({
                 サーバー保存を再試行
               </button>
             )}
-            {session?.error && (
+            {session?.needsRecovery && (
               <button type="button" onClick={recoverAsNewDraft}>
                 内容を新しい下書きへ復旧
               </button>
