@@ -372,9 +372,11 @@ try {
     return (Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05);
   });
   assert.ok(contrast >= 4.5);
-  for (const width of [1440, 390, 320]) {
+  for (const width of [1440, 1280, 1200, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    // A title in the 1120-1360px range once shrank to a few dozen pixels and broke per character.
+    assert.ok((await exampleRow.locator(".draft-admin-title").boundingBox()).width >= 160, `title column at ${width}px`);
     assert.ok(await exampleRow.locator("time").evaluateAll(elements => elements.every(element => {
       const [date, time] = [...element.children].map(child => child.getBoundingClientRect());
       return Math.abs(date.top - time.top) < 1 && element.getBoundingClientRect().right <= element.closest("td").getBoundingClientRect().right;
