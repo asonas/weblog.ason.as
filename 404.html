@@ -5,10 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex">
     <title>記事が見つかりません | weblog.ason.as</title>
-    <style>body{font:1rem/1.7 system-ui,sans-serif;max-width:48rem;margin:4rem auto;padding:1rem}a{color:#195e59}</style>
+    <style>body{font:1rem/1.7 system-ui,sans-serif;max-width:48rem;margin:4rem auto;padding:1rem}a{color:#195e59}nav{display:flex;flex-wrap:wrap;gap:0 1.5rem;margin-block-end:2rem}nav a,main>p>a{display:inline-flex;align-items:center;min-block-size:44px}form{display:flex;gap:.5rem;margin-block:1.5rem}input[type=search]{flex:1;min-inline-size:0;min-block-size:44px;padding-inline:.75rem;font:inherit}form button{min-block-size:44px;padding-inline:1rem;font:inherit}</style>
   </head>
   <body>
-    <main><h1>記事が見つかりません</h1><p>記事が移動したか、公開されていない可能性があります。</p><a href="/">トップページへ戻る</a></main>
+    <main>
+      <nav aria-label="主要ナビゲーション"><a href="/">weblog.ason.as</a><a href="/about">このサイトについて</a></nav>
+      <h1>記事が見つかりません</h1>
+      <p>記事が移動したか、公開されていない可能性があります。キーワードで探すこともできます。</p>
+      <form action="/search" role="search"><input type="search" name="q" aria-label="記事を検索" placeholder="記事を検索"><button type="submit">検索</button></form>
+      <p><a href="/">トップページへ戻る</a></p>
+    </main>
     <script type="module" src="/frontend/authoring/missingArticle.ts"></script>
   </body>
 </html>
