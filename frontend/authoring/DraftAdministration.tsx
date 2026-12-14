@@ -443,7 +443,6 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
             再読み込み
           </button>
         </div>
-        <PublicCacheUsage csrf={csrf} />
         <nav className="draft-admin-filters" aria-label="記事の状態">
           {FILTERS.map(([value, label]) => (
             <button
@@ -708,6 +707,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
             {loadingMore ? "読み込み中…" : "さらに読み込む"}
           </button>
         )}
+        <PublicCacheUsage csrf={csrf} />
       </section>
     </div>
   );
