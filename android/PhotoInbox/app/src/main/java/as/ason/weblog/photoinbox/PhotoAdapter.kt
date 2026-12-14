@@ -116,8 +116,14 @@ class PhotoAdapter(
                         binding.root.isEnabled = false
                         return
                     }
+                    QueueState.RETRYING -> {
+                        binding.status.setText(R.string.badge_retrying)
+                        binding.photo.alpha = 0.55f
+                        binding.root.isEnabled = !isSending()
+                        return
+                    }
                     QueueState.FAILED -> {
-                        binding.status.setText(R.string.upload_failed)
+                        binding.status.setText(R.string.badge_failed)
                         binding.photo.alpha = 0.55f
                         binding.root.isEnabled = !isSending()
                         return

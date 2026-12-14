@@ -37,7 +37,7 @@ data class UploadItem(
 }
 
 /** 写真セルに出す、キュー内の写真の状態 */
-enum class QueueState { WAITING, SENDING, FAILED }
+enum class QueueState { WAITING, SENDING, RETRYING, FAILED }
 
 class UploadQueueStore(private val file: File) {
     private val mutex = locks.computeIfAbsent(file.canonicalPath) { Mutex() }
@@ -102,6 +102,7 @@ class UploadQueueStore(private val file: File) {
 
     fun queueState(item: UploadItem): QueueState = when {
         isInFlight(item) -> QueueState.SENDING
+        item.failure?.automaticallyRetryable == true -> QueueState.RETRYING
         item.failure != null -> QueueState.FAILED
         else -> QueueState.WAITING
     }
@@ -121,22 +122,28 @@ class UploadQueueStore(private val file: File) {
     }
 
     suspend fun retry(id: UUID) = mutex.withLock {
-        save(load().map { item ->
-            if (item.clientUploadId != id || item.clientUploadId in claimed) item else {
-                val reset = item.failure?.requiresRepreparation == true
-                if (reset) item.preparedFilePath?.let { File(it).delete() }
-                item.copy(
-                    clientUploadId = if (reset) UUID.randomUUID() else item.clientUploadId,
-                    stage = UploadStage.PENDING, uploadId = null, errorMessage = null, failure = null,
-                    preparedFilePath = if (reset) null else item.preparedFilePath,
-                    contentType = if (reset) null else item.contentType,
-                    size = if (reset) null else item.size,
-                    sha256 = if (reset) null else item.sha256,
-                    width = if (reset) null else item.width,
-                    height = if (reset) null else item.height,
-                )
-            }
-        })
+        save(load().map { item -> if (item.clientUploadId == id) reset(item) else item })
+    }
+
+    /** 自動では再試行されない失敗を、まとめて再送の対象に戻す */
+    suspend fun retryAllFailed() = mutex.withLock {
+        save(load().map { item -> if (item.failure != null && !item.failure.automaticallyRetryable) reset(item) else item })
+    }
+
+    private fun reset(item: UploadItem): UploadItem {
+        if (item.clientUploadId in claimed) return item
+        val reset = item.failure?.requiresRepreparation == true
+        if (reset) item.preparedFilePath?.let { File(it).delete() }
+        return item.copy(
+            clientUploadId = if (reset) UUID.randomUUID() else item.clientUploadId,
+            stage = UploadStage.PENDING, uploadId = null, errorMessage = null, failure = null,
+            preparedFilePath = if (reset) null else item.preparedFilePath,
+            contentType = if (reset) null else item.contentType,
+            size = if (reset) null else item.size,
+            sha256 = if (reset) null else item.sha256,
+            width = if (reset) null else item.width,
+            height = if (reset) null else item.height,
+        )
     }
 
     private fun load(): List<UploadItem> {

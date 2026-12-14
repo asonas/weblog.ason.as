@@ -3,8 +3,13 @@ package com.asonas.weblog.photoinbox
 import android.content.Context
 import android.net.Uri
 import android.graphics.BitmapFactory
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
@@ -111,6 +116,14 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         const val KEY_API_BASE_URL = "api_base_url"
 
         fun apiBaseUrl(data: Data) = (data.getString(KEY_API_BASE_URL) ?: API_BASE_URL).toHttpUrl()
+
+        /** 送信の仕事を予約する。ポリシーは呼び出し側が、再試行の待ちとの関係を見て選ぶ */
+        fun schedule(context: Context, policy: ExistingWorkPolicy) {
+            val request = OneTimeWorkRequestBuilder<UploadWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK_NAME, policy, request)
+        }
 
         fun queueStore(context: Context) = UploadQueueStore(File(context.filesDir, "PhotoInbox/queue.json"))
         fun preparedDirectory(context: Context) = File(context.filesDir, "PhotoInbox/prepared")

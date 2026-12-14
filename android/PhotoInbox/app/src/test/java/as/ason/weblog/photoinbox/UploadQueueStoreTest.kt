@@ -125,6 +125,31 @@ class UploadQueueStoreTest {
     }
 
     @Test
+    fun `retrying every stopped photo leaves automatic retries and sending photos alone`() = runTest {
+        val file = File(temporaryFolder.root, "queue.json")
+        val store = UploadQueueStore(file)
+        val stopped = item("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "content://media/1")
+        val waiting = item("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "content://media/2")
+        val sending = item("cccccccc-cccc-cccc-cccc-cccccccccccc", "content://media/3")
+        store.enqueue(listOf(stopped, waiting, sending))
+        store.updateFailure(stopped.clientUploadId, UploadFailure("拒否", false, "unsupported_content_type"))
+        store.updateFailure(waiting.clientUploadId, UploadFailure("通信できませんでした。", true))
+        store.updateFailure(sending.clientUploadId, UploadFailure("拒否", false))
+        store.claim(sending.clientUploadId)
+        assertEquals(QueueState.FAILED, store.queueState(store.items()[0]))
+        assertEquals(QueueState.RETRYING, store.queueState(store.items()[1]))
+        assertEquals(QueueState.SENDING, store.queueState(store.items()[2]))
+
+        store.retryAllFailed()
+
+        val after = store.items()
+        assertEquals(QueueState.WAITING, store.queueState(after[0]))
+        assertEquals(null, after[0].failure)
+        assertEquals(QueueState.RETRYING, store.queueState(after[1]))
+        assertEquals("拒否", after[2].failure?.message)
+    }
+
+    @Test
     fun `a photo whose complete call may have gone out cannot be taken out`() = runTest {
         val store = UploadQueueStore(File(temporaryFolder.root, "queue.json"))
         val completing = item("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "content://media/1")

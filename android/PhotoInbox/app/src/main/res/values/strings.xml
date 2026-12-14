@@ -15,6 +15,9 @@
     <string name="upload_failed">写真を送信できませんでした</string>
     <string name="queue_waiting">待機中</string>
     <string name="cancel_unavailable">送信が始まっているため、取り消せません</string>
+    <string name="badge_failed">失敗</string>
+    <string name="badge_retrying">再試行待ち</string>
+    <string name="retry_all">すべて再送</string>
     <string name="request_id">問い合わせID: %1$s</string>
     <string name="retry">再送</string>
     <string name="exclude_upload">送信対象から外す</string>

@@ -12,6 +12,9 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.widget.Toast
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -25,10 +28,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.asonas.weblog.photoinbox.databinding.ActivityMainBinding
@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
     private var photos: List<LibraryPhoto> = emptyList()
     private lateinit var adapter: PhotoAdapter
     private var failures: Map<String, UploadFailure> = emptyMap()
+    private var failedItems: List<UploadItem> = emptyList()
     private var queueStates: Map<String, QueueState> = emptyMap()
     private var pendingCount = 0
     private var isSending = false
@@ -138,7 +139,7 @@ class MainActivity : ComponentActivity() {
         selection = PhotoSelectionStore(this)
         adapter = PhotoAdapter(this, lifecycleScope, selection::status, { queueStates[it] }, { failures[it] }, { isSending }) {
             when (queueStates[it]) {
-                QueueState.FAILED -> showFailure(it)
+                QueueState.FAILED, QueueState.RETRYING -> showFailure(it)
                 QueueState.WAITING -> takeOutOfQueue(it)
                 QueueState.SENDING -> Toast.makeText(this, R.string.cancel_unavailable, Toast.LENGTH_SHORT).show()
                 null -> {
@@ -178,7 +179,7 @@ class MainActivity : ComponentActivity() {
         // 回転などで作り直す時の intent は起動時のままなので、通知から開いた最初の1回だけ見る
         if (savedInstanceState == null) handleIntent(intent)
         ensurePermission()
-        scheduleUploads()
+        UploadWorker.schedule(this, ExistingWorkPolicy.KEEP)
     }
 
     override fun onResume() {
@@ -203,6 +204,7 @@ class MainActivity : ComponentActivity() {
             pendingCount = queue.size
             failures = queue.mapNotNull { item -> item.failure?.let { item.assetUri to it } }.toMap()
             queueStates = queue.associate { it.assetUri to queueStore.queueState(it) }
+            failedItems = queue.filter { queueStates[it.assetUri] == QueueState.FAILED }.sortedByDescending { it.capturedAt }
             adapter.submitList(photos)
             binding.photoGrid.visibility = android.view.View.VISIBLE
             binding.permissionSettingsButton.visibility = View.GONE
@@ -233,21 +235,18 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             UploadWorker.queueStore(this@MainActivity).enqueue(items)
-            scheduleUploads()
+            runUploadsNow()
             loadPhotos()
             Toast.makeText(this@MainActivity, getString(R.string.queued_photos, items.size), Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun scheduleUploads() {
-        val request = OneTimeWorkRequestBuilder<UploadWorker>()
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .build()
-        WorkManager.getInstance(this).enqueueUniqueWork(
-            UploadWorker.UNIQUE_WORK_NAME,
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
-            request,
-        )
+    /**
+     * 作者の操作で今すぐ送る。待機中の再試行（backoff）の後ろに連結せず、置き換えて始める。
+     * 送信中のワーカーは止めず、その後ろに続ける
+     */
+    private fun runUploadsNow() {
+        UploadWorker.schedule(this, if (isSending) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE)
     }
 
     private fun showPairing() {
@@ -281,7 +280,7 @@ class MainActivity : ComponentActivity() {
                         credentials.saveToken(paired.token)
                         renderSelectionCount()
                         dialog.dismiss()
-                        scheduleUploads()
+                        runUploadsNow()
                         Toast.makeText(this@MainActivity, R.string.pairing_succeeded, Toast.LENGTH_SHORT).show()
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
@@ -343,16 +342,24 @@ class MainActivity : ComponentActivity() {
         binding.selectionCount.text = getString(R.string.photo_count, count)
         binding.sendButton.isEnabled = count > 0 && Credentials(this).loadToken() != null && !isSending
         binding.sendButton.setText(if (isSending) R.string.sending else R.string.send_all)
-        binding.uploadStatus.text = getString(R.string.upload_status, selection.uploadedCount(photos), maxOf(0, pendingCount - failures.size))
-        binding.failureButton.text = getString(R.string.failed_count, failures.size)
-        binding.failureButton.isEnabled = failures.isNotEmpty() && !isSending
+        binding.uploadStatus.text = getString(R.string.upload_status, selection.uploadedCount(photos), maxOf(0, pendingCount - failedItems.size))
+        binding.failureButton.text = getString(R.string.failed_count, failedItems.size)
+        binding.failureButton.isEnabled = failedItems.isNotEmpty() && !isSending
     }
 
     private fun showFailures() {
-        val entries = failures.entries.sortedBy { it.key }
+        val entries = failedItems
+        val time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.failed_count, entries.size))
-            .setItems(entries.mapIndexed { index, entry -> "${index + 1}: ${entry.value.message}" }.toTypedArray()) { _, index -> showFailure(entries[index].key) }
+            .setItems(entries.map { "${time.format(it.capturedAt)}　${it.failure?.message.orEmpty()}" }.toTypedArray()) { _, index -> showFailure(entries[index].assetUri) }
+            .setNeutralButton(R.string.retry_all) { _, _ ->
+                lifecycleScope.launch {
+                    UploadWorker.queueStore(this@MainActivity).retryAllFailed()
+                    loadPhotos()
+                    runUploadsNow()
+                }
+            }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
@@ -369,7 +376,7 @@ class MainActivity : ComponentActivity() {
                     val store = UploadWorker.queueStore(this@MainActivity)
                     store.items().firstOrNull { it.assetUri == uri }?.let { store.retry(it.clientUploadId) }
                     loadPhotos()
-                    scheduleUploads()
+                    runUploadsNow()
                 }
             }
             .setNeutralButton(R.string.exclude_upload) { _, _ ->

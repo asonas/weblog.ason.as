@@ -204,6 +204,35 @@ class MainActivityTest {
     }
 
     @Test
+    fun `a failure that is retried automatically shows as waiting to retry and is not counted as failed`() {
+        runBlocking { store.updateFailure(item.clientUploadId, UploadFailure("通信できませんでした。接続を確認してください。", true)) }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            assertEquals("再試行待ち", statusOfFirstPhoto(laidOutGrid(activity)))
+            assertEquals("失敗 0件", activity.findViewById<Button>(R.id.failureButton).text.toString())
+            assertEquals(false, activity.findViewById<Button>(R.id.failureButton).isEnabled)
+            assertEquals("送信済み 0件・待機 1件", activity.findViewById<TextView>(R.id.uploadStatus).text.toString())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `a stopped upload shows a short badge and the list can retry all of them`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            assertEquals("失敗", statusOfFirstPhoto(laidOutGrid(activity)))
+            val failures = activity.findViewById<Button>(R.id.failureButton)
+            until { failures.isEnabled }
+            failures.performClick()
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            assertEquals("すべて再送", dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).text.toString())
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick()
+            until { runBlocking { store.items().single().failure == null } }
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
     fun `a queued photo shows waiting rather than selected`() {
         runBlocking {
             store.remove(item.clientUploadId)
