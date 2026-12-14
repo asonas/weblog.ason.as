@@ -36,6 +36,7 @@
     <string name="pairing_scan_failed">カメラを起動できませんでした。通信とGoogle Play開発者サービスを確認して再度お試しいただくか、コードを手入力してください。</string>
     <string name="pairing_connecting">接続しています…</string>
     <string name="cancel">キャンセル</string>
+    <string name="pairing_title">接続設定</string>
     <string name="connect">接続</string>
     <string name="reconnect">接続し直す</string>
     <string name="connect_hint">未接続です。接続すると写真を送れます。</string>

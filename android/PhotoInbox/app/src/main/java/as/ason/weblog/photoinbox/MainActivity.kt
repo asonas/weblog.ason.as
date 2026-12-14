@@ -259,9 +259,9 @@ class MainActivity : ComponentActivity() {
         val dialogBinding = DialogPairingBinding.inflate(LayoutInflater.from(this))
         val credentials = Credentials(this)
         val connected = credentials.loadToken() != null
-        dialogBinding.pairingStatus.setText(if (connected) R.string.connected else R.string.not_connected)
+        dialogBinding.pairingStatus.text = getString(if (connected) R.string.connected else R.string.not_connected) + "（${UploadWorker.API_BASE_URL.toHttpUrl().host}）"
         val dialog = AlertDialog.Builder(this)
-            .setTitle(UploadWorker.API_BASE_URL.removeSuffix("/"))
+            .setTitle(R.string.pairing_title)
             .setView(dialogBinding.root)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(if (connected) R.string.reconnect else R.string.connect, null)

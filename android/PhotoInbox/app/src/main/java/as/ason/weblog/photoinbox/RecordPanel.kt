@@ -50,7 +50,7 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
     private val store = LocationLogStore.shared(activity)
     private val toggle = Button(activity)
     private val shareButton = Button(activity).apply { text = "書き出す" }
-    private val endButton = Button(activity).apply { text = "記録を終了" }
+    private val endButton = Button(activity).apply { text = "記録を停止" }
     private val deleteButton = Button(activity).apply { text = "削除" }
     private val status = TextView(activity).apply { setTextColor(Color.WHITE) }
     private val permissionButton = Button(activity).apply { text = "設定を開く"; visibility = View.GONE; setOnClickListener { activity.openAppSettings() } }
@@ -100,7 +100,7 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
         shareButton.setOnClickListener { share() }
         endButton.setOnClickListener { stop() }
         deleteButton.setOnClickListener {
-            AlertDialog.Builder(activity).setMessage("この日の記録を削除しますか？").setNegativeButton("キャンセル", null)
+            AlertDialog.Builder(activity).setMessage("この日の記録を削除しますか？\n元に戻せません。この端末内のみの記録です。").setNegativeButton("キャンセル", null)
                 .setPositiveButton("削除") { _, _ ->
                     store.delete(dayKey())
                     File(activity.cacheDir, SHARE_DIRECTORY).listFiles()?.filter { it.name.startsWith(dayKey()) }?.forEach { it.delete() }

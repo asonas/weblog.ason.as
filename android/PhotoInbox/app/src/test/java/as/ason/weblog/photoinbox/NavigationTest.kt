@@ -118,6 +118,22 @@ class NavigationTest {
     }
 
     @Test
+    fun `deleting a day warns that it cannot be undone and stopping uses one word`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val record = (root(activity).getChildAt(0) as ViewGroup).getChildAt(2) as RecordPanel
+            assertNotNull(button(record, "記録を停止"))
+            assertNull(find(record) { it is Button && it.text.toString() == "記録を終了" })
+
+            button(record, "削除").performClick()
+
+            val message = shadowOf(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()).message.toString()
+            assertEquals("この日の記録を削除しますか？\n元に戻せません。この端末内のみの記録です。", message)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
     fun `the record list is not rebuilt when nothing it shows has changed`() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
         try {

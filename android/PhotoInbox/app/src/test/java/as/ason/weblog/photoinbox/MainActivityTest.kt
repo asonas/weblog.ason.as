@@ -209,6 +209,7 @@ class MainActivityTest {
             assertEquals(false, activity.findViewById<Button>(R.id.sendButton).isEnabled)
             activity.findViewById<Button>(R.id.settingsButton).performClick()
             assertEquals("接続", ShadowAlertDialog.getLatestAlertDialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).text.toString())
+            assertEquals("接続設定", shadowOf(ShadowAlertDialog.getLatestAlertDialog()).title.toString())
         } finally { controller.pause().stop().destroy() }
     }
 
