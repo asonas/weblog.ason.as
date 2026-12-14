@@ -281,6 +281,38 @@ class WebmentionSitePublisherTest < Minitest::Test
     assert_equal "2026-09-01T00:00:00Z", data.fetch("datePublished")
   end
 
+  def test_metadata_does_not_expose_spoiler_text
+    now = Time.iso8601("2026-09-01T00:00:00Z")
+    page = WeblogAuthoring::ArticleDocument.new(
+      id: "spoiler", page_type: "named", name: "Spoiler", title: nil,
+      status: "published", created_at: now, updated_at: now, published_at: now,
+      path: Pathname("content/pages/spoiler.md"),
+      body: "前置き ||犯人は執事|| 後書き\n\n||\n隠した段落\n||", links: []
+    )
+    outbox = { "id" => "spoiler", "page_id" => page.id, "payload" => { "source_url" => "https://weblog.ason.as/Spoiler" } }
+    services = Services.new
+    WeblogAuthoring::WebmentionSitePublisher.new(
+      database: Database.new(page:, outbox:), s3_client: services, sqs_client: services,
+      site_bucket: "site", delivery_queue_url: "queue", sender_enabled: false
+    ).publish(outbox)
+
+    html = services.puts.fetch(0).fetch(:body)
+    head = REXML::Document.new(html[/<head>.*<\/head>/m]).root
+    json = JSON.parse(html[%r{<script type="application/ld\+json">(.*?)</script>}m, 1])
+    descriptions = [
+      head.elements["meta[@name='description']"].attributes["content"],
+      head.elements["meta[@property='og:description']"].attributes["content"],
+      json.fetch("description"),
+    ]
+    descriptions.each do |description|
+      assert_includes description, "前置き"
+      refute_includes description, "犯人"
+      refute_includes description, "隠した"
+      refute_includes description, "クリックして表示"
+    end
+    assert_includes html, "犯人は執事", "the article body itself keeps the hidden text for the reader to reveal"
+  end
+
   def test_public_article_resolves_existing_and_missing_wiki_links
     now = Time.iso8601("2026-09-01T00:00:00Z")
     page = WeblogAuthoring::ArticleDocument.new(
