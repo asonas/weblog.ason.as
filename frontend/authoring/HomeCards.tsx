@@ -35,10 +35,7 @@ export function HomeCards({ entries }: { entries: HomePage[] }) {
         {entries.map((page) => {
           return (
             <article className="cf-card" key={page.id}>
-              <a
-                href={`/${encodeURIComponent(page.route)}`}
-                aria-label={`${page.is_diary ? "日記" : "記事"}：${page.title}${page.image_url ? "" : "。カバー画像なし"}`}
-              >
+              <a href={`/${encodeURIComponent(page.route)}`}>
                 <div className="cf-media">
                   {page.image_url ? (
                     <CoverPhoto url={page.image_url} />

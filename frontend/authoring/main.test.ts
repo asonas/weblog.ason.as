@@ -377,8 +377,15 @@ test("replaces card windows on explicit navigation and ignores an obsolete month
       ),
     );
     assert.equal(requests.length, 1);
-    assert.ok(
-      container.querySelector('.cf-card a[aria-label$="カバー画像なし"]'),
+    assert.ok(container.querySelector(".cf-card .generated-cover"));
+    // The card is named by what it says, not by a label that hides the excerpt.
+    const card = container.querySelector(".cf-card a");
+    assert.equal(card?.getAttribute("aria-label"), null);
+    assert.match(card?.textContent ?? "", /最新の記事/);
+    assert.equal(
+      container.querySelector(".card-home__month"),
+      null,
+      "the newest page has no way back to offer",
     );
     const older = Array.from(container.querySelectorAll("button")).find(
       (button) => button.textContent?.includes("古い投稿"),
@@ -390,6 +397,11 @@ test("replaces card windows on explicit navigation and ignores an obsolete month
       "古い記事",
     );
     assert.equal(container.querySelectorAll(".cf-card").length, 1);
+    assert.equal(
+      container.querySelector(".card-home__month a")?.textContent,
+      "最新に戻る",
+      "an older page can return to the newest",
+    );
     const august = container.querySelector<HTMLAnchorElement>(
       '[aria-label="2026年8月の記事"]',
     );

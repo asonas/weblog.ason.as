@@ -438,12 +438,3 @@ html[data-header-scrolled="true"] .card-home__about {
     width: 44px;
   }
 }
-@media (max-width: 340px) {
-  .card-home .atlas-header .header-action,
-  .card-home .card-home__about,
-  .card-home .atlas-header__search .site-search__mobile-button {
-    min-width: 36px;
-    width: 36px;
-    inline-size: 36px;
-  }
-}

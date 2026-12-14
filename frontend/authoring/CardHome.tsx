@@ -63,6 +63,7 @@ export function CardHome({
   const contentRef = useRef<HTMLElement | null>(null);
   const shouldFocus = useRef(false);
   const month = query.get("month");
+  const paged = Boolean(query.get("before") || query.get("after"));
   const featured =
     initialPages.find((page) => page.image_url) ?? initialPages[0];
 
@@ -158,9 +159,9 @@ export function CardHome({
         aria-label="新しい順の日記と記事"
         aria-busy={isLoading}
       >
-        {month && (
+        {(month || paged) && (
           <div className="card-home__month">
-            <h2>{month.replace(/^(\d{4})-0?(\d+)$/, "$1年$2月")}</h2>
+            {month && <h2>{month.replace(/^(\d{4})-0?(\d+)$/, "$1年$2月")}</h2>}
             <a
               href="/"
               onClick={(event) => {
