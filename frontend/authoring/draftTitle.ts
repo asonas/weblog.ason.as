@@ -18,3 +18,16 @@ export function hasCustomDiaryTitle(metadata: DraftMetadata): boolean {
     metadata.title.trim() !== metadata.page_date
   );
 }
+
+// The title becomes the public URL. These are the server's rules
+// (names.rb) that an author can break while typing, worded as in
+// draft_publication.rb, so they show before anything is sent.
+export function titleUrlProblem(title: string): string {
+  const name = title.trim();
+  if (!name) return "タイトルを入力してください。";
+  if (/[?#<>\\\r\n]/.test(name))
+    return "タイトルに ? # < > \\ と改行は使えません。";
+  if (name.includes("[[") || name.includes("]]") || name.startsWith("---"))
+    return "タイトルに「[[」「]]」を含めたり、「---」で始めたりはできません。";
+  return "";
+}

@@ -7,6 +7,7 @@ import {
 import { draftCoverMetadata } from "./draftCoverMetadata";
 import { recoverLegacyFormat } from "./draftFormatRecovery";
 import { mergeLocalDraft } from "./draftLocalMerge";
+import { insertMarkdownBlock } from "./draftMarkdown";
 import {
   type DraftPieces,
   type PieceStructure,
@@ -20,6 +21,10 @@ export const DRAFT_BODY_LIMIT = 512 * 1024;
 const LOCAL_ORIGIN = "local-input";
 const REMOTE_ORIGIN = "server";
 const UPLOAD_CHUNK_BYTES = 256 * 1024;
+const OFFLINE_MESSAGE = "通信できません。本文を保持して再接続を待っています。";
+const LOGIN_MESSAGE =
+  "ログインが切れました。本文は端末に保存しています。ログインし直すとサーバーへの保存を再開します。";
+const RESEND_MESSAGE = "サーバーへの保存をやり直しています。";
 export type DraftMetadata = {
   title: string;
   page_type: string;
@@ -73,6 +78,12 @@ type Page = {
   cursor: number;
   updates: { sequence: number; digest: string; data: string }[];
   checkpoint?: CheckpointChunk;
+  published?: boolean;
+};
+export type UploadAnchor = {
+  at: Y.RelativePosition;
+  through?: Y.RelativePosition;
+  selected?: string;
 };
 type Receipt = {
   update_id: string;
@@ -309,7 +320,7 @@ export async function readLocalDraftSummaries(): Promise<LocalDraftSummary[]> {
   }
 }
 
-class DraftRequestError extends Error {
+export class DraftRequestError extends Error {
   constructor(
     message: string,
     readonly status: number,
@@ -317,6 +328,12 @@ class DraftRequestError extends Error {
     super(message);
   }
 }
+
+// The message tells the author what to change; a new draft would not help.
+class DraftActionError extends Error {}
+
+// The draft API answers 401 and 403 only for the login and its CSRF token.
+export class DraftLoginError extends DraftRequestError {}
 
 export class DraftSession extends EventTarget {
   legacyRecovery?: SavedDraft["legacyRecovery"];
@@ -374,15 +391,26 @@ export class DraftSession extends EventTarget {
   private isSyncing = false;
   isPublishing = false;
   publicationStatus = "";
+  published = false;
   pendingPublication?: PublicationRequest;
   private isClosed = false;
   private isComposing = false;
   private isBackgroundPaused = false;
+  private recoverableError = "";
   private retryCount = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private continuousTimer?: ReturnType<typeof setTimeout>;
   private retryTimer?: ReturnType<typeof setTimeout>;
   private pollTimer?: ReturnType<typeof setInterval>;
+
+  // Saving stopped for a reason that neither waiting nor an edit removes.
+  get needsRecovery() {
+    return this.error !== "" && this.error === this.recoverableError;
+  }
+
+  get needsLogin() {
+    return this.error === LOGIN_MESSAGE;
+  }
 
   private readonly refresh = () => {
     if (document.visibilityState === "visible" && !this.isBackgroundPaused)
@@ -533,6 +561,10 @@ export class DraftSession extends EventTarget {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
+      // The token comes from the login check, which fails while offline.
+      const token = await this.csrf().catch(() => {
+        throw new DraftRequestError(OFFLINE_MESSAGE, 0);
+      });
       const response = await fetch(
         `/api/authoring/drafts/${encodeURIComponent(this.id)}${suffix}`,
         {
@@ -542,11 +574,13 @@ export class DraftSession extends EventTarget {
           signal: controller.signal,
           headers: {
             "Content-Type": "application/json",
-            "X-CSRF-Token": await this.csrf(),
+            "X-CSRF-Token": token,
           },
           body: payload === undefined ? undefined : JSON.stringify(payload),
         },
       );
+      if (response.status === 401 || response.status === 403)
+        throw new DraftLoginError(LOGIN_MESSAGE, response.status);
       if (!response.ok) {
         const result = await response.json().catch(() => ({}));
         throw new DraftRequestError(
@@ -559,10 +593,7 @@ export class DraftSession extends EventTarget {
       if (error instanceof DraftRequestError) throw error;
       if (!(error instanceof TypeError) && !controller.signal.aborted)
         throw error;
-      throw new DraftRequestError(
-        "通信できません。本文を保持して再接続を待っています。",
-        0,
-      );
+      throw new DraftRequestError(OFFLINE_MESSAGE, 0);
     } finally {
       clearTimeout(timeout);
     }
@@ -577,6 +608,7 @@ export class DraftSession extends EventTarget {
         generation: "1",
         format: "auto",
         cursor: String(this.cursor),
+        include_state: "1",
       });
       if (through !== undefined) query.set("through", String(through));
       if (checkpoint) {
@@ -605,6 +637,7 @@ export class DraftSession extends EventTarget {
         throw new Error("保存形式が対応していません。本文を退避してください。");
       if (this.isComposing || this.isClosed) return;
       through = page.through;
+      if (page.published) this.published = true;
       if (page.format === "pieces" && page.structure) {
         const recovered = recoverLegacyFormat(this.snapshot());
         if (
@@ -1005,6 +1038,62 @@ export class DraftSession extends EventTarget {
     }, LOCAL_ORIGIN);
   }
 
+  // Uploads finish while the author types on, so they insert at a place that
+  // moves with the text instead of at a fixed offset. A selection is removed
+  // only when an upload arrives and only if it is unchanged, so a failed
+  // upload or an edit inside it keeps the text. Its ends stick to the
+  // selected characters, so text typed beside it stays.
+  anchorAt(start: number, end = start): UploadAnchor {
+    if (start === end)
+      return {
+        at: Y.createRelativePositionFromTypeIndex(this.body, start, -1),
+      };
+    return {
+      at: Y.createRelativePositionFromTypeIndex(this.body, start),
+      through: Y.createRelativePositionFromTypeIndex(this.body, end, -1),
+      selected: this.body.toString().slice(start, end),
+    };
+  }
+
+  insertBlock(
+    anchor: UploadAnchor,
+    markdown: string,
+  ): UploadAnchor | undefined {
+    if (this.isPublishing) return;
+    const at = Y.createAbsolutePositionFromRelativePosition(
+      anchor.at,
+      this.doc,
+    );
+    const text = at?.type;
+    if (!at || !(text instanceof Y.Text)) return;
+    if (
+      this.pieces &&
+      !this.pieces.local.piece_ids.some(
+        (id) => this.doc.getText(`piece:${id}`) === text,
+      )
+    )
+      return;
+    const through =
+      anchor.through &&
+      Y.createAbsolutePositionFromRelativePosition(anchor.through, this.doc);
+    const end =
+      through?.type === text ? Math.max(at.index, through.index) : at.index;
+    const current = text.toString();
+    const replace = current.slice(at.index, end) === (anchor.selected ?? "");
+    const index = replace ? at.index : end;
+    const removed = replace ? end - at.index : 0;
+    const body = current.slice(0, index) + current.slice(index + removed);
+    const next = insertMarkdownBlock(body, index, index, markdown);
+    this.doc.transact(() => {
+      if (removed) text.delete(index, removed);
+      text.insert(
+        index,
+        next.body.slice(index, next.body.length - body.length + index),
+      );
+    }, LOCAL_ORIGIN);
+    return { at: Y.createRelativePositionFromTypeIndex(text, next.caret, -1) };
+  }
+
   setMetadata(values: Partial<DraftMetadata>) {
     if (this.isPublishing) return;
     if (
@@ -1107,11 +1196,13 @@ export class DraftSession extends EventTarget {
         this.persistedRevision = revision;
         if (revision === this.revision) this.localStatus = "端末に保存済み";
       })
-      .catch((error: unknown) => {
+      .catch(() => {
         this.localStatus = "端末に保存できません。本文を退避してください";
-        this.error =
-          error instanceof Error ? error.message : "端末内保存に失敗しました";
-        throw error;
+        const failure = new DraftActionError(
+          "端末に保存できません。記事の設定からMarkdownをダウンロードして本文を退避してください。",
+        );
+        this.error = failure.message;
+        throw failure;
       })
       .finally(() => this.emit());
     return this.writes;
@@ -1276,6 +1367,7 @@ export class DraftSession extends EventTarget {
       this.emit();
       this.pendingPublication = undefined;
       sessionStorage.removeItem(`draft-publication:${this.id}`);
+      return accepted.status;
     } catch (error) {
       if (error instanceof DraftRequestError && error.status === 409) {
         this.pendingPublication = undefined;
@@ -1301,7 +1393,7 @@ export class DraftSession extends EventTarget {
       await this.writes;
       if (this.persistedRevision !== this.revision) return;
       if (new TextEncoder().encode(this.markdown).length > DRAFT_BODY_LIMIT)
-        throw new Error(
+        throw new DraftActionError(
           "本文が512 KiBを超えています。端末内には保持していますが、サーバーへは保存できません。",
         );
       if (!this.flight) await this.catchUp(true);
@@ -1407,8 +1499,21 @@ export class DraftSession extends EventTarget {
           ) {
             this.flight = undefined;
             await this.persist();
-            throw new Error(
+            throw new DraftActionError(
               "カバー設定を保存できません。カバー設定で「自動」「なし」、またはアップロード済みの画像を選んでください。本文は端末に保持しています。",
+            );
+          }
+          // The route check rejects the transaction before recording the update.
+          if (
+            error instanceof DraftRequestError &&
+            error.status === 409 &&
+            (error.message === "このURLは別の記事で使用中です。" ||
+              error.message === "このURLは別の下書きが予約しています。")
+          ) {
+            this.flight = undefined;
+            await this.persist();
+            throw new DraftActionError(
+              `${error.message}タイトルを変えると保存を再開します。本文は端末に保持しています。`,
             );
           }
           // Metadata validation rejects the transaction before recording the update.
@@ -1463,8 +1568,21 @@ export class DraftSession extends EventTarget {
           error.status === 429 ||
           (error.status === 404 &&
             error.message === "Upload manifest not found") ||
+          // Another save reached the server first and this one was rolled
+          // back, so the same update can be sent again.
+          (error.status === 409 &&
+            error.message === "Draft changed; retry this update") ||
           error.status >= 500);
+      // Those two are protocol words, not text for the author.
+      if (isTransient && (error.status === 404 || error.status === 409))
+        this.error = RESEND_MESSAGE;
       this.isBackgroundPaused = !isTransient;
+      this.recoverableError =
+        isTransient ||
+        error instanceof DraftActionError ||
+        error instanceof DraftLoginError
+          ? ""
+          : this.error;
       if (isTransient && !this.isClosed) {
         const delay = Math.min(
           30_000,

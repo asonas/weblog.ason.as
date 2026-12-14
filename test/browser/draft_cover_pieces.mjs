@@ -111,7 +111,8 @@ try {
   const fifth = page.getByRole("textbox", { name: "5番目のかけら", exact: true });
   await fifth.waitFor();
   assert.equal(await fifth.inputValue(), "");
-  assert.equal(await fifth.evaluate(field => document.activeElement === field && field.selectionStart === 0), true);
+  // The editor focuses the new piece on the next frame, after it appears.
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "5番目のかけら" && document.activeElement.selectionStart === 0);
   await page.keyboard.insertText("プラスで追加したかけら");
   assert.equal(await third.inputValue(), "3番目のかけらの加筆");
   await page.waitForFunction(() => document.querySelector(".draft-editor__sync-status")?.textContent.includes("サーバーに保存済み"));

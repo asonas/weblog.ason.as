@@ -38,6 +38,12 @@ export function markdownKeyEdit(
           : Math.min(lineEnd, target + 2);
       return { value, selectionStart: caret, selectionEnd: caret };
     }
+    // Elsewhere Tab leaves the text, so the keyboard can reach the controls.
+    if (
+      !/^\s*(?:[-+*]|\d+\.)(?:\s|$)/.test(line) &&
+      !value.slice(start, end).replace(/\n$/, "").includes("\n")
+    )
+      return null;
     const lastSelectedCharacter =
       end > start && value[end - 1] === "\n" ? end - 2 : end - 1;
     const lastLineStart =

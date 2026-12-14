@@ -32,12 +32,18 @@ export function pieceContent(doc: Y.Doc, structure: PieceStructure) {
   };
 }
 
-export function pieceMarkdown(doc: Y.Doc, structure: PieceStructure): string {
-  const content = pieceContent(doc, structure);
-  const body = content.pieces.map((piece) => piece.body).join("\n\n---\n\n");
-  return [body, content.tags.map((tag) => `[[${tag}]]`).join(" ")]
+export function joinPieces(bodies: string[], tags: string[]): string {
+  return [bodies.join("\n\n---\n\n"), tags.map((tag) => `[[${tag}]]`).join(" ")]
     .filter(Boolean)
     .join("\n\n");
+}
+
+export function pieceMarkdown(doc: Y.Doc, structure: PieceStructure): string {
+  const content = pieceContent(doc, structure);
+  return joinPieces(
+    content.pieces.map((piece) => piece.body),
+    content.tags,
+  );
 }
 
 export function receiveStructure(

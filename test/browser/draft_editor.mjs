@@ -51,7 +51,32 @@ try {
   await until(async () => (await missingArticle.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));
   await missingArticle.reload();
   await until(async () => await missingArticle.getByLabel("タイトル", { exact: true }).inputValue() === "書き換えたタイトル");
+  const savedArticleUrl = missingArticle.url();
   await missingArticle.close();
+
+  // Opening can fail with nothing on the device. The editor says why and offers a way on.
+  const unsavedPage = await browser.newPage();
+  await unsavedPage.goto("http://127.0.0.1:15182/draft-editor");
+  await unsavedPage.waitForURL("**/draft-editor?id=**");
+  const unsavedId = new URL(unsavedPage.url()).searchParams.get("id");
+  await unsavedPage.reload();
+  const unsavedAlert = unsavedPage.locator(".draft-editor__status > [role=alert]");
+  await until(async () => (await unsavedAlert.textContent()).includes("この下書きはサーバーにありません"));
+  assert.equal(await unsavedPage.getByRole("button", { name: "再読み込み", exact: true }).count(), 1);
+  await unsavedPage.getByRole("link", { name: "新しく書く", exact: true }).click();
+  await unsavedPage.waitForURL((url) => url.searchParams.has("id") && url.searchParams.get("id") !== unsavedId);
+  await until(async () => await unsavedPage.getByLabel("タイトル", { exact: true }).isEnabled());
+  await unsavedPage.close();
+  const unreachableContext = await browser.newContext();
+  const unreachablePage = await unreachableContext.newPage();
+  await unreachablePage.route("**/api/authoring/drafts/**", (route) => route.abort("internetdisconnected"));
+  await unreachablePage.goto(savedArticleUrl);
+  await until(async () =>
+    (await unreachablePage.locator(".draft-editor__status > [role=alert]").textContent()).includes("通信できないため下書きを読み込めませんでした"));
+  await unreachablePage.unroute("**/api/authoring/drafts/**");
+  await unreachablePage.getByRole("button", { name: "再読み込み", exact: true }).click();
+  await until(async () => await unreachablePage.getByLabel("タイトル", { exact: true }).inputValue() === "書き換えたタイトル");
+  await unreachableContext.close();
   const page = await browser.newPage();
   await page.route(/\/assets\/.*\.webp$/, (route) => route.fulfill({
     path: "test/fixtures/article_comparison/assets/rubykaigi-follow-up.webp",
@@ -233,10 +258,14 @@ try {
   await body.fill("前の行\n[[公");
   await wikiSuggestions.waitFor();
   await body.press("ArrowUp");
-  assert.ok(
-    (await body.evaluate((field) => field.selectionStart)) <
-      "前の行\n[[公".indexOf("[["),
-    "Arrow keys must retain native textarea cursor movement",
+  assert.equal(
+    await body.evaluate((field) => field.selectionStart),
+    "前の行\n[[公".length,
+    "Arrow keys move through open suggestions instead of the text",
+  );
+  assert.equal(
+    await wikiSuggestions.getByRole("option").last().getAttribute("aria-selected"),
+    "true",
   );
   await body.fill("[[公");
   await wikiSuggestions.waitFor();
@@ -274,11 +303,13 @@ try {
     }),
     true,
   );
-  assert.equal(
-    await raindropCard.evaluate(
-      (card) => getComputedStyle(card).backgroundColor === "rgb(255, 255, 255)",
-    ),
-    true,
+  // DESIGN.md: cards are Bone on the Parchment column (authoringTheme.css).
+  assert.deepEqual(
+    await raindropCard.evaluate((card) => [
+      getComputedStyle(card).backgroundColor,
+      getComputedStyle(card.closest(".draft-inbox__column")).backgroundColor,
+    ]),
+    ["rgb(242, 241, 237)", "rgb(247, 247, 244)"],
   );
   assert.equal(await page.getByLabel("日記の日付（URL）").count(), 0);
   const coverButton = page.getByRole("button", { name: "記事の設定", exact: true });
@@ -294,9 +325,9 @@ try {
     await page.getByRole("button", { name: "サーバー保存を再試行" }).count(),
     0,
   );
-  assert.equal(
-    await page.locator(".draft-editor__sync-status [title='端末に保存済み']").count(),
-    1,
+  // The device state passes through 端末に保存中 on each write.
+  await until(async () =>
+    (await page.locator(".draft-editor__sync-status [title='端末に保存済み']").count()) === 1,
   );
   assert.equal(
     await page
@@ -310,6 +341,10 @@ try {
       .count(),
     1,
   );
+  // The state is named in text, not only by the icon's colour.
+  const serverLabel = page.locator(".draft-editor__status-icon[data-kind='server'] .draft-editor__status-label");
+  assert.ok(await serverLabel.isVisible());
+  assert.ok(["未送信", "保存中"].includes(await serverLabel.textContent()));
   const photoColumn = inbox.getByRole("region", { name: "写真" });
   assert.ok(
     await photoColumn.locator("ol").evaluate((list) => list.scrollHeight > list.clientHeight),
@@ -380,7 +415,8 @@ end
     (await preview.locator(".article-reading-header h1").textContent()) ===
     "作業版の表示確認",
   );
-  assert.equal(await preview.locator("table").count(), 1);
+  // The body reaches the preview once typing pauses.
+  await until(async () => (await preview.locator("table").count()) === 1);
   assert.equal(
     await preview.locator("pre .hljs-keyword").first().textContent(),
     "class",
@@ -598,16 +634,32 @@ end
   await until(() => failedDuringDeploy);
   await until(async () => (await page.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));
 
+  // Two devices saving at once: the loser is rolled back and sent again by itself.
+  let racedSaves = 0;
+  await page.route("**/uploads/*/commit", async (route) => {
+    racedSaves++;
+    await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "Draft changed; retry this update" }) });
+  }, { times: 1 });
+  await body.fill("同時の保存に負けても自動で送り直す本文");
+  await until(() => racedSaves === 1);
+  await until(async () => (await page.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));
+  assert.equal(await page.locator(".draft-editor__status > [role=alert]").textContent(), "");
+
   let unauthorizedSends = 0;
   await page.route("**/uploads/*/commit", async (route) => {
     unauthorizedSends++;
-    await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "ログインが必要です" }) });
+    await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "GitHub login is required" }) });
   });
   await body.fill("ログイン切れでも保持する本文");
-  await until(async () => (await page.locator(".draft-editor__status > [role=alert]").textContent()).includes("ログインが必要"));
+  await until(async () => (await page.locator(".draft-editor__status > [role=alert]").textContent()).includes("ログインが切れました"));
   await setTimeout(2200);
   assert.equal(unauthorizedSends, 1);
   assert.equal(await body.inputValue(), "ログイン切れでも保持する本文");
+  // A lost login is not a broken draft: it offers a login that returns here, not a copy.
+  const relogin = page.getByRole("link", { name: "ログインし直す" });
+  const here = new URL(page.url());
+  assert.equal(await relogin.getAttribute("href"), `/api/auth/github?return_to=${encodeURIComponent(here.pathname + here.search)}`);
+  assert.equal(await page.getByRole("button", { name: "内容を新しい下書きへ復旧" }).count(), 0);
   await page.unroute("**/uploads/*/commit");
   await page.getByRole("button", { name: "サーバー保存を再試行" }).click();
   await until(async () => (await page.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));
@@ -618,6 +670,8 @@ end
   await remotePage.getByRole("textbox", { name: "本文", exact: true }).fill("別端末からの追記");
   await until(async () => (await remotePage.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));
   await page.bringToFront();
+  // Headless Chrome keeps every page focused, so bringToFront sends no focus event.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await until(async () => await body.inputValue() === "別端末からの追記");
   await body.evaluate((field) => {
     field.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
@@ -820,60 +874,6 @@ end
   await until(async () => await storageRecoveredPage.getByRole("textbox", { name: "本文", exact: true }).inputValue() === retainedText);
   await storageRecoveredContext.close();
 
-  const recoveryContext = await browser.newContext();
-  const recoveryPage = await recoveryContext.newPage();
-  await recoveryPage.goto("http://127.0.0.1:15182/draft-editor");
-  const recoveryBody = recoveryPage.getByRole("textbox", {
-    name: "本文",
-    exact: true,
-  });
-  await recoveryBody.fill("復旧前に保存された本文");
-  await until(async () =>
-    (await recoveryPage.locator(".draft-editor__sync-status").textContent()).includes(
-      "サーバーに保存済み",
-    ),
-  );
-  const previousGenerationUrl = recoveryPage.url();
-  await recoveryPage.route("**/api/authoring/drafts/**", (route) =>
-    route.abort("internetdisconnected"),
-  );
-  await recoveryBody.fill("破損を避けて新しい下書きへ復旧する本文");
-  await until(async () =>
-    (await recoveryPage.locator(".draft-editor__status > [role=alert]").textContent()).includes("通信できません"),
-  );
-  await recoveryPage
-    .getByRole("button", { name: "内容を新しい下書きへ復旧" })
-    .click();
-  await until(async () =>
-    (await recoveryBody.inputValue()) ===
-    "破損を避けて新しい下書きへ復旧する本文",
-  );
-  assert.notEqual(recoveryPage.url(), previousGenerationUrl);
-  assert.ok(!new URL(recoveryPage.url()).searchParams.has("recovery"));
-  await recoveryPage.unroute("**/api/authoring/drafts/**");
-  await recoveryPage.evaluate(() => window.dispatchEvent(new Event("online")));
-  await until(async () =>
-    (await recoveryPage.locator(".draft-editor__sync-status").textContent()).includes(
-      "サーバーに保存済み",
-    ),
-  );
-  const recoveredGenerationUrl = recoveryPage.url();
-  const generationCheck = await browser.newContext();
-  const oldGeneration = await generationCheck.newPage();
-  await oldGeneration.goto(previousGenerationUrl);
-  await until(async () =>
-    (await oldGeneration.getByRole("textbox", { name: "本文", exact: true }).inputValue()) ===
-    "復旧前に保存された本文",
-  );
-  const newGeneration = await generationCheck.newPage();
-  await newGeneration.goto(recoveredGenerationUrl);
-  await until(async () =>
-    (await newGeneration.getByRole("textbox", { name: "本文", exact: true }).inputValue()) ===
-    "破損を避けて新しい下書きへ復旧する本文",
-  );
-  await generationCheck.close();
-  await recoveryContext.close();
-
   await body.fill("あ".repeat(174_763));
   await until(async () => (await page.locator(".draft-editor__status > [role=alert]").textContent()).includes("512 KiB"));
   assert.equal((await body.inputValue()).length, 174_763);
@@ -912,6 +912,13 @@ end
   assert.ok((await (await fetch(readerUrl)).text()).includes("読者向けの内容"));
   assert.ok((await (await fetch("http://127.0.0.1:18082/feed.xml")).text()).includes(`urn:uuid:${publicationId}`));
   assert.equal((await fetch(`http://127.0.0.1:18082/api/search?q=${encodeURIComponent("読者")}`)).status, 200);
+  // The public page's edit link carries no state; the editor learns it from the draft.
+  const statelessPage = await browser.newPage();
+  await statelessPage.goto(`http://127.0.0.1:15182/draft-editor?id=${publicationId}`);
+  await statelessPage.getByRole("button", { name: "更新する", exact: true }).waitFor();
+  await statelessPage.getByRole("button", { name: "記事の設定", exact: true }).click();
+  assert.equal(await statelessPage.getByRole("button", { name: "未公開の下書きを削除" }).count(), 0);
+  await statelessPage.close();
   await publicationPage.goto(`http://127.0.0.1:15182/draft-editor?id=${publicationId}&state=public`);
   await publicationBody.waitFor();
   await publicationBody.fill("まだ見せない追記");
@@ -949,6 +956,11 @@ end
   await publicationPage.goto(`http://127.0.0.1:15182/draft-editor?id=${publicationId}&state=public`);
   await publicationBody.waitFor();
   assert.ok((await (await fetch(readerUrl)).text()).includes("別のタブで追記した内容"));
+  // Nothing to update: the editor says so instead of leaving for the list.
+  await publicationPage.getByRole("button", { name: "更新する", exact: true }).click();
+  await publicationPage.getByRole("heading", { name: "公開版と同じ内容です" }).waitFor();
+  assert.ok(new URL(publicationPage.url()).pathname === "/draft-editor");
+  await publicationPage.getByRole("button", { name: "エディタに戻る", exact: true }).click();
   await concurrentContext.close();
   const referencePage = await browser.newPage();
   await referencePage.goto("http://127.0.0.1:15182/draft-editor");
@@ -963,6 +975,16 @@ end
   await referenceBody.fill("非公開で編集中の参照元");
   await until(async () => (await referencePage.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));
   await publicationPage.getByLabel("タイトル", { exact: true }).fill("名前変更した記事");
+  // Only a publish that moves the public URL asks first, and it says what moves.
+  const renameQuestion = publicationPage.waitForEvent("dialog");
+  await publicationPage.getByRole("button", { name: "更新する", exact: true }).click();
+  const declinedRename = await renameQuestion;
+  assert.match(declinedRename.message(), /\/確認して公開する記事 から \/名前変更した記事 に変わります/);
+  assert.match(declinedRename.message(), /公開済みの記事1件/);
+  await declinedRename.dismiss();
+  await until(async () => await publicationPage.getByRole("button", { name: "更新する", exact: true }).isEnabled());
+  assert.equal((await fetch(`http://127.0.0.1:18082/${encodeURIComponent("確認して公開する記事")}`, { redirect: "manual" })).status, 200);
+  publicationPage.once("dialog", (dialog) => dialog.accept());
   await publicationPage.getByRole("button", { name: "更新する", exact: true }).click();
   await publicationPage.waitForURL("**/authoring/articles");
   await publicationPage.goto(`http://127.0.0.1:15182/draft-editor?id=${publicationId}&state=public`);
@@ -976,12 +998,25 @@ end
   assert.ok(publicReference.includes("名前変更した記事"));
   assert.ok(!publicReference.includes("非公開で編集中"));
   assert.equal(await referenceBody.inputValue(), "非公開で編集中の参照元");
+  const publicationAlert = publicationPage.locator(".draft-editor__status > [role=alert]");
+  await publicationPage.getByLabel("タイトル", { exact: true }).fill("名前変更の参照元");
+  await until(async () => (await publicationAlert.textContent()).includes("別の記事で使用中"));
+  await publicationBody.fill("URLの衝突中に書いた本文");
+  await publicationPage.getByLabel("タイトル", { exact: true }).fill("衝突を避けたタイトル");
+  await until(async () => (await publicationPage.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));
+  assert.equal(await publicationAlert.textContent(), "");
+  const collisionCheck = await browser.newContext();
+  const collisionPage = await collisionCheck.newPage();
+  await collisionPage.goto(publicationPage.url());
+  await until(async () => await collisionPage.getByLabel("タイトル", { exact: true }).inputValue() === "衝突を避けたタイトル");
+  assert.equal(await collisionPage.getByRole("textbox", { name: "本文", exact: true }).inputValue(), "URLの衝突中に書いた本文");
+  await collisionCheck.close();
   await referencePage.close();
   await publicationPage.close();
   assert.deepEqual(errors, []);
   console.log(process.argv.includes("--publication-only")
     ? "PASS: publication acceptance, lost response retry, concurrent edit rejection, update, rename & public isolation"
-    : "PASS: reopen, shared public preview wide/narrow/offline, Undo/Redo, API-offline reload/reconnect, lost response retry, deployment failure recovery, remote refresh, continuous-input save, metadata conflicts/reload/choice/send race, independent metadata merge, same-browser offline tabs/reload/conflict/flight handoff, storage quota warning/export/recovery, explicit generation recovery, oversized retention, public isolation");
+    : "PASS: reopen, shared public preview wide/narrow/offline, Undo/Redo, API-offline reload/reconnect, lost response retry, deployment failure recovery, remote refresh, continuous-input save, metadata conflicts/reload/choice/send race, independent metadata merge, same-browser offline tabs/reload/conflict/flight handoff, storage quota warning/export/recovery, oversized retention, public isolation");
 } finally {
   await browser?.close();
   for (const child of children) child.kill("SIGTERM");

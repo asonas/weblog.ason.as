@@ -140,8 +140,134 @@ try {
     await body.inputValue(),
     "![](/assets/uploads/2026/09/dropped-image.webp)\n\n画像の前\n\n![](/assets/uploads/2026/09/dropped-image.webp)\n\n画像の後",
   );
+
+  // Several images: the body stays editable, each finished image is inserted
+  // where the files were dropped, and a failed one does not drop the others.
+  const sequenceId = crypto.randomUUID();
+  await page.request.put(`http://127.0.0.1:15182/api/authoring/drafts/${sequenceId}`, {
+    data: { protocol: 1, generation: 1 },
+  });
+  await page.goto(`http://127.0.0.1:15182/draft-editor?id=${sequenceId}`);
+  await body.fill("前\n\n後");
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  let sequenceUploads = 0;
+  await page.unroute("**/api/uploads");
+  await page.route("**/api/uploads", (route) => {
+    sequenceUploads++;
+    if (sequenceUploads === 2)
+      return route.fulfill({ status: 502, contentType: "text/html", body: "<html>Bad Gateway</html>" });
+    return route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        upload_url: "http://127.0.0.1:15182/test-image-upload",
+        fields: { key: "assets/uploads/2026/09/dropped-image.webp" },
+        public_url: "/assets/uploads/2026/09/dropped-image.webp",
+      }),
+    });
+  });
+  let storageUploads = 0;
+  await page.unroute("**/test-image-upload");
+  await page.route("**/test-image-upload", async (route) => {
+    if (++storageUploads === 1) await held;
+    return route.fulfill({ status: 204 });
+  });
+  await body.evaluate(async (field) => {
+    field.setSelectionRange(1, 1);
+    const blob = await (await fetch("/assets/uploads/drop-source.webp")).blob();
+    const transfer = new DataTransfer();
+    for (const name of ["first.webp", "second.webp", "third.webp"])
+      transfer.items.add(new File([blob], name, { type: "image/webp" }));
+    field.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+  });
+  await until(() => storageUploads === 1);
+  assert.equal(await body.isEditable(), true);
+  await body.evaluate((field) => field.setSelectionRange(field.value.length, field.value.length));
+  await page.keyboard.type("、続きを書く");
+  release();
+  const image = "![](/assets/uploads/2026/09/dropped-image.webp)";
+  await until(async () => (await body.inputValue()) === `前\n\n${image}\n\n${image}\n\n後、続きを書く`);
+  const alert = await page.locator(".draft-editor__status > [role=alert]").textContent();
+  assert.match(alert, /second\.webp: 画像をアップロードできませんでした/);
+  assert.doesNotMatch(alert, /JSON|Unexpected|Failed to fetch/);
+
+  // Selected text is replaced only by an image that arrives; a failed upload keeps it.
+  const selectionId = crypto.randomUUID();
+  await page.request.put(`http://127.0.0.1:15182/api/authoring/drafts/${selectionId}`, {
+    data: { protocol: 1, generation: 1 },
+  });
+  await page.goto(`http://127.0.0.1:15182/draft-editor?id=${selectionId}`);
+  const selected = "残す言葉と置き換える言葉。続き";
+  await body.fill(selected);
+  let refuseUpload = true;
+  await page.unroute("**/api/uploads");
+  await page.route("**/api/uploads", (route) =>
+    refuseUpload
+      ? route.fulfill({ status: 502, contentType: "text/html", body: "<html>Bad Gateway</html>" })
+      : route.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify({
+            upload_url: "http://127.0.0.1:15182/test-image-upload",
+            fields: { key: "assets/uploads/2026/09/dropped-image.webp" },
+            public_url: "/assets/uploads/2026/09/dropped-image.webp",
+          }),
+        }),
+  );
+  await page.unroute("**/test-image-upload");
+  await page.route("**/test-image-upload", (route) => route.fulfill({ status: 204 }));
+  const dropOnSelection = (name) =>
+    body.evaluate(async (field, name) => {
+      field.focus();
+      field.setSelectionRange(5, 12);
+      const blob = await (await fetch("/assets/uploads/drop-source.webp")).blob();
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([blob], name, { type: "image/webp" }));
+      field.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+    }, name);
+  await dropOnSelection("refused.webp");
+  await until(async () =>
+    /refused\.webp: 画像をアップロードできませんでした/.test(
+      (await page.locator(".draft-editor__status > [role=alert]").textContent()) || "",
+    ),
+  );
+  assert.equal(await body.inputValue(), selected);
+  refuseUpload = false;
+  let releaseStorage = () => {};
+  let storageHeld = false;
+  await page.unroute("**/test-image-upload");
+  await page.route("**/test-image-upload", async (route) => {
+    storageHeld = true;
+    await new Promise((resolve) => {
+      releaseStorage = resolve;
+    });
+    return route.fulfill({ status: 204 });
+  });
+  await dropOnSelection("accepted.webp");
+  await until(() => storageHeld);
+  // Text typed right beside the selection while the image uploads stays.
+  await body.evaluate((field) => field.setSelectionRange(5, 5));
+  await page.keyboard.type("前");
+  await body.evaluate((field) => field.setSelectionRange(13, 13));
+  await page.keyboard.type("後");
+  releaseStorage();
+  await until(async () => (await body.inputValue()).includes(image));
+  assert.equal(await body.inputValue(), `残す言葉と前\n\n${image}\n\n後。続き`);
+
+  // A selection edited while the image uploads is kept, and the image follows it.
+  await body.fill(selected);
+  storageHeld = false;
+  await dropOnSelection("edited.webp");
+  await until(() => storageHeld);
+  await body.evaluate((field) => field.setSelectionRange(8, 8));
+  await page.keyboard.type("直");
+  releaseStorage();
+  await until(async () => (await body.inputValue()).includes(image));
+  assert.equal(await body.inputValue(), `残す言葉と置き換直える言葉\n\n${image}\n\n。続き`);
+
   console.log(
-    "PASS: dropped and pasted images upload and insert Markdown at the textarea selection",
+    "PASS: dropped and pasted images upload and insert Markdown at the textarea selection; several images stay editable, insert one by one and survive a failed one; selected text is replaced only by an image that arrives",
   );
 } finally {
   await browser?.close();

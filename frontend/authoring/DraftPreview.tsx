@@ -22,13 +22,6 @@ const READING_PREVIEW_EXTENSIONS = [
 const MEDIA_PATTERN =
   /!\[[^\]]*\]\(|:::video |https?:\/\/(?:www\.)?(?:youtube\.com|youtu\.be|speakerdeck\.com|bsky\.app|x\.com|twitter\.com)\//;
 
-function coverImageUrl(body: string, metadata: DraftMetadata): string | null {
-  if (metadata.cover_mode === "none") return null;
-  if (metadata.cover_mode === "explicit")
-    return metadata.cover_image_url || null;
-  return autoCoverImageUrl(body);
-}
-
 function useOnlineStatus(): boolean {
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   useEffect(() => {
@@ -76,9 +69,15 @@ export function DraftPreview({
       document.body.insertBefore(header, next);
     };
   }, []);
+  const { cover_mode: coverMode, cover_image_url: explicitCover } = metadata;
   const resolvedCoverImageUrl = useMemo(
-    () => coverImageUrl(body, metadata),
-    [body, metadata],
+    () =>
+      coverMode === "none"
+        ? null
+        : coverMode === "explicit"
+          ? explicitCover || null
+          : autoCoverImageUrl(body),
+    [body, coverMode, explicitCover],
   );
   const markdown = useMemo(
     () => new MarkdownManager({ extensions: READING_PREVIEW_EXTENSIONS }),

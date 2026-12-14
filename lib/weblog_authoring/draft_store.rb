@@ -347,6 +347,9 @@ module WeblogAuthoring
       @connect.call do |db|
         current = document(db, id)
         require_content_format!(current, query) unless query["format"] == "auto"
+        # The editor asks: the public page's edit link does not say the article is
+        # published. Other readers compare this response with document().
+        current["published"] = db.query("SELECT 1 FROM #{db.prefix}article_publication_heads WHERE article_id = $1 AND active_id IS NOT NULL", [id]).any? if query["include_state"] == "1"
         high_water = query.key?("through") ? integer(query["through"]) : current.fetch("head")
         raise Error, "Invalid cursor" unless cursor >= 0 && cursor <= high_water && high_water <= current.fetch("head")
         checkpoint = if query.key?("checkpoint_through")
@@ -569,7 +572,7 @@ module WeblogAuthoring
 
     def document(db, id)
       row = db.query("SELECT * FROM #{db.prefix}articles WHERE id = $1", [id]).first
-      raise Error.new("Draft not found", 404) unless row
+      raise Error.new("下書きが見つかりません。削除された可能性があります。", 404) unless row
       { "id" => id, "generation" => row.fetch("generation").to_i, "protocol" => 1, "head" => row.fetch("head").to_i,
         "metadata" => DEFAULT_METADATA.transform_values { |value| { "value" => value, "revision" => 0 } }.merge(JSON.parse(row.fetch("metadata"))), "created_at" => row.fetch("created_at"), "updated_at" => row.fetch("updated_at"), }.merge(content_structure(db, id))
     end

@@ -104,6 +104,8 @@ try {
   await comparison.locator("summary").click();
   await panel.getByRole("button", { name: "本文へリンクを挿入", exact: true }).click();
   assert.equal(await body.inputValue(), `${original}[[以前のキャッシュ設定]]`);
+  // Focus and the caret come back to the body on the next frame; typing before then races it.
+  await until(() => body.evaluate((field) => document.activeElement === field && field.selectionStart === field.value.length));
 
   await body.fill("Cloud Flareを使った。\n---\n別のかけら。\n𠮷野でCloud Flareを使った。");
   const secondBody = page.getByRole("textbox", { name: "2番目のかけら", exact: true });

@@ -18,7 +18,6 @@ import { DraftPreview } from "./DraftPreview";
 import { DraftSuggestions } from "./DraftSuggestions";
 import { takeDraftInitialBody } from "./draftInitialBody";
 import {
-  insertMarkdownBlock,
   markdownBlockIndexAt,
   markdownKeyEdit,
   suggestionHorizontalPosition,
@@ -27,12 +26,20 @@ import {
   type WikiLinkQuery,
   wrapTextareaSelectionInWikiLink,
 } from "./draftMarkdown";
+import { joinPieces } from "./draftPieces";
 import {
   DRAFT_BODY_LIMIT,
+  DraftLoginError,
   type DraftMetadata,
+  DraftRequestError,
   DraftSession,
+  type UploadAnchor,
 } from "./draftSession";
-import { draftMetadataForTitle, hasCustomDiaryTitle } from "./draftTitle";
+import {
+  draftMetadataForTitle,
+  hasCustomDiaryTitle,
+  titleUrlProblem,
+} from "./draftTitle";
 import { prefetchEmbedMetadata } from "./EmbedCard";
 import { DraftPieceControls, DraftTagInput } from "./PieceControls";
 import { pieceSeparator } from "./pieceSeparator";
@@ -63,6 +70,28 @@ const FIELD_LABELS: Record<keyof DraftMetadata, string> = {
   cover_image_url: "カバー画像のパス",
 };
 
+type DraftRecovery = {
+  pieces: string[];
+  tags: string[];
+  metadata: DraftMetadata;
+};
+
+// Opening failed and nothing is on this device, so the editor has no text to keep.
+function loadFailureMessage(error: unknown): string {
+  if (error instanceof DraftLoginError)
+    return "ログインが切れました。ログインし直すと下書きを開けます。";
+  if (error instanceof DraftRequestError && error.status === 0)
+    return "通信できないため下書きを読み込めませんでした。通信が戻ったら再読み込みしてください。";
+  if (error instanceof DraftRequestError && error.status === 404)
+    return "この下書きはサーバーにありません。一度も保存されずに閉じたか、削除された下書きです。";
+  return error instanceof Error ? error.message : "下書きを開けませんでした";
+}
+
+function loginHref() {
+  const here = window.location.pathname + window.location.search;
+  return `/api/auth/github?return_to=${encodeURIComponent(here)}`;
+}
+
 type WikiLinkSuggestionsResponse = {
   names: Array<string>;
 };
@@ -84,32 +113,55 @@ async function uploadImage(file: File, csrf: () => Promise<string>) {
     prepared.file.type,
   );
   if (!dimensions) throw new Error("画像の寸法を読み取れませんでした");
-  const response = await fetch("/api/uploads", {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      "X-CSRF-Token": await csrf(),
+  // A stalled connection would otherwise hold every later image.
+  const send = (url: string, init: RequestInit, seconds: number) =>
+    fetch(url, { ...init, signal: AbortSignal.timeout(seconds * 1000) }).catch(
+      (error: unknown) => {
+        throw new Error(
+          error instanceof DOMException && error.name === "TimeoutError"
+            ? "時間内に送信が終わりませんでした。通信状態を確かめて、もう一度追加してください"
+            : "通信できないため送信できませんでした。通信状態を確かめて、もう一度追加してください",
+        );
+      },
+    );
+  const response = await send(
+    "/api/uploads",
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "X-CSRF-Token": await csrf(),
+      },
+      body: JSON.stringify({
+        width: dimensions.width,
+        height: dimensions.height,
+        content_type: prepared.file.type,
+        size: prepared.file.size,
+      }),
     },
-    body: JSON.stringify({
-      width: dimensions.width,
-      height: dimensions.height,
-      content_type: prepared.file.type,
-      size: prepared.file.size,
-    }),
-  });
-  const result = (await response.json()) as UploadResponse & { error?: string };
-  if (!response.ok)
+    30,
+  );
+  const result = (await response.json().catch(() => ({}))) as Partial<
+    UploadResponse & { error: string }
+  >;
+  if (
+    !response.ok ||
+    !result.fields ||
+    !result.upload_url ||
+    !result.public_url
+  )
     throw new Error(result.error || "画像をアップロードできませんでした");
   const form = new FormData();
   for (const [key, value] of Object.entries(result.fields))
     form.append(key, value);
   form.append("file", prepared.file);
-  const uploaded = await fetch(result.upload_url, {
-    method: "POST",
-    body: form,
-  });
-  if (!uploaded.ok) throw new Error("画像をS3へ送信できませんでした");
+  const uploaded = await send(
+    result.upload_url,
+    { method: "POST", body: form },
+    120,
+  );
+  if (!uploaded.ok) throw new Error("画像を保存先へ送信できませんでした");
   if (!result.public_url.startsWith("/assets/uploads/"))
     throw new Error("画像のURLが不正です");
   return result.public_url;
@@ -202,6 +254,22 @@ function draftStatusTone(status: string): "success" | "pending" | "error" {
   return "pending";
 }
 
+// The device state turns to 保存中 on every keystroke, so only its problems get a name.
+function draftStatusLabel(
+  kind: "device" | "server" | "publication",
+  status: string,
+): string {
+  const tone = draftStatusTone(status);
+  if (tone === "error") return "要確認";
+  if (kind === "device") return status === "読み込み中" ? "読み込み中" : "";
+  if (tone === "success") return kind === "server" ? "保存済み" : "完了";
+  if (status.includes("保存中")) return "保存中";
+  if (/未送信|未同期/.test(status)) return "未送信";
+  if (status === "公開を受け付けました。") return "公開処理中";
+  if (status === "公開版と同じ内容です") return "変更なし";
+  return "要確認";
+}
+
 function DraftStatusIcon({
   kind,
   status,
@@ -210,6 +278,7 @@ function DraftStatusIcon({
   status: string;
 }) {
   const tone = draftStatusTone(status);
+  const label = draftStatusLabel(kind, status);
   return (
     <span
       className="draft-editor__status-icon"
@@ -226,6 +295,11 @@ function DraftStatusIcon({
           <path d="M10 16V5m0 0L6.5 8.5M10 5l3.5 3.5M4 12.5v4h12v-4" />
         )}
       </svg>
+      {label && (
+        <span className="draft-editor__status-label" aria-hidden="true">
+          {label}
+        </span>
+      )}
       <span className="visually-hidden">{status}</span>
     </span>
   );
@@ -249,6 +323,7 @@ export function DraftEditor({
     Math.round(window.innerHeight / 3),
   );
   const [loadError, setLoadError] = useState("");
+  const [loadNeedsLogin, setLoadNeedsLogin] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [publicationError, setPublicationError] = useState("");
   const [imageUploadError, setImageUploadError] = useState("");
@@ -256,7 +331,7 @@ export function DraftEditor({
   const videoUpload = useRef<AbortController | null>(null);
   useEffect(() => () => videoUpload.current?.abort(), []);
   const [publicationFlow, setPublicationFlow] = useState<
-    "idle" | "running" | "error"
+    "idle" | "running" | "error" | "unchanged"
   >("idle");
   const [publicationIntent, setPublicationIntent] = useState<
     "publish" | "update"
@@ -296,7 +371,14 @@ export function DraftEditor({
     };
   });
   const [articleState, setArticleState] = useState(initialArticleState);
+  // The public page's edit link has no state; the draft says it is published.
+  if (session?.published && articleState === "draft") setArticleState("public");
   const recoveryKey = `draft-recovery:${id}`;
+  // Login can finish after an offline start. Reopening a session the author
+  // is typing into would drop that input, so the format is fixed once shown.
+  const [openWithPieces, setOpenWithPieces] = useState(piecesEnabled);
+  if (!session && openWithPieces !== piecesEnabled)
+    setOpenWithPieces(piecesEnabled);
   useEffect(() => {
     document.documentElement.dataset.draftWorkspace = "true";
     return () => {
@@ -314,7 +396,7 @@ export function DraftEditor({
   useEffect(() => {
     let isActive = true;
     let opened: DraftSession | undefined;
-    void DraftSession.open(id, csrf, isNew, piecesEnabled)
+    void DraftSession.open(id, csrf, isNew, openWithPieces)
       .then(async (value) => {
         opened = value;
         if (!isActive) return value.close();
@@ -330,27 +412,30 @@ export function DraftEditor({
         if (initialBody !== null) value.setBody(initialBody);
         const recovery = sessionStorage.getItem(recoveryKey);
         if (recovery) {
-          const parsed = JSON.parse(recovery) as {
-            body: string;
-            metadata: DraftMetadata;
-          };
-          value.setBody(parsed.body);
+          const parsed: DraftRecovery = JSON.parse(recovery);
+          if (value.pieces) {
+            const [first = "", ...rest] = parsed.pieces;
+            const firstId = value.activePieceId;
+            value.setBody(first);
+            for (const body of rest) value.addPiece(body);
+            if (firstId) value.selectPiece(firstId);
+            value.setTags(parsed.tags);
+          } else value.setBody(joinPieces(parsed.pieces, parsed.tags));
           value.setMetadata(parsed.metadata);
           sessionStorage.removeItem(recoveryKey);
           const url = new URL(window.location.href);
           url.searchParams.delete("recovery");
           window.history.replaceState(null, "", url);
         }
-        if (piecesEnabled && !isNew) await value.migrateIfNeeded();
+        if (openWithPieces && !isNew) await value.migrateIfNeeded();
         if (isActive) setSession(value);
         else value.close();
       })
       .catch((error: unknown) => {
         opened?.close();
         if (isActive) {
-          setLoadError(
-            error instanceof Error ? error.message : "下書きを開けませんでした",
-          );
+          setLoadError(loadFailureMessage(error));
+          setLoadNeedsLogin(error instanceof DraftLoginError);
           setProofreadingStatus("文章を確認できませんでした");
         }
       });
@@ -358,7 +443,7 @@ export function DraftEditor({
       isActive = false;
       opened?.close();
     };
-  }, [id, isNew, initialTitle, recoveryKey, csrf, piecesEnabled]);
+  }, [id, isNew, initialTitle, recoveryKey, csrf, openWithPieces]);
 
   useEffect(() => {
     if (!session) return;
@@ -370,6 +455,33 @@ export function DraftEditor({
       })
       .then((response) => setWikiLinkNames(response.names))
       .catch(() => setWikiLinkNames([]));
+  }, [session]);
+
+  // The preview parses the whole article, so it follows the text once typing pauses.
+  const [previewSource, setPreviewSource] = useState<{
+    body: string;
+    pieces: DraftSession["contentPieces"];
+    tags?: string[];
+  }>();
+  useEffect(() => {
+    if (!session) return;
+    const capture = () =>
+      setPreviewSource({
+        body: session.markdown,
+        pieces: session.contentPieces,
+        tags: session.pieces?.local.tags,
+      });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      clearTimeout(timer);
+      timer = setTimeout(capture, 300);
+    };
+    capture();
+    session.addEventListener("change", schedule);
+    return () => {
+      clearTimeout(timer);
+      session.removeEventListener("change", schedule);
+    };
   }, [session]);
 
   useEffect(() => {
@@ -747,65 +859,75 @@ export function DraftEditor({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // The body stays editable during uploads. Text typed meanwhile is kept, and
+  // each finished file is inserted where it was added.
+  function uploadAnchor(field: HTMLTextAreaElement) {
+    return session?.anchorAt(field.selectionStart, field.selectionEnd);
+  }
+
+  async function insertUploaded(anchor: UploadAnchor, markdown: string) {
+    // Inserting while the IME composes would be undone when the composition ends.
+    while (composing.current)
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    session?.undo.stopCapturing();
+    const next = session?.insertBlock(anchor, markdown);
+    session?.undo.stopCapturing();
+    return next;
+  }
+
   async function insertImageFiles(
     files: Array<File>,
-    selectionStart: number,
-    selectionEnd: number,
+    field: HTMLTextAreaElement,
   ) {
-    if (files.length === 0 || !session || imageUploadStatus) return;
-    const field = textarea.current;
-    if (!field) return;
-    setImageUploadError("");
-    try {
-      const markdown: Array<string> = [];
-      for (const [index, file] of files.entries()) {
-        setImageUploadStatus(
-          `画像をアップロード中 ${index + 1}/${files.length}`,
-        );
-        markdown.push(`![](${await uploadImage(file, csrf)})`);
-      }
-      const next = insertMarkdownBlock(
-        field.value,
-        selectionStart,
-        selectionEnd,
-        markdown.join("\n\n"),
-      );
-      session.undo.stopCapturing();
-      session.setBody(next.body);
-      session.undo.stopCapturing();
-      requestAnimationFrame(() => {
-        field.focus();
-        field.setSelectionRange(next.caret, next.caret);
-      });
-    } catch (error) {
+    if (files.length === 0 || !session) return;
+    if (imageUploadStatus) {
       setImageUploadError(
-        error instanceof Error ? error.message : "画像を追加できませんでした",
+        "追加中のファイルが終わってから、次を追加してください",
       );
-    } finally {
-      setImageUploadStatus("");
+      return;
     }
+    setImageUploadError("");
+    let anchor = uploadAnchor(field);
+    const failures: Array<string> = [];
+    for (const [index, file] of files.entries()) {
+      setImageUploadStatus(`画像をアップロード中 ${index + 1}/${files.length}`);
+      try {
+        const url = await uploadImage(file, csrf);
+        anchor = anchor && (await insertUploaded(anchor, `![](${url})`));
+        if (!anchor)
+          throw new Error(
+            "追加先のかけらが無くなったため、本文に入れられませんでした",
+          );
+      } catch (error) {
+        failures.push(
+          `${file.name || `${index + 1}枚目`}: ${error instanceof Error ? error.message : "画像を追加できませんでした"}`,
+        );
+        if (!anchor) break;
+      }
+    }
+    setImageUploadStatus("");
+    if (failures.length)
+      setImageUploadError(
+        `追加できなかった画像があります。${failures.join(" / ")}`,
+      );
   }
 
   async function insertVideoFiles(files: Array<File>) {
     const field = textarea.current;
-    if (
-      !field ||
-      !session ||
-      imageUploadStatus ||
-      videoUpload.current ||
-      session.isPublishing
-    )
+    if (!field || !session || session.isPublishing) return;
+    if (imageUploadStatus || videoUpload.current) {
+      setImageUploadError(
+        "追加中のファイルが終わってから、次を追加してください",
+      );
       return;
+    }
     if (files.some((file) => !file.type.startsWith("video/"))) {
       setImageUploadError("画像と動画は分けて追加してください");
       return;
     }
     const controller = new AbortController();
     videoUpload.current = controller;
-    const start = field.selectionStart;
-    const end = field.selectionEnd;
-    const body = field.value;
-    const pieceId = session.activePieceId;
+    const anchor = uploadAnchor(field);
     setImageUploadError("");
     setImageUploadStatus("動画の変換を準備中…");
     try {
@@ -825,18 +947,10 @@ export function DraftEditor({
         links.push(`[${name || "動画"}](${video.avc})`);
       }
       controller.signal.throwIfAborted();
-      if (session.activePieceId !== pieceId || field.value !== body)
+      if (!anchor || !(await insertUploaded(anchor, links.join("\n\n"))))
         throw new Error(
-          "本文が変更されたため挿入を中止しました。動画は素材一覧から追加できます。",
+          "追加先のかけらが無くなったため、本文に入れられませんでした。動画は素材一覧から追加できます。",
         );
-      const next = insertMarkdownBlock(body, start, end, links.join("\n\n"));
-      session.undo.stopCapturing();
-      session.setBody(next.body);
-      session.undo.stopCapturing();
-      requestAnimationFrame(() => {
-        field.focus();
-        field.setSelectionRange(next.caret, next.caret);
-      });
     } catch (error) {
       if (!controller.signal.aborted)
         setImageUploadError(
@@ -861,11 +975,11 @@ export function DraftEditor({
     const files = Array.from(event.dataTransfer.files).filter((file) =>
       file.type.startsWith("image/"),
     );
-    if (files.length === 0 || !session || imageUploadStatus) return;
+    if (files.length === 0 || !session) return;
     event.preventDefault();
     const field = textarea.current;
     if (!field) return;
-    await insertImageFiles(files, field.selectionStart, field.selectionEnd);
+    await insertImageFiles(files, field);
   }
 
   async function handleImagePaste(
@@ -883,14 +997,20 @@ export function DraftEditor({
     const files = Array.from(event.clipboardData.files).filter((file) =>
       file.type.startsWith("image/"),
     );
-    if (files.length === 0 || !session || imageUploadStatus) return;
+    if (files.length === 0 || !session) return;
     event.preventDefault();
-    const field = event.currentTarget;
-    await insertImageFiles(files, field.selectionStart, field.selectionEnd);
+    await insertImageFiles(files, event.currentTarget);
   }
 
   async function publish() {
     if (!session || session.isPublishing) return;
+    const titleProblem = titleUrlProblem(session.metadata.title);
+    if (titleProblem) {
+      setPublicationError(titleProblem);
+      setPublicationFlow("error");
+      publicationDialog.current?.showModal();
+      return;
+    }
     setPublicationError("");
     setPublicationIntent(articleState === "draft" ? "publish" : "update");
     setPublicationFlow("running");
@@ -908,7 +1028,27 @@ export function DraftEditor({
           prepared.article_state === "draft" ? "publish" : "update",
         );
       }
-      await session.publish(prepared);
+      // Publishing needs no confirmation, except when it moves the public URL.
+      const rename = prepared?.rename;
+      if (
+        rename &&
+        !window.confirm(
+          `公開URLが /${rename.from} から /${rename.to} に変わります。古いURLは新しいURLへ転送されます。${
+            rename.references.length
+              ? `この記事へリンクしている公開済みの記事${rename.references.length}件も、リンクを書き換えて公開し直します。`
+              : ""
+          }続けますか？`,
+        )
+      ) {
+        session.cancelPublication();
+        setPublicationFlow("idle");
+        publicationDialog.current?.close();
+        return;
+      }
+      if ((await session.publish(prepared)) === "unchanged") {
+        setPublicationFlow("unchanged");
+        return;
+      }
       publicationDialog.current?.close();
       window.location.assign("/authoring/articles");
     } catch (error) {
@@ -921,13 +1061,24 @@ export function DraftEditor({
 
   function recoverAsNewDraft() {
     if (!session) return;
+    if (
+      articleState !== "draft" &&
+      !window.confirm(
+        "公開済みの記事は更新されず、内容は別の新しい下書きになります。続けますか？",
+      )
+    )
+      return;
     const nextId = crypto.randomUUID();
+    const recovery: DraftRecovery = {
+      pieces: session.contentPieces?.map((piece) => piece.body) ?? [
+        session.markdown,
+      ],
+      tags: session.pieces?.local.tags ?? [],
+      metadata: session.metadata,
+    };
     sessionStorage.setItem(
       `draft-recovery:${nextId}`,
-      JSON.stringify({
-        body: textarea.current?.value || session.body.toString(),
-        metadata: session.metadata,
-      }),
+      JSON.stringify(recovery),
     );
     window.location.assign(`/draft-editor?id=${nextId}&recovery=1`);
   }
@@ -999,6 +1150,8 @@ export function DraftEditor({
             onChange={(event) => {
               session?.setMetadata(draftMetadataForTitle(event.target.value));
             }}
+            onCompositionStart={() => session?.setComposing(true)}
+            onCompositionEnd={() => session?.setComposing(false)}
           />
           {session && <DraftTagInput session={session} />}
         </div>
@@ -1040,12 +1193,27 @@ export function DraftEditor({
             )}
           </div>
           <div className="draft-editor__save-actions">
+            {(loadNeedsLogin || session?.needsLogin) && (
+              <a className="button-link" href={loginHref()}>
+                ログインし直す
+              </a>
+            )}
+            {loadError && (
+              <>
+                <button type="button" onClick={() => window.location.reload()}>
+                  再読み込み
+                </button>
+                <a className="button-link" href="/draft-editor">
+                  新しく書く
+                </a>
+              </>
+            )}
             {session?.error && (
               <button type="button" onClick={() => void session.sync()}>
                 サーバー保存を再試行
               </button>
             )}
-            {session?.error && (
+            {session?.needsRecovery && (
               <button type="button" onClick={recoverAsNewDraft}>
                 内容を新しい下書きへ復旧
               </button>
@@ -1059,8 +1227,8 @@ export function DraftEditor({
           >
             {session?.isPublishing
               ? articleState === "draft"
-                ? "公開中"
-                : "更新中"
+                ? "公開しています…"
+                : "更新しています…"
               : session?.pendingPublication
                 ? "公開を再試行"
                 : articleState === "draft"
@@ -1286,7 +1454,6 @@ export function DraftEditor({
                   disabled={
                     !session ||
                     session.isPublishing ||
-                    !!imageUploadStatus ||
                     session.pieces?.local.piece_ids.length === 0
                   }
                   spellCheck={false}
@@ -1371,7 +1538,7 @@ export function DraftEditor({
               className="draft-piece-add"
               aria-label="かけらを追加"
               title="かけらを追加"
-              disabled={session.isPublishing || !!imageUploadStatus}
+              disabled={session.isPublishing}
               onClick={() => {
                 session.addPiece();
                 requestAnimationFrame(() => {
@@ -1469,11 +1636,11 @@ export function DraftEditor({
           className={`draft-preview${isPreviewOpen ? " is-open" : ""}`}
           aria-label="作業版の表示"
         >
-          {session && (
+          {session && previewSource && (
             <DraftPreview
-              body={session.markdown}
-              pieces={session.contentPieces}
-              tags={session.pieces?.local.tags}
+              body={previewSource.body}
+              pieces={previewSource.pieces}
+              tags={previewSource.tags}
               metadata={session.metadata}
               pageNames={wikiLinkNames}
               sourceBlockIndex={previewBlockIndex}
@@ -1578,18 +1745,22 @@ export function DraftEditor({
         <h2 id="draft-publication-title">
           {publicationFlow === "error"
             ? "処理を完了できませんでした"
-            : publicationIntent === "publish"
-              ? "公開を受け付けています"
-              : "更新を受け付けています"}
+            : publicationFlow === "unchanged"
+              ? "公開版と同じ内容です"
+              : publicationIntent === "publish"
+                ? "公開を受け付けています"
+                : "更新を受け付けています"}
         </h2>
         <p role="status" aria-live="polite">
           {publicationFlow === "running"
             ? session?.publicationStatus ||
               "本文と設定をサーバーへ保存しています。"
-            : publicationError}
+            : publicationFlow === "unchanged"
+              ? "公開中の記事から変わった所が無いため、更新はしませんでした。"
+              : publicationError}
         </p>
         <div className="draft-publication-dialog__actions">
-          {publicationFlow === "error" && (
+          {(publicationFlow === "error" || publicationFlow === "unchanged") && (
             <button
               type="button"
               onClick={() => publicationDialog.current?.close()}
