@@ -234,27 +234,37 @@ try {
   );
   assert.equal(await body.inputValue(), selected);
   refuseUpload = false;
-  let releaseAccepted;
-  const accepted = new Promise((resolve) => {
-    releaseAccepted = resolve;
-  });
-  let acceptedHeld = false;
+  let releaseStorage = () => {};
+  let storageHeld = false;
   await page.unroute("**/test-image-upload");
   await page.route("**/test-image-upload", async (route) => {
-    acceptedHeld = true;
-    await accepted;
+    storageHeld = true;
+    await new Promise((resolve) => {
+      releaseStorage = resolve;
+    });
     return route.fulfill({ status: 204 });
   });
   await dropOnSelection("accepted.webp");
-  await until(() => acceptedHeld);
+  await until(() => storageHeld);
   // Text typed right beside the selection while the image uploads stays.
   await body.evaluate((field) => field.setSelectionRange(5, 5));
   await page.keyboard.type("前");
   await body.evaluate((field) => field.setSelectionRange(13, 13));
   await page.keyboard.type("後");
-  releaseAccepted();
+  releaseStorage();
   await until(async () => (await body.inputValue()).includes(image));
   assert.equal(await body.inputValue(), `残す言葉と前\n\n${image}\n\n後。続き`);
+
+  // A selection edited while the image uploads is kept, and the image follows it.
+  await body.fill(selected);
+  storageHeld = false;
+  await dropOnSelection("edited.webp");
+  await until(() => storageHeld);
+  await body.evaluate((field) => field.setSelectionRange(8, 8));
+  await page.keyboard.type("直");
+  releaseStorage();
+  await until(async () => (await body.inputValue()).includes(image));
+  assert.equal(await body.inputValue(), `残す言葉と置き換直える言葉\n\n${image}\n\n。続き`);
 
   console.log(
     "PASS: dropped and pasted images upload and insert Markdown at the textarea selection; several images stay editable, insert one by one and survive a failed one; selected text is replaced only by an image that arrives",
