@@ -8,6 +8,19 @@ require_relative "names"
 
 module WeblogAuthoring
   class DraftPublication
+    # The editor shows these to the author, so they say what to change in the title.
+    ROUTE_ERRORS = {
+      "page name must be a string" => "タイトルを入力してください。",
+      "page name must not be empty" => "タイトルを入力してください。",
+      "page name must not be . or .." => "「.」や「..」だけのタイトルは使えません。",
+      "page name contains a forbidden character" => "タイトルに ? # < > \\ と改行は使えません。",
+      "page name contains a path segment" => "タイトルの「/」の前後を空にしたり、「.」「..」だけにしたりはできません。",
+      "page name collides with a reserved route" => "このタイトルはシステムが使うURLと重なるため使えません。",
+      "page name contains a control character" => "タイトルに制御文字は使えません。",
+      "page name collides with document syntax" => "タイトルに「[[」「]]」を含めたり、「---」で始めたりはできません。",
+      "invalid date" => "日記の日付が正しくありません。",
+    }.freeze
+
     def self.remote(store:, lambda_client:, function_name:, invalidate_cache: false)
       invoke = lambda do |payload|
         response = lambda_client.invoke(function_name:, invocation_type: "RequestResponse", payload: JSON.generate(payload))
@@ -222,7 +235,7 @@ module WeblogAuthoring
       { "body" => body, "metadata" => metadata, "route" => route, "content_hash" => hash,
         "through" => job.fetch("through"), "metadata_revisions" => job.fetch("metadata").transform_values { |field| field.fetch("revision") }, }.merge(structure ? { "format" => "pieces", "structure_revision" => structure.fetch("revision") } : {})
     rescue ArgumentError => error
-      raise DraftStore::Error, error.message
+      raise DraftStore::Error, ROUTE_ERRORS.fetch(error.message, error.message)
     end
   end
 end

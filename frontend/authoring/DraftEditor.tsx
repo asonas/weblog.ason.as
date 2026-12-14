@@ -32,7 +32,11 @@ import {
   type DraftMetadata,
   DraftSession,
 } from "./draftSession";
-import { draftMetadataForTitle, hasCustomDiaryTitle } from "./draftTitle";
+import {
+  draftMetadataForTitle,
+  hasCustomDiaryTitle,
+  titleUrlProblem,
+} from "./draftTitle";
 import { prefetchEmbedMetadata } from "./EmbedCard";
 import { DraftPieceControls, DraftTagInput } from "./PieceControls";
 import { pieceSeparator } from "./pieceSeparator";
@@ -963,6 +967,13 @@ export function DraftEditor({
 
   async function publish() {
     if (!session || session.isPublishing) return;
+    const titleProblem = titleUrlProblem(session.metadata.title);
+    if (titleProblem) {
+      setPublicationError(titleProblem);
+      setPublicationFlow("error");
+      publicationDialog.current?.showModal();
+      return;
+    }
     setPublicationError("");
     setPublicationIntent(articleState === "draft" ? "publish" : "update");
     setPublicationFlow("running");

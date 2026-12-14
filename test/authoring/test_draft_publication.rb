@@ -76,6 +76,19 @@ class DraftPublicationTest < Minitest::Test
     assert_equal({ ID => expected }, remote.working_content_hashes([ID]))
   end
 
+  def test_a_title_that_cannot_be_a_url_is_refused_in_japanese
+    {
+      "" => "タイトルを入力してください。",
+      "質問?" => "タイトルに ? # < > \\ と改行は使えません。",
+      "--- 区切り" => "タイトルに「[[」「]]」を含めたり、「---」で始めたりはできません。",
+    }.each.with_index(1) do |(title, message), revision|
+      @store.append(ID, SCOPE.merge("update_id" => SecureRandom.uuid, "data" => "AAA=", "digest" => Digest::SHA256.hexdigest("\0\0"), "body_bytes" => 6,
+        "metadata" => { "title" => { "value" => title, "expected_revision" => revision } }))
+      error = assert_raises(WeblogAuthoring::DraftStore::Error) { @publication.prepare(ID) }
+      assert_equal [422, message], [error.status, error.message], title
+    end
+  end
+
   def test_changed_head_or_confirmation_is_rejected_and_identical_content_is_a_noop
     confirmation = @publication.prepare(ID)
     append_title("まだ確認していないタイトル")
