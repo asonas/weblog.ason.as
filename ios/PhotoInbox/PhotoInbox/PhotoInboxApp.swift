@@ -58,6 +58,9 @@ struct PhotoInboxApp: App {
           .tabItem { Label("メモ", systemImage: "note.text") }
         RecordView(recorder: appDelegate.recorder)
           .tabItem { Label("記録", systemImage: "location") }
+          .badge(
+            appDelegate.recorder.warnings.contains(where: \.canBeFixedInSettings)
+              ? Text("!") : nil)
       }
       .task { await uploads.restoreAndRetry() }
     }

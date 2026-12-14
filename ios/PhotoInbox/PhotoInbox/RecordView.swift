@@ -113,8 +113,11 @@ struct RecordView: View {
           get: { recorder.isRecording },
           set: { $0 ? recorder.start() : recorder.stop() }))
       Text(lastObservationText).font(.caption).foregroundStyle(.secondary)
-      if recorder.isRecording, let warning = authorizationWarning {
-        Text(warning).font(.caption).foregroundStyle(.orange)
+      ForEach(recorder.warnings, id: \.self) { warning in
+        Text(warning.message).font(.caption).foregroundStyle(.orange)
+      }
+      if recorder.warnings.contains(where: \.canBeFixedInSettings) {
+        OpenAppSettingsButton().font(.caption)
       }
       if ProcessInfo.processInfo.isLowPowerModeEnabled {
         Text("低電力モードです。記録の頻度が下がることがあります。").font(.caption).foregroundStyle(.orange)
@@ -128,15 +131,6 @@ struct RecordView: View {
     let mode = recorder.trackingMode == .moving ? "移動中の測位" : "滞在中の監視"
     return
       "最終観測: \(last.formatted(date: .abbreviated, time: .standard))・\(recorder.isRecording ? mode : "停止中")"
-  }
-
-  private var authorizationWarning: String? {
-    switch recorder.authorization {
-    case .authorizedAlways: nil
-    case .authorizedWhenInUse: "位置情報が「使用中のみ」です。アプリを閉じると記録が止まります。設定で「常に」を選んでください。"
-    case .denied, .restricted: "位置情報が許可されていません。写真とメモはそのまま使えます。"
-    default: "位置情報の許可を確認しています。"
-    }
   }
 
   private func moveDay(_ offset: Int) {

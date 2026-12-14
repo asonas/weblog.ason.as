@@ -10,6 +10,7 @@ final class LocationRecorder: NSObject {
   private(set) var isRecording: Bool
   private(set) var trackingMode: TrackingMode = .monitoring
   private(set) var authorization: CLAuthorizationStatus
+  private(set) var accuracyAuthorization: CLAccuracyAuthorization
   private(set) var lastObservationAt: Date?
   private(set) var error = ""
   /// 観測を書くたびに増える。画面の再読み込みのきっかけに使う
@@ -52,6 +53,7 @@ final class LocationRecorder: NSObject {
     }
     isRecording = defaults.bool(forKey: Self.recordingKey)
     authorization = manager.authorizationStatus
+    accuracyAuthorization = manager.accuracyAuthorization
     let today = Date()
     let days = [today, today.addingTimeInterval(-86_400)].map {
       LocationObservation.dayKey(for: $0, in: .current)
@@ -373,7 +375,16 @@ final class LocationRecorder: NSObject {
     }
   }
 
-  private func authorizationChanged(_ status: CLAuthorizationStatus) {
+  /// 記録がONのまま、作者が設定を直さない限り続かない状態
+  var warnings: [RecordingWarning] {
+    RecordingWarning.current(
+      isRecording: isRecording, authorization: authorization, accuracy: accuracyAuthorization)
+  }
+
+  private func authorizationChanged(
+    _ status: CLAuthorizationStatus, accuracy: CLAccuracyAuthorization
+  ) {
+    accuracyAuthorization = accuracy
     let previous = authorization
     authorization = status
     guard previous != status else { return }
@@ -433,7 +444,8 @@ extension LocationRecorder: CLLocationManagerDelegate {
 
   nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
     let status = manager.authorizationStatus
-    MainActor.assumeIsolated { authorizationChanged(status) }
+    let accuracy = manager.accuracyAuthorization
+    MainActor.assumeIsolated { authorizationChanged(status, accuracy: accuracy) }
   }
 
   nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error)
