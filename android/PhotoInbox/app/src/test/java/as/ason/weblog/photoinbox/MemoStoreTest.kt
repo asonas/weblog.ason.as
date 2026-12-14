@@ -49,6 +49,24 @@ class MemoStoreTest {
     }
 
     @Test
+    fun aMemoLeftEmptyIsDiscardedOnCloseAndOnTheNextStartButTextIsNeverLost() = runTest {
+        val directory = java.nio.file.Files.createTempDirectory("inbox-memos").toFile()
+        try {
+            val file = File(directory, "memos.json")
+            val store = MemoStore(file)
+            val blank = store.add()
+            val typed = store.add("書いたメモ")
+            val left = store.add()
+
+            store.discardEmpty(typed)
+            assertEquals(3, store.memos.value.size)
+            store.discardEmpty(blank)
+            assertEquals(listOf(left, typed), store.memos.value.map { it.id })
+            assertEquals(listOf("書いたメモ"), MemoStore(file).memos.value.map { it.body })
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test
     fun lostResponseRetriesTheSameOperationAfterRestart() = runTest {
         val directory = java.nio.file.Files.createTempDirectory("inbox-memos").toFile()
         val server = MockWebServer()

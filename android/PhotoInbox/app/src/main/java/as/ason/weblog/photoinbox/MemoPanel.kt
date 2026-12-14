@@ -1,6 +1,7 @@
 package com.asonas.weblog.photoinbox
 
 import android.app.AlertDialog
+import android.graphics.Color
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -23,7 +24,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 
 class MemoPanel(private val activity: ComponentActivity, settings: () -> Unit) : LinearLayout(activity) {
     private val store = MemoStore.shared(activity)
-    private val status = TextView(activity)
+    private val status = TextView(activity).apply { setTextColor(Color.WHITE) }
     private val content = LinearLayout(activity).apply { orientation = VERTICAL }
     private var selected: String? = null
 
@@ -82,6 +83,7 @@ class MemoPanel(private val activity: ComponentActivity, settings: () -> Unit) :
     }
 
     private fun showList() {
+        selected?.let { closing -> activity.lifecycleScope.launch { writes?.join(); store.discardEmpty(closing) } }
         selected = null
         content.removeAllViews()
         val rows = LinearLayout(activity).apply { orientation = VERTICAL }
@@ -91,10 +93,11 @@ class MemoPanel(private val activity: ComponentActivity, settings: () -> Unit) :
             rows.addView(Button(activity).apply {
                 text = memo.body.ifEmpty { "空のメモ" }.take(160)
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                isAllCaps = false
                 setOnClickListener { open(memo.id) }
             })
         }
-        if (store.memos.value.isEmpty()) rows.addView(TextView(activity).apply { text = "思いついたことをメモできます。" })
+        if (store.memos.value.isEmpty()) rows.addView(TextView(activity).apply { text = "思いついたことをメモできます。"; setTextColor(Color.WHITE) })
     }
 
     /** 編集中なら一覧に戻して true を返す */
@@ -126,6 +129,8 @@ class MemoPanel(private val activity: ComponentActivity, settings: () -> Unit) :
         val editor = EditText(activity).apply {
             hint = "メモ本文"
             contentDescription = "メモ本文"
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xFF9E9E9E.toInt())
             gravity = Gravity.TOP
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             setText(store.memos.value.find { it.id == id }?.body.orEmpty())

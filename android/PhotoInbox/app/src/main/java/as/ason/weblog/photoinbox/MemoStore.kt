@@ -29,7 +29,10 @@ data class LocalMemo(
     val flight: MemoOperation? = null,
 ) {
     val serverId get() = remoteId ?: id
-    val needsSave get() = revision == 0 || body != savedBody
+    val needsSave get() = body != savedBody
+
+    /** サーバーに一度も届いていない。空のままなら、送るものも残すものもない */
+    val isBlankDraft get() = remoteId == null && revision == 0 && body.isEmpty() && flight == null
 }
 
 @Serializable
@@ -61,7 +64,7 @@ class MemoStore(file: File) {
 
     init {
         try {
-            if (this.file.baseFile.exists()) values.value = Json.decodeFromString(this.file.readFully().decodeToString())
+            if (this.file.baseFile.exists()) values.value = Json.decodeFromString<List<LocalMemo>>(this.file.readFully().decodeToString()).filterNot { it.isBlankDraft }
         } catch (error: Exception) { loadFailure = error }
     }
 
@@ -97,6 +100,12 @@ class MemoStore(file: File) {
         return result
     }
 
+    /** 何も入力しないまま閉じた新規メモを消す */
+    suspend fun discardEmpty(id: String) {
+        if (values.value.none { it.id == id && it.isBlankDraft }) return
+        change { rows -> rows.filterNot { it.id == id && it.isBlankDraft } }
+    }
+
     suspend fun sync(api: MobileApiClient) {
         if (!syncMutex.tryLock()) return
         try {
@@ -119,7 +128,7 @@ class MemoStore(file: File) {
             }
             val remote = api.memos()
             change { rows ->
-                val kept = rows.filter { it.needsSave || it.flight != null || remote.any { other -> other.id == it.serverId } }.map { memo ->
+                val kept = rows.filter { it.needsSave || it.flight != null || it.revision == 0 && it.remoteId == null || remote.any { other -> other.id == it.serverId } }.map { memo ->
                     val match = remote.find { it.id == memo.serverId }
                     if (memo.needsSave || memo.flight != null || match == null) memo
                     else memo.copy(body = match.body, savedBody = match.body, revision = match.revision, updatedAt = match.updatedAt)
@@ -130,6 +139,7 @@ class MemoStore(file: File) {
     }
 
     suspend fun delete(id: String, api: MobileApiClient) {
+        if (values.value.any { it.id == id && it.isBlankDraft }) return discardEmpty(id)
         sync(api)
         change { rows -> rows.map {
             if (it.id != id) it else {
