@@ -160,6 +160,8 @@ final class MemoStore {
     }
   }
 
+  func discardIfEmpty(id: String) {}
+
   func sync(client: MobileAPIClient? = nil) async {
     guard isAvailable, !isSyncing else { return }
     isSyncing = true

@@ -49,6 +49,74 @@ final class MemoStoreTests: XCTestCase {
   }
 }
 
+extension MemoStoreTests {
+  @MainActor
+  func testAMemoThatWasNeverWrittenInIsNotSentToTheServer() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let transport = ServerTransport()
+    let client = MobileAPIClient(
+      baseURL: URL(string: "https://example.test")!, token: "paired", transport: transport)
+    let store = MemoStore(file: directory.appending(path: "memos.json"))
+    let emptyKey = store.add()
+    let writtenKey = store.add(body: "書いたメモ")
+
+    await store.sync(client: client)
+
+    let saved = await transport.savedBodies
+    XCTAssertEqual(Array(saved.values), ["書いたメモ"])
+    XCTAssertNil(store.memos.first(where: { $0.id == emptyKey })?.flight)
+    XCTAssertEqual(store.memos.first(where: { $0.id == writtenKey })?.revision, 1)
+  }
+
+  @MainActor
+  func testClosingTheEditorDropsAnEmptyNewMemoButNeverASavedOne() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let file = directory.appending(path: "memos.json")
+    let transport = ServerTransport()
+    let client = MobileAPIClient(
+      baseURL: URL(string: "https://example.test")!, token: "paired", transport: transport)
+    let store = MemoStore(file: file)
+    let abandoned = store.add()
+    let typedThenErased = store.add(body: "消す")
+    store.edit(id: typedThenErased, body: "", previousBody: "消す")
+    let saved = store.add(body: "保存済み")
+    await store.sync(client: client)
+    store.edit(id: saved, body: "", previousBody: "保存済み")
+
+    store.discardIfEmpty(id: abandoned)
+    store.discardIfEmpty(id: typedThenErased)
+    store.discardIfEmpty(id: saved)
+
+    XCTAssertEqual(store.memos.map(\.id), [saved])
+    XCTAssertEqual(MemoStore(file: file).memos.map(\.id), [saved])
+  }
+}
+
+/// PUT で受けた本文を覚えて、GET で返すだけのサーバー
+private actor ServerTransport: HTTPTransport {
+  private(set) var savedBodies: [String: String] = [:]
+
+  func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    let response = HTTPURLResponse(
+      url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+    if request.httpMethod == "PUT" {
+      let id = request.url!.lastPathComponent
+      let body =
+        try JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any]
+      savedBodies[id] = body?["body"] as? String
+      return (
+        Data(#"{"id":"\#(id)","revision":1,"state":"available","result":"saved"}"#.utf8), response
+      )
+    }
+    let memos = savedBodies.map {
+      #"{"id":"\#($0.key)","body":"\#($0.value)","revision":1,"updated_at":"2026-10-01T00:00:00Z"}"#
+    }
+    return (Data(#"{"memos":[\#(memos.joined(separator: ","))]}"#.utf8), response)
+  }
+}
+
 private actor MemoTransport: HTTPTransport {
   var requests: [URLRequest] = []
   func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
