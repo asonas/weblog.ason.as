@@ -1,9 +1,7 @@
 import { groupPublicImageText } from "./articleImageTextGroups";
-import { hydrateEmbedCard } from "./EmbedCard";
 import { installSpoilers } from "./installSpoilers";
 import { mountMentionedByDays } from "./mentionedByDays";
 import { installMobileArticleSheet } from "./mobileArticleSheet";
-import { hydrateXPost } from "./XPost";
 
 function watchMedia(
   media: HTMLImageElement | HTMLIFrameElement | HTMLVideoElement,
@@ -246,15 +244,18 @@ export function enhancePublicArticle(root: HTMLElement) {
   for (const embed of root.querySelectorAll<HTMLElement>(
     ".embed-card[data-embed-url]",
   )) {
+    // EmbedCard.ts also defines the editor's Tiptap node, so load it only for pages that embed.
     pending.set(embed, () => {
-      void hydrateEmbedCard(embed);
+      void import("./EmbedCard").then((module) =>
+        module.hydrateEmbedCard(embed),
+      );
     });
   }
   for (const post of root.querySelectorAll<HTMLElement>(
     ".x-post[data-x-post-id]",
   )) {
     pending.set(post, () => {
-      void hydrateXPost(post);
+      void import("./XPost").then((module) => module.hydrateXPost(post));
     });
   }
   if (!("IntersectionObserver" in window)) {
