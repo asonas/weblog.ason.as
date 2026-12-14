@@ -235,6 +235,22 @@ function draftStatusTone(status: string): "success" | "pending" | "error" {
   return "pending";
 }
 
+// The device state turns to 保存中 on every keystroke, so only its problems get a name.
+function draftStatusLabel(
+  kind: "device" | "server" | "publication",
+  status: string,
+): string {
+  const tone = draftStatusTone(status);
+  if (tone === "error") return "要確認";
+  if (kind === "device") return status === "読み込み中" ? "読み込み中" : "";
+  if (tone === "success") return kind === "server" ? "保存済み" : "完了";
+  if (status.includes("保存中")) return "保存中";
+  if (/未送信|未同期/.test(status)) return "未送信";
+  if (status === "公開を受け付けました。") return "公開処理中";
+  if (status === "公開版と同じ内容です") return "変更なし";
+  return "要確認";
+}
+
 function DraftStatusIcon({
   kind,
   status,
@@ -243,6 +259,7 @@ function DraftStatusIcon({
   status: string;
 }) {
   const tone = draftStatusTone(status);
+  const label = draftStatusLabel(kind, status);
   return (
     <span
       className="draft-editor__status-icon"
@@ -259,6 +276,11 @@ function DraftStatusIcon({
           <path d="M10 16V5m0 0L6.5 8.5M10 5l3.5 3.5M4 12.5v4h12v-4" />
         )}
       </svg>
+      {label && (
+        <span className="draft-editor__status-label" aria-hidden="true">
+          {label}
+        </span>
+      )}
       <span className="visually-hidden">{status}</span>
     </span>
   );

@@ -316,6 +316,10 @@ try {
       .count(),
     1,
   );
+  // The state is named in text, not only by the icon's colour.
+  const serverLabel = page.locator(".draft-editor__status-icon[data-kind='server'] .draft-editor__status-label");
+  assert.ok(await serverLabel.isVisible());
+  assert.ok(["未送信", "保存中"].includes(await serverLabel.textContent()));
   const photoColumn = inbox.getByRole("region", { name: "写真" });
   assert.ok(
     await photoColumn.locator("ol").evaluate((list) => list.scrollHeight > list.clientHeight),

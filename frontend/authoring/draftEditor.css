@@ -88,12 +88,24 @@ html[data-draft-workspace="true"] body {
   align-items: center;
 }
 .draft-editor__status-icon {
-  display: grid;
-  inline-size: 1.5rem;
+  display: inline-flex;
+  gap: 0.25rem;
+  min-inline-size: 1.5rem;
   block-size: 1.5rem;
-  place-items: center;
+  align-items: center;
+  justify-content: center;
+}
+.draft-editor__status-label {
+  color: var(--ink);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+/* Room for the longest server state, so the bar does not shift while saving. */
+.draft-editor__status-icon[data-kind="server"] .draft-editor__status-label {
+  min-inline-size: 4em;
 }
 .draft-editor__status-icon svg {
+  flex: none;
   inline-size: 1.25rem;
   block-size: 1.25rem;
   fill: none;
