@@ -104,6 +104,49 @@ final class MobileAPIClientTests: XCTestCase {
     }
   }
 
+  func testRevokedTokenIsReportedAsDisconnectedEvenThoughTheBodyIsNotProblemDetails() async throws {
+    let transport = RecordingTransport(
+      response: Data(#"{"error":"A valid device token is required"}"#.utf8), statusCode: 401)
+    let client = MobileAPIClient(
+      baseURL: URL(string: "https://weblog.ason.as")!, token: "revoked", transport: transport)
+
+    do {
+      _ = try await client.createUpload(makeUploadRequest())
+      XCTFail("Expected the upload request to be rejected")
+    } catch {
+      let failure = UploadFailure(error: error)
+      XCTAssertEqual(failure.message, "接続が解除されています。設定で接続し直してください。")
+      XCTAssertEqual(failure.code, UploadFailure.unauthorizedCode)
+      XCTAssertFalse(failure.automaticallyRetryable)
+    }
+  }
+
+  func testFailuresThatAreNotFromTheServerAreWordedInJapanese() {
+    for error: any Error in [
+      ImagePreparationError.unavailable, ImagePreparationError.conversionFailed,
+      BackgroundUploadError.invalidResponse, BackgroundUploadError.status(403),
+    ] {
+      let message = UploadFailure(error: error).message
+      XCTAssertTrue(message.contains("写真") || message.contains("アップロード先"), message)
+      XCTAssertFalse(message.contains("PhotoInbox"), message)
+    }
+  }
+
+  func testExchangePairingSendsTheCleanedCode() async throws {
+    let transport = RecordingTransport(response: Data(#"{"token":"issued"}"#.utf8), statusCode: 200)
+    let client = MobileAPIClient(
+      baseURL: URL(string: "https://weblog.ason.as")!, transport: transport)
+
+    let device = try await client.exchangePairing(
+      code: " abcd-ＥＦＧＨ 2345\n", deviceName: "iPhone")
+
+    XCTAssertEqual(device.token, "issued")
+    let recordedRequest = await transport.lastRequest
+    let body = try XCTUnwrap(recordedRequest?.httpBody)
+    let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: String])
+    XCTAssertEqual(payload["code"], "ABCDEFGH2345")
+  }
+
   private func makeUploadRequest() -> CreateUploadRequest {
     .init(
       clientUploadID: UUID(uuidString: "B4D7F677-E49C-4D39-9A6B-4A847B5E2661")!,

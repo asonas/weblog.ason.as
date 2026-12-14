@@ -1,4 +1,5 @@
 @preconcurrency import Photos
+@preconcurrency import PhotosUI
 import SwiftUI
 import os
 
@@ -34,6 +35,18 @@ final class PhotoLibrary {
     authorizationStatus = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
     logger.notice("Photo authorization changed to \(self.authorizationStatus.rawValue)")
     if canRead { loadRecentPhotos() }
+  }
+
+  /// 限定アクセスで見せる写真を選び直す画面を開く
+  func presentLimitedLibraryPicker() {
+    guard
+      var presenter = UIApplication.shared.connectedScenes
+        .compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController }).first
+    else { return }
+    while let presented = presenter.presentedViewController { presenter = presented }
+    PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: presenter) { [weak self] _ in
+      Task { @MainActor in self?.refreshAuthorizationAndPhotos() }
+    }
   }
 
   func refreshAuthorizationAndPhotos() {

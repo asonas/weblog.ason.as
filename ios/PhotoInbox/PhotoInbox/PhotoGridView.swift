@@ -29,6 +29,7 @@ struct PhotoGridView: View {
       }
       .padding(.horizontal)
       .background(.regularMaterial)
+      .environment(\.colorScheme, .dark)
     }
     .safeAreaInset(edge: .bottom) { sendBar }
     .sheet(isPresented: $showingSettings) { SettingsView() }
@@ -65,58 +66,127 @@ struct PhotoGridView: View {
 
   @ViewBuilder private var content: some View {
     if library.canRead {
-      ScrollView {
-        LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-          ForEach(PhotoDay.sections(for: library.photos)) { day in
-            Section {
-              LazyVGrid(columns: columns, spacing: 2) {
-                ForEach(day.photos) { photo in
-                  PhotoCell(
-                    photo: photo,
-                    library: library,
-                    status: selection.status(of: photo.id),
-                    failure: uploads.failuresByAssetID[photo.id],
-                    failureActionsDisabled: uploads.isSending
-                  ) {
-                    if let failure = uploads.failuresByAssetID[photo.id] {
-                      presentedFailure = PresentedUploadFailure(assetID: photo.id, failure: failure)
-                    } else {
-                      selection.toggle(photo.id)
-                    }
-                  }
-                }
-              }
-            } header: {
-              Text(day.id, format: .dateTime.year().month().day())
-                .font(.headline)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(Color(white: 0.12))
-                .accessibilityAddTraits(.isHeader)
-            }
-          }
-        }
+      VStack(spacing: 0) {
+        if library.authorizationStatus == .limited { limitedAccessNotice }
+        photoGrid
       }
     } else {
+      accessPrompt
+    }
+  }
+
+  private var limitedAccessNotice: some View {
+    HStack {
+      Text("一部の写真だけを表示しています。").font(.caption).foregroundStyle(.white)
+      Spacer()
+      Button("写真を選び直す") { library.presentLimitedLibraryPicker() }.font(.caption)
+    }
+    .padding(.horizontal)
+    .padding(.vertical, 8)
+    .background(Color(white: 0.2))
+  }
+
+  @ViewBuilder private var accessPrompt: some View {
+    switch library.authorizationStatus {
+    case .denied:
+      VStack(spacing: 12) {
+        Text("写真へのアクセスが許可されていません。設定で「写真」を許可してください。")
+          .multilineTextAlignment(.center)
+          .foregroundStyle(.white)
+        OpenAppSettingsButton().buttonStyle(.borderedProminent)
+      }
+      .padding()
+    case .restricted:
+      Text("この端末では写真へのアクセスが制限されています。")
+        .multilineTextAlignment(.center)
+        .foregroundStyle(.white)
+        .padding()
+    default:
       Button("写真へのアクセスを許可") { Task { await library.requestAccess() } }
         .buttonStyle(.borderedProminent)
     }
   }
 
+  @ViewBuilder private var photoGrid: some View {
+    if library.photos.isEmpty {
+      ContentUnavailableView("直近7日分の写真はありません", systemImage: "photo")
+        .environment(\.colorScheme, .dark)
+    } else {
+      photoScroll
+    }
+  }
+
+  private var photoScroll: some View {
+    ScrollView {
+      LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+        ForEach(PhotoDay.sections(for: library.photos)) { day in
+          Section {
+            LazyVGrid(columns: columns, spacing: 2) {
+              ForEach(day.photos) { photo in
+                PhotoCell(
+                  photo: photo,
+                  library: library,
+                  status: selection.status(of: photo.id),
+                  queue: queueState(of: photo.id),
+                  failure: uploads.failuresByAssetID[photo.id],
+                  failureActionsDisabled: uploads.isSending
+                ) {
+                  if let failure = uploads.failuresByAssetID[photo.id] {
+                    presentedFailure = PresentedUploadFailure(assetID: photo.id, failure: failure)
+                  } else if uploads.queuedAssetIDs.contains(photo.id) {
+                    Task { await uploads.dequeue(assetID: photo.id) }
+                  } else {
+                    selection.toggle(photo.id)
+                  }
+                }
+              }
+            }
+          } header: {
+            Text(day.id, format: .dateTime.year().month().day())
+              .font(.headline)
+              .foregroundStyle(.white)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .padding(.horizontal, 16)
+              .padding(.vertical, 12)
+              .background(Color(white: 0.12))
+              .accessibilityAddTraits(.isHeader)
+          }
+        }
+      }
+    }
+  }
+
   private var sendBar: some View {
     VStack(alignment: .leading, spacing: 8) {
+      if let lastError = uploads.lastError {
+        Text(lastError).font(.caption).foregroundStyle(.red)
+      } else if let queuedNotice = uploads.queuedNotice {
+        Text(queuedNotice).font(.caption)
+      }
+      if !uploads.isPaired {
+        HStack {
+          Text("未接続です。接続すると写真を送れます。").foregroundStyle(.orange)
+          Button("接続する") { showingSettings = true }
+        }
+        .font(.caption)
+      }
       HStack {
         Text("送信済み \(visibleUploadedCount)件・待機 \(waitingCount)件")
         if !uploads.failuresByAssetID.isEmpty {
-          Menu("失敗 \(uploads.failuresByAssetID.count)件") {
-            ForEach(Array(presentedFailures.enumerated()), id: \.element.id) { index, presented in
-              Button("失敗 \(index + 1): \(presented.failure.message)") {
+          Menu {
+            Button("失敗をすべて再送") { Task { await uploads.retryAllFailed() } }
+            ForEach(presentedFailures) { presented in
+              Button("\(presented.title): \(presented.failure.message)") {
                 presentedFailure = presented
               }
             }
+          } label: {
+            Label(
+              "失敗 \(uploads.failuresByAssetID.count)件", systemImage: "exclamationmark.triangle.fill"
+            )
+            .frame(minHeight: 44)
           }
+          .tint(.orange)
           .disabled(uploads.isSending)
         } else {
           Text("失敗 0件")
@@ -128,7 +198,7 @@ struct PhotoGridView: View {
         Text("\(selection.selectedIDs.count)枚")
           .font(.headline.monospacedDigit())
         Spacer()
-        Button(uploads.isSending ? "送信中" : "すべて送る") {
+        Button(uploads.isSending ? "送信中" : "選択中を送る") {
           let selected = library.photos.filter { selection.selectedIDs.contains($0.id) }
           Task { await uploads.enqueue(selected) }
         }
@@ -138,6 +208,13 @@ struct PhotoGridView: View {
     }
     .padding()
     .background(.ultraThinMaterial)
+    .environment(\.colorScheme, .dark)
+  }
+
+  private func queueState(of assetID: String) -> PhotoQueueState {
+    if uploads.inFlightAssetIDs.contains(assetID) { return .sending }
+    if uploads.queuedAssetIDs.contains(assetID) { return .queued }
+    return .idle
   }
 
   private var waitingCount: Int {
@@ -149,10 +226,13 @@ struct PhotoGridView: View {
   }
 
   private var presentedFailures: [PresentedUploadFailure] {
-    uploads.failuresByAssetID.keys.sorted().compactMap { assetID in
-      uploads.failuresByAssetID[assetID].map {
-        PresentedUploadFailure(assetID: assetID, failure: $0)
-      }
+    let capturedAt = Dictionary(
+      library.photos.map { ($0.id, $0.capturedAt) }, uniquingKeysWith: { first, _ in first })
+    return uploads.failuresByAssetID.map {
+      PresentedUploadFailure(assetID: $0.key, failure: $0.value, capturedAt: capturedAt[$0.key])
+    }
+    .sorted {
+      ($0.capturedAt ?? .distantPast, $0.assetID) > ($1.capturedAt ?? .distantPast, $1.assetID)
     }
   }
 }
@@ -160,12 +240,26 @@ struct PhotoGridView: View {
 private struct PresentedUploadFailure: Identifiable {
   let assetID: String
   let failure: UploadFailure
+  var capturedAt: Date? = nil
 
   var id: String { assetID }
+  /// 失敗した写真を見分ける手掛かり
+  var title: String {
+    guard let capturedAt else { return "写真" }
+    return "\(capturedAt.formatted(.dateTime.month().day().hour().minute()))の写真"
+  }
   var message: String {
     guard let requestID = failure.requestID else { return failure.message }
     return "\(failure.message)\n問い合わせID: \(requestID)"
   }
+}
+
+private enum PhotoQueueState {
+  case idle
+  /// 送信待ち。タップで外せる
+  case queued
+  /// 送信中。外せない
+  case sending
 }
 
 private struct PhotoCell: View {
@@ -173,6 +267,7 @@ private struct PhotoCell: View {
   let photo: LibraryPhoto
   let library: PhotoLibrary
   let status: PhotoSelectionStatus
+  let queue: PhotoQueueState
   let failure: UploadFailure?
   let failureActionsDisabled: Bool
   let toggle: () -> Void
@@ -193,12 +288,25 @@ private struct PhotoCell: View {
           }
           .frame(width: geometry.size.width, height: geometry.size.height)
           .clipped()
-          .opacity(status == .selected ? 1 : 0.55)
+          .opacity(status == .selected || queue != .idle ? 1 : 0.55)
           if failure != nil {
             Image(systemName: "exclamationmark.triangle.fill")
               .font(.title3)
               .symbolRenderingMode(.palette)
               .foregroundStyle(.white, .orange)
+              .padding(6)
+          } else if queue == .sending {
+            ProgressView()
+              .controlSize(.small)
+              .tint(.white)
+              .padding(4)
+              .background(.black.opacity(0.6), in: Circle())
+              .padding(6)
+          } else if queue == .queued {
+            Image(systemName: "clock.fill")
+              .font(.title3)
+              .symbolRenderingMode(.palette)
+              .foregroundStyle(.white, .indigo)
               .padding(6)
           } else if status == .selected {
             Image(systemName: "checkmark.circle.fill")
@@ -225,9 +333,12 @@ private struct PhotoCell: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .disabled(status == .uploaded || (failure != nil && failureActionsDisabled))
+    .disabled(
+      status == .uploaded || queue == .sending || (failure != nil && failureActionsDisabled)
+    )
     .accessibilityLabel("\(photo.capturedAt.formatted(date: .omitted, time: .shortened))の写真")
     .accessibilityValue(accessibilityValue)
+    .accessibilityHint(queue == .queued ? "タップすると送信待ちから外します" : "")
     .task {
       image = await library.thumbnail(
         for: photo, size: CGSize(width: 240 * displayScale, height: 240 * displayScale))
@@ -236,10 +347,15 @@ private struct PhotoCell: View {
 
   private var accessibilityValue: String {
     if let failure { return "送信失敗。\(failure.message)" }
+    switch queue {
+    case .sending: return "送信中"
+    case .queued: return "送信待ち"
+    case .idle: break
+    }
     return switch status {
     case .selected: "選択中"
     case .excluded: "除外"
-    case .uploaded: "アップロード済み"
+    case .uploaded: "送信済み"
     }
   }
 }

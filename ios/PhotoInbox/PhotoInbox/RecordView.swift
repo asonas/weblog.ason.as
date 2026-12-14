@@ -9,6 +9,7 @@ struct RecordView: View {
   @State private var camera: MapCameraPosition = .automatic
   @State private var segments: [TimelineSegment] = []
   @State private var confirmingDelete = false
+  @State private var choosingDay = false
 
   private var dayKey: String { LocationObservation.dayKey(for: day, in: .current) }
   private var isToday: Bool { Calendar.current.isDateInToday(day) }
@@ -66,7 +67,12 @@ struct RecordView: View {
       .toolbar {
         ToolbarItemGroup(placement: .topBarLeading) {
           Button("前の日", systemImage: "chevron.left") { moveDay(-1) }
-          Text(day.formatted(.dateTime.month().day().weekday())).font(.headline)
+          Button {
+            choosingDay = true
+          } label: {
+            Text(day.formatted(.dateTime.month().day().weekday())).font(.headline)
+          }
+          .accessibilityHint("日付を選びます")
           Button("次の日", systemImage: "chevron.right") { moveDay(1) }.disabled(isToday)
         }
         ToolbarItemGroup(placement: .primaryAction) {
@@ -79,7 +85,9 @@ struct RecordView: View {
             }
           }
         }
+        ToolbarItem(placement: .primaryAction) { SettingsButton() }
       }
+      .sheet(isPresented: $choosingDay) { DayPickerSheet(day: $day) }
       .confirmationDialog(
         "この日の記録を削除しますか？", isPresented: $confirmingDelete, titleVisibility: .visible
       ) {
@@ -113,10 +121,13 @@ struct RecordView: View {
           get: { recorder.isRecording },
           set: { $0 ? recorder.start() : recorder.stop() }))
       Text(lastObservationText).font(.caption).foregroundStyle(.secondary)
-      if recorder.isRecording, let warning = authorizationWarning {
-        Text(warning).font(.caption).foregroundStyle(.orange)
+      ForEach(recorder.warnings, id: \.self) { warning in
+        Text(warning.message).font(.caption).foregroundStyle(.orange)
       }
-      if ProcessInfo.processInfo.isLowPowerModeEnabled {
+      if recorder.warnings.contains(where: \.canBeFixedInSettings) {
+        OpenAppSettingsButton().font(.caption)
+      }
+      if recorder.isRecording && ProcessInfo.processInfo.isLowPowerModeEnabled {
         Text("低電力モードです。記録の頻度が下がることがあります。").font(.caption).foregroundStyle(.orange)
       }
       if !recorder.error.isEmpty { Text(recorder.error).font(.caption).foregroundStyle(.red) }
@@ -128,15 +139,6 @@ struct RecordView: View {
     let mode = recorder.trackingMode == .moving ? "移動中の測位" : "滞在中の監視"
     return
       "最終観測: \(last.formatted(date: .abbreviated, time: .standard))・\(recorder.isRecording ? mode : "停止中")"
-  }
-
-  private var authorizationWarning: String? {
-    switch recorder.authorization {
-    case .authorizedAlways: nil
-    case .authorizedWhenInUse: "位置情報が「使用中のみ」です。アプリを閉じると記録が止まります。設定で「常に」を選んでください。"
-    case .denied, .restricted: "位置情報が許可されていません。写真とメモはそのまま使えます。"
-    default: "位置情報の許可を確認しています。"
-    }
   }
 
   private func moveDay(_ offset: Int) {
@@ -174,13 +176,38 @@ struct RecordView: View {
   }
 }
 
+private struct DayPickerSheet: View {
+  @Binding var day: Date
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack {
+      DatePicker(
+        "日付",
+        selection: Binding(
+          get: { day }, set: { day = Calendar.current.startOfDay(for: $0) }),
+        in: ...Date.now, displayedComponents: .date
+      )
+      .datePickerStyle(.graphical)
+      .padding()
+      .navigationTitle("日付を選ぶ")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) { Button("完了") { dismiss() } }
+      }
+    }
+    .presentationDetents([.medium])
+  }
+}
+
 private struct SegmentRow: View {
+  @ScaledMetric(relativeTo: .body) private var timeWidth = 56
   let segment: TimelineSegment
 
   var body: some View {
     HStack(alignment: .firstTextBaseline) {
       Text(segment.start.formatted(date: .omitted, time: .shortened))
-        .font(.body.monospacedDigit()).frame(width: 56, alignment: .leading)
+        .font(.body.monospacedDigit()).frame(width: timeWidth, alignment: .leading)
       VStack(alignment: .leading, spacing: 2) {
         Text(title).foregroundStyle(
           segment.kind == .gap || segment.kind == .off ? .secondary : .primary)

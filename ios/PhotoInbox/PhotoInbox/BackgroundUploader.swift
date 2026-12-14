@@ -5,6 +5,17 @@ enum BackgroundUploadError: Error {
   case status(Int)
 }
 
+extension BackgroundUploadError: LocalizedError {
+  var errorDescription: String? {
+    switch self {
+    case .invalidResponse:
+      "アップロード先からの応答を確認できませんでした。"
+    case .status(let status):
+      "アップロード先が写真を受け付けませんでした（\(status)）。"
+    }
+  }
+}
+
 final class BackgroundUploader: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
   static let shared = BackgroundUploader()
   private let lock = NSLock()

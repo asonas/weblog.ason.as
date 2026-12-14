@@ -7,6 +7,9 @@ struct UploadFailure: Codable, Equatable, Sendable {
   let requestID: String?
   let automaticallyRetryable: Bool
 
+  /// 端末の接続が解除されている。再接続すれば送り直せる
+  static let unauthorizedCode = "unauthorized"
+
   var requiresRepreparation: Bool {
     code == "invalid_upload_size" || code == "invalid_sha256"
   }
@@ -30,9 +33,9 @@ struct UploadFailure: Codable, Equatable, Sendable {
       switch apiError {
       case .invalidResponse:
         self.init(message: apiError.localizedDescription, automaticallyRetryable: true)
-      case .server(_, let problem):
+      case .server(let status, let problem):
         self.init(
-          code: problem?.code,
+          code: problem?.code ?? (status == 401 ? Self.unauthorizedCode : nil),
           field: problem?.field,
           message: apiError.localizedDescription,
           requestID: problem?.requestID,
@@ -81,6 +84,14 @@ struct UploadItem: Codable, Equatable, Identifiable, Sendable {
     failure?.automaticallyRetryable ?? true
   }
 
+  /// サーバーが受け付けた後の段階。写真がすでに届いている可能性がある
+  var isHandedToServer: Bool {
+    switch stage {
+    case .uploading, .completing: true
+    case .pending, .failed: false
+    }
+  }
+
   init(
     clientUploadID: UUID = UUID(),
     assetLocalIdentifier: String,
@@ -110,9 +121,21 @@ struct UploadItem: Codable, Equatable, Identifiable, Sendable {
   }
 }
 
+/// 写真ごとの送信状態。画面のセルが「送信待ち」「送信中」を区別するために使う
+struct QueueSnapshot: Equatable, Sendable {
+  /// まだ送り始めておらず、タップで送信対象から外せる写真
+  var queued: Set<String> = []
+  /// 送信中、またはすでにサーバーへ渡し始めていて、外せない写真
+  var inFlight: Set<String> = []
+  var failures: [String: UploadFailure] = [:]
+  var count = 0
+}
+
 actor UploadQueueStore {
   private let fileURL: URL
   private var values: [UploadItem]?
+  /// 送信中の項目。保存しないので、再起動で空に戻り、中断した送信は次の processQueue でやり直す
+  private var claimed: Set<UUID> = []
 
   init(fileURL: URL) {
     self.fileURL = fileURL
@@ -122,13 +145,57 @@ actor UploadQueueStore {
     try load()
   }
 
-  func enqueue(_ newItems: [UploadItem]) throws {
+  func snapshot() throws -> QueueSnapshot {
+    let current = try load()
+    var snapshot = QueueSnapshot(count: current.count)
+    for item in current {
+      if let failure = item.failure {
+        snapshot.failures[item.assetLocalIdentifier] = failure
+      } else if claimed.contains(item.clientUploadID) || item.isHandedToServer {
+        snapshot.inFlight.insert(item.assetLocalIdentifier)
+      } else {
+        snapshot.queued.insert(item.assetLocalIdentifier)
+      }
+    }
+    return snapshot
+  }
+
+  /// 送信を始める前に呼ぶ。キューから外された項目や、すでに送信中の項目は nil を返す。
+  /// 取り出しと取り外しは同じ actor で順に処理されるので、外した写真が後から送られることはない
+  func claim(_ id: UUID) throws -> UploadItem? {
+    guard !claimed.contains(id), let item = try load().first(where: { $0.clientUploadID == id })
+    else { return nil }
+    claimed.insert(id)
+    return item
+  }
+
+  func release(_ id: UUID) {
+    claimed.remove(id)
+  }
+
+  /// まだ送り始めていない写真だけをキューから外す。失敗した写真は失敗の操作に任せる
+  func removeIfQueued(assetLocalIdentifier: String) throws -> Bool {
+    let current = try load()
+    guard
+      let item = current.first(where: { $0.assetLocalIdentifier == assetLocalIdentifier }),
+      item.failure == nil, item.stage == .pending, !claimed.contains(item.clientUploadID)
+    else { return false }
+    try save(current.filter { $0.clientUploadID != item.clientUploadID })
+    if let path = item.preparedFilePath { try? FileManager.default.removeItem(atPath: path) }
+    return true
+  }
+
+  /// 新しく送信待ちに加わった枚数を返す。すでに待っている写真は数えない
+  @discardableResult
+  func enqueue(_ newItems: [UploadItem]) throws -> Int {
     var current = try load()
+    let before = current.count
     var existing = Set(current.map(\.assetLocalIdentifier))
     for item in newItems where existing.insert(item.assetLocalIdentifier).inserted {
       current.append(item)
     }
     try save(current)
+    return current.count - before
   }
 
   func update(_ item: UploadItem) throws {
@@ -177,7 +244,16 @@ actor UploadQueueStore {
     try save(current)
   }
 
+  /// code を渡すと、その失敗だけをやり直す
+  func retryAllFailed(code: String? = nil) throws {
+    for item in try load() {
+      guard let failure = item.failure, code == nil || failure.code == code else { continue }
+      try retry(item.clientUploadID)
+    }
+  }
+
   func remove(_ id: UUID) throws {
+    claimed.remove(id)
     try save(try load().filter { $0.clientUploadID != id })
   }
 

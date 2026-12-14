@@ -47,6 +47,9 @@ extension MobileAPIError: LocalizedError {
     switch self {
     case .invalidResponse:
       "サーバーからの応答を確認できませんでした。"
+    case .server(401, _):
+      // 401 は ProblemDetails ではなく {"error": ...} で返るので、ステータスで判断する
+      "接続が解除されています。設定で接続し直してください。"
     case .server(_, let problem):
       switch problem?.code {
       case "invalid_client_upload_id":
@@ -131,7 +134,7 @@ struct MobileAPIClient: Sendable {
   func exchangePairing(code: String, deviceName: String) async throws -> PairedDevice {
     try await send(
       path: "/api/mobile/pairings/exchange",
-      body: ["code": code.uppercased(), "device_name": deviceName],
+      body: ["code": PairingCode.normalize(code), "device_name": deviceName],
       authenticated: false
     )
   }
