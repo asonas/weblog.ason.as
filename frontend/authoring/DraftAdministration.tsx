@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthoringIcon } from "./AuthoringIcon";
-import { type Article, buildRows, type Row } from "./articleRows";
+import { type Article, buildRows, type Row, serverStatus } from "./articleRows";
 import { DraftArticleMenu } from "./DraftArticleMenu";
 import { DraftNavigation } from "./DraftNavigation";
 import { DraftWebmentionStatus } from "./DraftWebmentionStatus";
@@ -49,30 +49,6 @@ function needsAttention(row: Row) {
     )
   );
 }
-function serverStatus(row: Row, available: boolean) {
-  if (row.localOnly)
-    return available
-      ? { label: "端末のみ", detail: "サーバー未保存", tone: "pending" }
-      : {
-          label: "保存未確認",
-          detail: "サーバー保存を未確認",
-          tone: "unknown",
-        };
-  if (row.local?.pending)
-    return {
-      label: "未送信あり",
-      detail: "端末に未送信の変更あり",
-      tone: "pending",
-    };
-  if (row.local && row.local.cursor < row.head)
-    return {
-      label: "更新あり",
-      detail: "サーバーに新しい変更あり",
-      tone: "pending",
-    };
-  return { label: "保存済み", detail: "サーバーに保存済み", tone: "saved" };
-}
-
 export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
   const [articles, setArticles] = useState<Article[]>([]);
   const [local, setLocal] = useState<LocalDraftSummary[]>([]);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type Article, buildRows } from "./articleRows";
+import { type Article, buildRows, serverStatus } from "./articleRows";
 import type { LocalDraftSummary } from "./draftSession";
 
 const metadata = {
@@ -93,4 +93,24 @@ test("every saved draft missing from the server is listed once all pages are loa
   });
 
   assert.equal(rows.find((row) => row.id === "old-copy")?.localOnly, true);
+});
+
+test("the list tells apart a draft never sent from one with unsent edits to a server draft", () => {
+  const rows = buildRows({
+    articles: page,
+    local: [
+      saved("never-sent", { pending: true, cursor: 0 }),
+      saved("edited-offline", { pending: true, cursor: 4 }),
+    ],
+    cursor: "next-page",
+    available: true,
+    query: "",
+  });
+  const label = (id: string) => {
+    const row = rows.find((candidate) => candidate.id === id);
+    return row && serverStatus(row, true).label;
+  };
+
+  assert.equal(label("never-sent"), "端末のみ");
+  assert.equal(label("edited-offline"), "未送信あり");
 });
