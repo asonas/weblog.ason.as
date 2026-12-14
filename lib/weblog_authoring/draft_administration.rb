@@ -44,11 +44,17 @@ module WeblogAuthoring
         calculated = missing.empty? ? {} : working_content_hashes(missing)
         @store.cache_working_content_hashes(calculated.select { |id, result| result.is_a?(Hash) && candidates.any? { |row, _| row.fetch("id") == id && row.fetch("head") == result["through"] } })
         working.merge!(calculated)
+        stopped_midway = false
         candidates.each do |row, metadata|
           articles << article_row(row, metadata, working[row.fetch("id")])
-          break if articles.length == 25
+          next unless articles.length == 25
+
+          # Resume after the last row returned, not after the last row scanned.
+          last_scanned = row
+          stopped_midway = row.fetch("id") != rows.fetch([rows.length, 25].min - 1).fetch("id")
+          break
         end
-        has_more = rows.length > 25
+        has_more = rows.length > 25 || stopped_midway
         break if articles.length == 25 || !has_more
         page_cursor = cursor_fields(rows.fetch(24))
       end

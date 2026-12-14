@@ -205,8 +205,14 @@ body:has(.draft-admin) .page-shell {
   width: 13rem;
 }
 .draft-admin-table thead th:nth-child(5) {
-  width: 6.5rem;
+  width: 8rem;
   text-align: center;
+}
+.draft-admin-mentions button {
+  white-space: nowrap;
+}
+.draft-admin-mentions p {
+  font-size: 0.75rem;
 }
 .draft-admin-table thead th:nth-child(6),
 .draft-admin-table thead th:nth-child(7) {
@@ -282,7 +288,7 @@ body:has(.draft-admin) .page-shell {
   border-radius: 4px;
   background: var(--card-surface);
   color: var(--muted-ink);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   line-height: 1.5;
   white-space: nowrap;
 }
@@ -331,7 +337,7 @@ body:has(.draft-admin) .page-shell {
   padding: 0;
   margin: 0;
   list-style: none;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 .draft-admin-stages li {
   display: inline-flex;
@@ -355,7 +361,7 @@ body:has(.draft-admin) .page-shell {
 }
 .draft-admin-column-note {
   display: block;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 .draft-admin-table .draft-admin-mentions {
   text-align: center;
@@ -644,7 +650,9 @@ body:has(.draft-admin) .page-shell {
     padding-inline: 0.625rem;
   }
 }
-@media (max-width: 70rem) {
+/* The seven fixed columns need about 55rem beside the title; stack the rows
+   before the title column is squeezed to a few characters. */
+@media (max-width: 85rem) {
   .draft-admin-table,
   .draft-admin-table tbody {
     display: block;
@@ -822,4 +830,66 @@ body:has(.draft-admin) .page-shell {
 .past-diary-dialog__actions .past-diary-dialog__submit {
   background: var(--accent);
   color: var(--accent-ink);
+}
+.authoring-access {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  max-inline-size: 32rem;
+  margin: 4rem auto;
+  padding-inline: 1.5rem;
+  color: #26251e;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+.authoring-access p {
+  margin: 0;
+}
+.authoring-access :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  padding-inline: 1rem;
+  border: 0;
+  border-radius: 4px;
+  background: #26251e;
+  color: #f7f7f4;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.authoring-access :is(a, button):focus-visible {
+  outline: 2px solid #26251e;
+  outline-offset: 2px;
+}
+.draft-inbox__column > header:has(.draft-inbox__connection) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.draft-inbox__connection {
+  color: var(--muted-ink);
+  font-size: 0.8125rem;
+}
+.draft-inbox__connection button {
+  min-block-size: 2.5rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--danger);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--danger);
+  font: inherit;
+  cursor: pointer;
+}
+.draft-inbox__used {
+  display: block;
+  margin-block-start: 0.25rem;
+  overflow: hidden;
+  color: var(--muted-ink);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.memo-inbox__hint {
+  padding: 0.5rem 0.75rem 0;
+  color: var(--muted-ink);
+  font-size: 0.75rem;
 }

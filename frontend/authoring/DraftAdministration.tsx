@@ -1,47 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthoringIcon } from "./AuthoringIcon";
+import { type Article, buildRows, type Row, serverStatus } from "./articleRows";
 import { DraftArticleMenu } from "./DraftArticleMenu";
 import { DraftNavigation } from "./DraftNavigation";
 import { DraftWebmentionStatus } from "./DraftWebmentionStatus";
 import { localDiaryDate, requestedDiaryDate } from "./diaryDate";
 import { storeDraftInitialBody } from "./draftInitialBody";
 import {
-  type DraftMetadata,
   DraftSession,
   draftRoute,
   type LocalDraftSummary,
   readLocalDraftSummaries,
 } from "./draftSession";
+import { SessionExpired, SessionExpiredError } from "./LoginRequired";
 import { PublicCacheUsage } from "./PublicCacheUsage";
 import "./draftEditor.css";
 import "./draftAdministration.css";
 import "./authoringTheme.css";
 
-type Article = {
-  format?: "legacy" | "pieces";
-  id: string;
-  head: number;
-  metadata: DraftMetadata;
-  updated_at: string;
-  published_at: string | null;
-  webmention_count: number | null;
-  public_route: string | null;
-  public_hash: string | null;
-  state: "draft" | "public" | "unpublished_changes" | "unknown";
-  state_error?: string;
-  publication: {
-    id: string;
-    status: string;
-    error?: string;
-    stages: {
-      stage: string;
-      status: string;
-      error?: string;
-      next_attempt_at?: string | null;
-    }[];
-  } | null;
-};
-type Row = Article & { local?: LocalDraftSummary; localOnly?: boolean };
 const FILTERS = [
   ["all", "すべて"],
   ["draft", "下書き"],
@@ -74,30 +50,6 @@ function needsAttention(row: Row) {
     )
   );
 }
-function serverStatus(row: Row, available: boolean) {
-  if (row.localOnly)
-    return available
-      ? { label: "端末のみ", detail: "サーバー未保存", tone: "pending" }
-      : {
-          label: "保存未確認",
-          detail: "サーバー保存を未確認",
-          tone: "unknown",
-        };
-  if (row.local?.pending)
-    return {
-      label: "未送信あり",
-      detail: "端末に未送信の変更あり",
-      tone: "pending",
-    };
-  if (row.local && row.local.cursor < row.head)
-    return {
-      label: "更新あり",
-      detail: "サーバーに新しい変更あり",
-      tone: "pending",
-    };
-  return { label: "保存済み", detail: "サーバーに保存済み", tone: "saved" };
-}
-
 export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
   const [articles, setArticles] = useState<Article[]>([]);
   const [local, setLocal] = useState<LocalDraftSummary[]>([]);
@@ -109,6 +61,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [available, setAvailable] = useState(false);
   const [error, setError] = useState("");
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [localError, setLocalError] = useState("");
   const [busy, setBusy] = useState(false);
   const [webmentionRefresh, setWebmentionRefresh] = useState(0);
@@ -132,7 +85,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
       }
       setError("");
       if (isReload && !background) setAvailable(false);
-      if (isReload && !background)
+      if (isReload)
         void readLocalDraftSummaries()
           .then((value) => {
             if (!controller.signal.aborted) {
@@ -156,6 +109,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
           const response = await fetch(`/api/authoring/drafts?${params}`, {
             signal: controller.signal,
           });
+          if (response.status === 401) throw new SessionExpiredError();
           if (!response.ok)
             throw new Error(
               "サーバーの記事一覧を取得できません。通信やログイン状態を確認してください。",
@@ -176,8 +130,11 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
         });
         setCursor(page.cursor);
         setAvailable(true);
+        setSessionExpired(false);
       } catch (failure) {
-        if (!controller.signal.aborted)
+        if (failure instanceof SessionExpiredError) {
+          if (!controller.signal.aborted) setSessionExpired(true);
+        } else if (!controller.signal.aborted)
           setError(
             failure instanceof Error
               ? failure.message
@@ -194,13 +151,17 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
   );
   const reload = useCallback(() => load(), [load]);
   useEffect(() => {
+    document.title = "記事の管理 · weblog.ason.as";
+  }, []);
+  useEffect(() => {
     const timeout = window.setTimeout(() => setDebouncedQuery(query), 250);
     return () => window.clearTimeout(timeout);
   }, [query]);
   useEffect(() => {
-    void reload();
+    void load();
+    // Refresh quietly: keep the rows already loaded and the scroll position.
     const refresh = () => {
-      void reload();
+      void load(null, true);
     };
     window.addEventListener("focus", refresh);
     window.addEventListener("online", refresh);
@@ -209,7 +170,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("online", refresh);
     };
-  }, [reload]);
+  }, [load]);
 
   useEffect(() => {
     const pending = articles.filter(
@@ -300,59 +261,32 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
     };
   }, [articles, busy, csrf, dispatches, load, loading, loadingMore]);
 
-  const byId = new Map(local.map((row) => [row.id, row]));
-  const rows: Row[] = articles.map((row) => ({
-    ...row,
-    state:
-      row.public_hash && byId.get(row.id)?.pending
-        ? byId.get(row.id)?.contentHash === row.public_hash
-          ? "public"
-          : "unpublished_changes"
-        : row.state,
-    local: byId.get(row.id),
-  }));
-  const remoteIds = new Set(articles.map((row) => row.id));
-  if (cursor === null && (!available || debouncedQuery === ""))
-    for (const saved of local)
-      if (!remoteIds.has(saved.id))
-        rows.push({
-          id: saved.id,
-          metadata: saved.metadata,
-          head: 0,
-          updated_at: "",
-          published_at: null,
-          webmention_count: null,
-          public_route: null,
-          public_hash: null,
-          state: available ? "draft" : "unknown",
-          publication: null,
-          local: saved,
-          localOnly: true,
-        });
+  const rows = buildRows({
+    articles,
+    local,
+    cursor,
+    available,
+    query: debouncedQuery,
+  });
   const matches = (row: Row, value: Filter) =>
     value === "all" ||
     (value === "attention"
       ? !(loading && row.localOnly) && needsAttention(row)
       : row.state === value);
-  const visible = rows
-    .filter(
-      (row) =>
-        matches(row, filter) &&
-        [
-          row.metadata.title,
-          row.local?.metadata.title,
-          row.public_route,
-          draftRoute(row.local?.metadata || row.metadata),
-          `${window.location.origin}/${row.public_route || draftRoute(row.metadata)}`,
-          `${window.location.origin}/${encodeURIComponent(row.public_route || draftRoute(row.metadata))}`,
-        ].some((value) =>
-          value?.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
-        ),
-    )
-    .sort(
-      (a, b) =>
-        b.updated_at.localeCompare(a.updated_at) || a.id.localeCompare(b.id),
-    );
+  const visible = rows.filter(
+    (row) =>
+      matches(row, filter) &&
+      [
+        row.metadata.title,
+        row.local?.metadata.title,
+        row.public_route,
+        draftRoute(row.local?.metadata || row.metadata),
+        `${window.location.origin}/${row.public_route || draftRoute(row.metadata)}`,
+        `${window.location.origin}/${encodeURIComponent(row.public_route || draftRoute(row.metadata))}`,
+      ].some((value) =>
+        value?.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
+      ),
+  );
 
   const create = useCallback(
     async (daily: boolean, date = localDiaryDate(new Date())) => {
@@ -509,7 +443,6 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
             再読み込み
           </button>
         </div>
-        <PublicCacheUsage csrf={csrf} />
         <nav className="draft-admin-filters" aria-label="記事の状態">
           {FILTERS.map(([value, label]) => (
             <button
@@ -526,16 +459,19 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
           <span role="status">
             {loading
               ? "記事を読み込み中…"
-              : `${visible.length}件を表示${cursor ? "・続きあり" : ""}${available ? "" : "（取得済み分）"}`}
+              : `${cursor && filter !== "all" ? "読み込み済みの記事のうち" : ""}${visible.length}件を表示${cursor ? "・続きあり" : ""}${available ? "" : "（取得済み分）"}`}
           </span>
         </div>
+        {sessionExpired && <SessionExpired />}
         {error && <p role="alert">{error}</p>}
         {localError && <p role="alert">{localError}</p>}
         {!loading && !visible.length && (
           <p>
-            {query
-              ? "一致する記事はありません。"
-              : "この状態の記事はありません。"}
+            {cursor
+              ? "読み込み済みの記事には該当がありません。「さらに読み込む」で続きを確認できます。"
+              : query
+                ? "一致する記事はありません。"
+                : "この状態の記事はありません。"}
           </p>
         )}
         <table className="draft-admin-table">
@@ -625,9 +561,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
                         className="draft-admin-state"
                         data-state={checking ? "checking" : row.state}
                       >
-                        {row.localOnly
-                          ? "端末に保存した記事"
-                          : STATES[row.state]}
+                        {STATES[row.state]}
                       </span>
                       <span
                         className="draft-admin-save-status"
@@ -666,7 +600,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
                               ? "詳細記録なし"
                               : row.publication.status === "superseded"
                                 ? "失効済み"
-                                : "公開処理中"}
+                                : "処理中"}
                           </p>
                         )}
                         {row.publication.status === "superseded" && (
@@ -731,6 +665,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
                         id={row.id}
                         refresh={webmentionRefresh}
                         csrf={csrf}
+                        onSessionExpired={() => setSessionExpired(true)}
                       />
                     )}
                   </td>
@@ -772,6 +707,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
             {loadingMore ? "読み込み中…" : "さらに読み込む"}
           </button>
         )}
+        <PublicCacheUsage csrf={csrf} />
       </section>
     </div>
   );

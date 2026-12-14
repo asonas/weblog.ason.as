@@ -99,9 +99,36 @@ try {
   await page.reload();
   await page.getByRole("heading", { name: "Android test device" }).waitFor();
   assert.equal(await qr.count(), 0);
+
+  const revoke = page.getByRole("button", { name: "Android test deviceの接続を解除" });
+  page.once("dialog", dialog => { void dialog.dismiss(); });
+  await revoke.click();
+  assert.equal(await page.getByRole("heading", { name: "Android test device" }).count(), 1);
+  let revokes = 0;
+  page.on("request", request => { if (request.method() === "DELETE" && request.url().includes("/api/mobile/devices/")) revokes++; });
+  page.once("dialog", dialog => { assert.match(dialog.message(), /Android test device/); void dialog.accept(); });
+  await revoke.click();
+  await page.getByText("まだペアリング済みの端末はありません。", { exact: true }).waitFor();
+  assert.equal(revokes, 1);
+  assert.match(await page.getByRole("status").textContent(), /接続を解除しました/);
+
+  await page.route("**/api/mobile/devices", route => route.fulfill({ status: 401, json: { error: "GitHub login is required to view devices" } }));
+  await page.getByRole("button", { name: "再読み込み" }).click();
+  assert.match(await page.getByRole("link", { name: "ログインし直す" }).getAttribute("href"), /^\/api\/auth\/github\?return_to=%2Fauthoring%2Fdevices$/);
+  await page.unroute("**/api/mobile/devices");
+
+  await page.route("**/api/auth/session", route => route.fulfill({ status: 500, body: "Internal Server Error" }));
+  await page.reload();
+  await page.getByText("ログイン状態を確認できません。", { exact: false }).waitFor();
+  assert.equal(await page.getByText("端末を管理するにはログインしてください。").count(), 0);
+  await page.unroute("**/api/auth/session");
+  await page.getByRole("button", { name: "再試行" }).click();
+  await page.getByRole("heading", { name: "端末", exact: true }).waitFor();
+
   await page.route("**/api/auth/session", route => route.fulfill({ json: { can_edit: false, authenticated: false, authentication_required: true, csrf_token: "" } }));
   await page.reload();
   await page.getByText("端末を管理するにはログインしてください。", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "GitHubでログイン" }).getAttribute("href"), "/api/auth/github?return_to=%2Fauthoring%2Fdevices");
   assert.equal(await issue.count(), 0);
   assert.deepEqual(errors, []);
   console.log("PASS: QR decode, real pairing exchange, device list, expiry, retry, keyboard, narrow layout, authorization");

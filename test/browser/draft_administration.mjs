@@ -56,9 +56,22 @@ try {
   await page.getByRole("button", { name: "さらに読み込む" }).waitFor();
   assert.equal(listRequests, 1);
   assert.equal(await ledger.locator("tbody tr").count(), 1);
+  const stateTabs = page.getByRole("navigation", { name: "記事の状態" });
+  await stateTabs.getByRole("button", { name: "公開中", exact: true }).click();
+  await page.getByText("読み込み済みの記事には該当がありません。", { exact: false }).waitFor();
+  assert.ok(await page.getByRole("button", { name: "さらに読み込む" }).isVisible());
+  await stateTabs.getByRole("button", { name: "すべて", exact: true }).click();
   await page.getByRole("button", { name: "さらに読み込む" }).click();
   await until(async () => await ledger.locator("tbody tr").count() === 2);
   assert.equal(listRequests, 2);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await until(async () => listRequests === 4);
+  assert.equal(await ledger.locator("tbody tr").count(), 2, "returning to the tab keeps the pages already loaded");
+  await page.unroute("**/api/authoring/drafts?*");
+  await page.route("**/api/authoring/drafts?*", route => route.fulfill({ status: 401, json: { error: "GitHub login is required to view drafts" } }));
+  await page.getByRole("button", { name: "再読み込み", exact: true }).click();
+  assert.equal(await page.getByRole("link", { name: "ログインし直す" }).getAttribute("href"), "/api/auth/github?return_to=%2Fauthoring%2Farticles");
+  await page.unroute("**/api/authoring/drafts?*");
   await page.unroute("**/api/authoring/drafts?*");
   await page.reload();
   const menu = page.getByRole("navigation", { name: "執筆メニュー" });
@@ -86,8 +99,9 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.screenshot({ path: "/tmp/weblog-webmention-admin-mobile.png", fullPage: true });
   await page.setViewportSize({ width: 1440, height: 960 });
-  await page.getByRole("navigation", { name: "執筆メニュー" }).getByRole("link", { name: "記事一覧", exact: true }).click();
+  await page.getByRole("navigation", { name: "執筆メニュー" }).getByRole("link", { name: "記事の管理（記事一覧）", exact: true }).click();
   await menu.waitFor();
+  assert.equal(await page.title(), "記事の管理 · weblog.ason.as");
   const filters = page.getByRole("navigation", { name: "記事の状態" });
   assert.ok(await filters.evaluate((element) => Boolean(element.closest(".draft-admin-ledger"))));
   await page.screenshot({ path: "/tmp/weblog-draft-admin-tabs.png" });
@@ -358,9 +372,11 @@ try {
     return (Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05);
   });
   assert.ok(contrast >= 4.5);
-  for (const width of [1440, 390, 320]) {
+  for (const width of [1440, 1280, 1200, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    // A title in the 1120-1360px range once shrank to a few dozen pixels and broke per character.
+    assert.ok((await exampleRow.locator(".draft-admin-title").boundingBox()).width >= 160, `title column at ${width}px`);
     assert.ok(await exampleRow.locator("time").evaluateAll(elements => elements.every(element => {
       const [date, time] = [...element.children].map(child => child.getBoundingClientRect());
       return Math.abs(date.top - time.top) < 1 && element.getBoundingClientRect().right <= element.closest("td").getBoundingClientRect().right;
@@ -372,6 +388,11 @@ try {
     await page.keyboard.press("Escape");
     await page.screenshot({ path: `/tmp/weblog-authoring-list-${width}.png`, fullPage: true });
   }
+  await page.route("**/api/auth/session", route => route.fulfill({ json: { can_edit: false, authenticated: false, authentication_required: true, csrf_token: "" } }));
+  await page.goto("http://127.0.0.1:15182/authoring/articles?daily=1");
+  await page.getByText("記事を管理するにはログインしてください。", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "GitHubでログイン" }).getAttribute("href"), "/api/auth/github?return_to=%2Fauthoring%2Farticles%3Fdaily%3D1");
+  await page.unroute("**/api/auth/session");
   assert.deepEqual(errors, []);
   console.log("PASS: diary-to-article conversion, create/search/reopen, publication retry, restored published content, wide/narrow layout, local pending summary");
 } finally {

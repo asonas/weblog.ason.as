@@ -9,6 +9,14 @@ type Usage = {
   remaining_paths: number | null;
 };
 
+// The server explains why usage is unavailable (for example, not enabled).
+async function failureMessage(response: Response): Promise<string> {
+  const body: { error?: unknown } = await response.json().catch(() => ({}));
+  return typeof body.error === "string" && body.error
+    ? body.error
+    : "使用数を確認できませんでした。";
+}
+
 export function PublicCacheUsage({ csrf }: { csrf: () => Promise<string> }) {
   const [usage, setUsage] = useState<Usage | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,7 +42,7 @@ export function PublicCacheUsage({ csrf }: { csrf: () => Promise<string> }) {
         cache: "no-store",
         headers: { "X-CSRF-Token": await csrf() },
       });
-      if (!response.ok) throw new Error("使用数を確認できませんでした。");
+      if (!response.ok) throw new Error(await failureMessage(response));
       setUsage((await response.json()) as Usage);
     } catch (error) {
       setError(

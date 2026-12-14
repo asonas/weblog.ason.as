@@ -88,3 +88,13 @@
     max-width: 20rem;
   }
 }
+.mobile-devices .mobile-devices-revoke {
+  margin-block-start: 0.75rem;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+@media (max-width: 42rem) {
+  .mobile-devices :is(.mobile-devices-tools button, .mobile-devices-revoke) {
+    min-block-size: 2.75rem;
+  }
+}

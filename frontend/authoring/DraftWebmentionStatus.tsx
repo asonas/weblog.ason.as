@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Status = {
   version_id: string;
@@ -11,16 +11,21 @@ export function DraftWebmentionStatus({
   id,
   refresh,
   csrf,
+  onSessionExpired,
 }: {
   id: string;
   refresh: number;
   csrf: () => Promise<string>;
+  onSessionExpired?: () => void;
 }) {
   const [status, setStatus] = useState<Status>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState("");
+  const [expired, setExpired] = useState(false);
+  const expire = useRef(onSessionExpired);
+  expire.current = onSessionExpired;
   useEffect(() => {
     const controller = new AbortController();
     const read = async () => {
@@ -31,11 +36,19 @@ export function DraftWebmentionStatus({
             signal: controller.signal,
           },
         );
+        if (response.status === 401) {
+          if (!controller.signal.aborted) {
+            setExpired(true);
+            expire.current?.();
+          }
+          return;
+        }
         if (!response.ok)
           throw new Error("Webmentionの送信状況を取得できません。");
         const next: Status = await response.json();
         if (controller.signal.aborted) return;
         setStatus(next);
+        setExpired(false);
         setError("");
       } catch {
         if (!controller.signal.aborted)
@@ -63,6 +76,11 @@ export function DraftWebmentionStatus({
         },
         body: JSON.stringify({ version_id: status.version_id }),
       });
+      if (response.status === 401) {
+        setExpired(true);
+        expire.current?.();
+        return;
+      }
       if (!response.ok)
         throw new Error(
           "Webmentionを送信できませんでした。再試行してください。",
@@ -82,6 +100,7 @@ export function DraftWebmentionStatus({
     }
   }
 
+  if (expired) return null;
   return (
     <div>
       {message && <p role="status">{message}</p>}

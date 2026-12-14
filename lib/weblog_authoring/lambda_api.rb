@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "base64"
+require "cgi"
 require "date"
 require "digest"
 require "json"
@@ -347,7 +348,11 @@ module WeblogAuthoring
       oauth_session = read_cookie(event, OAUTH_COOKIE, kind: "oauth")
       supplied_state = event.dig("queryStringParameters", "state").to_s
       if oauth_session.nil? || !secure_equal?(oauth_session.fetch("state", ""), supplied_state)
-        return json_response(422, error: "GitHub OAuth state mismatch")
+        return oauth_failure_response(
+          422, "ログインの確認に失敗しました",
+          "ログインに時間がかかったか、別のタブで開き直した可能性があります。",
+          retry_to: oauth_session&.fetch("return_to", "/")
+        )
       end
 
       user = @oauth.authenticate(
@@ -389,8 +394,33 @@ module WeblogAuthoring
         cookie(AUTH_COOKIE, session, max_age: SESSION_TTL),
         expired_cookie(OAUTH_COOKIE)
       )
-    rescue GitHubOAuthError => error
-      json_response(502, error: error.message)
+    rescue GitHubOAuthError
+      oauth_failure_response(
+        502, "GitHubでログインできませんでした", "GitHubとの通信に失敗しました。しばらくしてからやり直してください。",
+        retry_to: oauth_session&.fetch("return_to", "/")
+      )
+    end
+
+    def oauth_failure_response(status, heading, detail, retry_to:)
+      retry_href = CGI.escapeHTML("/api/auth/github?#{URI.encode_www_form(return_to: retry_to || "/")}")
+      {
+        statusCode: status,
+        headers: { "content-type" => "text/html; charset=utf-8" },
+        body: <<~HTML,
+          <!doctype html>
+          <html lang="ja">
+            <head><meta charset="utf-8"><title>ログインできませんでした</title></head>
+            <body>
+              <main>
+                <h1>#{heading}</h1>
+                <p>#{detail}</p>
+                <p><a href="#{retry_href}">ログインをやり直す</a></p>
+                <p><a href="/">トップページに戻る</a></p>
+              </main>
+            </body>
+          </html>
+        HTML
+      }
     end
 
     def logout_response(event)

@@ -1288,6 +1288,44 @@ class LambdaApiTest < Minitest::Test
     assert_equal 422, response.fetch(:statusCode)
   end
 
+  def test_oauth_callback_failures_show_a_page_that_leads_back_to_sign_in
+    codec = WeblogAuthoring::LambdaSession.new(secret: "s" * 64)
+    token = codec.issue(
+      kind: "oauth",
+      attributes: { "state" => "expected", "verifier" => "verifier", "return_to" => "/authoring/articles" },
+      ttl: 600
+    )
+    failing_oauth = Class.new(FakeOAuth) do
+      def authenticate(**)
+        raise WeblogAuthoring::GitHubOAuthError, "GitHub token exchange failed"
+      end
+    end.new
+    callbacks = {
+      422 => [FakeOAuth.new, "unexpected"],
+      502 => [failing_oauth, "expected"],
+    }
+
+    callbacks.each do |status, (oauth, state)|
+      api = WeblogAuthoring::LambdaApi.new(
+        database: @database, oauth:, session_codec: codec,
+        redirect_uri: "https://weblog.ason.as/api/auth/github/callback",
+        frontend_url: "https://weblog.ason.as", allowed_github_user_id: 630_181
+      )
+
+      response = api.call(event(
+        "GET", "/api/auth/github/callback",
+        query: { "code" => "temporary", "state" => state },
+        cookies: ["weblog_authoring_oauth=#{token}"]
+      ))
+
+      assert_equal status, response.fetch(:statusCode)
+      assert_equal "text/html; charset=utf-8", response.fetch(:headers).fetch("content-type")
+      assert_includes response.fetch(:body), '<a href="/api/auth/github?return_to=%2Fauthoring%2Farticles">ログインをやり直す</a>'
+      assert_includes response.fetch(:body), '<a href="/">トップページに戻る</a>'
+      refute_includes response.fetch(:body), "token exchange"
+    end
+  end
+
   def test_logout_accepts_the_csrf_token_from_a_form_body
     codec = WeblogAuthoring::LambdaSession.new(secret: "s" * 64)
     token = codec.issue(

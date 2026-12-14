@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AuthoringIcon } from "./AuthoringIcon";
 import { DraftNavigation } from "./DraftNavigation";
+import { LoginRequired } from "./LoginRequired";
 
 type WebmentionSnapshot = {
   source_url: string;
@@ -60,7 +61,7 @@ type WebmentionResponse = {
 };
 
 const FILTER_LABELS: Record<WebmentionFilter, string> = {
-  active: "要確認",
+  active: "承認待ち",
   approved: "承認済み",
   rejected: "拒否",
   invalid: "検証失敗",
@@ -458,7 +459,7 @@ export function WebmentionModerationPage({ canEdit }: { canEdit: boolean }) {
 
   useEffect(() => {
     document.documentElement.dataset.view = "webmention-moderation";
-    document.title = "言及 · weblog.ason.as";
+    document.title = "Webmention · weblog.ason.as";
     return () => {
       delete document.documentElement.dataset.view;
     };
@@ -585,9 +586,7 @@ export function WebmentionModerationPage({ canEdit }: { canEdit: boolean }) {
 
   if (!canEdit) {
     return (
-      <p className="webmention-access" role="status">
-        言及の確認には編集権限が必要です。
-      </p>
+      <LoginRequired message="Webmentionを確認するにはログインしてください。" />
     );
   }
 
