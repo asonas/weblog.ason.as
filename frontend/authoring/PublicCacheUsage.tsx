@@ -29,8 +29,6 @@ export function PublicCacheUsage({ csrf }: { csrf: () => Promise<string> }) {
     })
       .then(async (response) => {
         if (response.ok) setUsage((await response.json()) as Usage);
-        else if (!controller.signal.aborted)
-          setError(await failureMessage(response));
       })
       .catch(() => {});
     return () => controller.abort();
