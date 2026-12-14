@@ -65,46 +65,84 @@ struct PhotoGridView: View {
 
   @ViewBuilder private var content: some View {
     if library.canRead {
-      ScrollView {
-        LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-          ForEach(PhotoDay.sections(for: library.photos)) { day in
-            Section {
-              LazyVGrid(columns: columns, spacing: 2) {
-                ForEach(day.photos) { photo in
-                  PhotoCell(
-                    photo: photo,
-                    library: library,
-                    status: selection.status(of: photo.id),
-                    queue: queueState(of: photo.id),
-                    failure: uploads.failuresByAssetID[photo.id],
-                    failureActionsDisabled: uploads.isSending
-                  ) {
-                    if let failure = uploads.failuresByAssetID[photo.id] {
-                      presentedFailure = PresentedUploadFailure(assetID: photo.id, failure: failure)
-                    } else if uploads.queuedAssetIDs.contains(photo.id) {
-                      Task { await uploads.dequeue(assetID: photo.id) }
-                    } else {
-                      selection.toggle(photo.id)
-                    }
+      VStack(spacing: 0) {
+        if library.authorizationStatus == .limited { limitedAccessNotice }
+        photoGrid
+      }
+    } else {
+      accessPrompt
+    }
+  }
+
+  private var limitedAccessNotice: some View {
+    HStack {
+      Text("一部の写真だけを表示しています。").font(.caption).foregroundStyle(.white)
+      Spacer()
+      Button("写真を選び直す") { library.presentLimitedLibraryPicker() }.font(.caption)
+    }
+    .padding(.horizontal)
+    .padding(.vertical, 8)
+    .background(Color(white: 0.2))
+  }
+
+  @ViewBuilder private var accessPrompt: some View {
+    switch library.authorizationStatus {
+    case .denied:
+      VStack(spacing: 12) {
+        Text("写真へのアクセスが許可されていません。設定で「写真」を許可してください。")
+          .multilineTextAlignment(.center)
+          .foregroundStyle(.white)
+        OpenAppSettingsButton().buttonStyle(.borderedProminent)
+      }
+      .padding()
+    case .restricted:
+      Text("この端末では写真へのアクセスが制限されています。")
+        .multilineTextAlignment(.center)
+        .foregroundStyle(.white)
+        .padding()
+    default:
+      Button("写真へのアクセスを許可") { Task { await library.requestAccess() } }
+        .buttonStyle(.borderedProminent)
+    }
+  }
+
+  private var photoGrid: some View {
+    ScrollView {
+      LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+        ForEach(PhotoDay.sections(for: library.photos)) { day in
+          Section {
+            LazyVGrid(columns: columns, spacing: 2) {
+              ForEach(day.photos) { photo in
+                PhotoCell(
+                  photo: photo,
+                  library: library,
+                  status: selection.status(of: photo.id),
+                  queue: queueState(of: photo.id),
+                  failure: uploads.failuresByAssetID[photo.id],
+                  failureActionsDisabled: uploads.isSending
+                ) {
+                  if let failure = uploads.failuresByAssetID[photo.id] {
+                    presentedFailure = PresentedUploadFailure(assetID: photo.id, failure: failure)
+                  } else if uploads.queuedAssetIDs.contains(photo.id) {
+                    Task { await uploads.dequeue(assetID: photo.id) }
+                  } else {
+                    selection.toggle(photo.id)
                   }
                 }
               }
-            } header: {
-              Text(day.id, format: .dateTime.year().month().day())
-                .font(.headline)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(Color(white: 0.12))
-                .accessibilityAddTraits(.isHeader)
             }
+          } header: {
+            Text(day.id, format: .dateTime.year().month().day())
+              .font(.headline)
+              .foregroundStyle(.white)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .padding(.horizontal, 16)
+              .padding(.vertical, 12)
+              .background(Color(white: 0.12))
+              .accessibilityAddTraits(.isHeader)
           }
         }
       }
-    } else {
-      Button("写真へのアクセスを許可") { Task { await library.requestAccess() } }
-        .buttonStyle(.borderedProminent)
     }
   }
 
