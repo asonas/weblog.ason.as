@@ -3,6 +3,7 @@ import UIKit
 
 struct SettingsView: View {
   @Environment(\.dismiss) private var dismiss
+  @Environment(UploadCoordinator.self) private var uploads
   @State private var pairingCode = ""
   @State private var paired = (try? Credentials.loadToken()) != nil
   @State private var isPairing = false
@@ -56,6 +57,7 @@ struct SettingsView: View {
       try Credentials.saveToken(response.token)
       paired = true
       errorMessage = nil
+      await uploads.pairingCompleted()
     } catch {
       errorMessage = PairingCode.failureMessage(for: error)
     }

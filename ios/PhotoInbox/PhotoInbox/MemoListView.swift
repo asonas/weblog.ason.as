@@ -2,7 +2,6 @@ import SwiftUI
 
 struct MemoListView: View {
   @State private var store = MemoStore()
-  @State private var showingSettings = false
   @State private var selected: String?
   @State private var deleting: String?
   @Environment(\.scenePhase) private var scenePhase
@@ -27,15 +26,14 @@ struct MemoListView: View {
       .navigationTitle("メモ")
       .refreshable { await store.sync() }
       .toolbar {
-        ToolbarItem(placement: .topBarLeading) { Button("設定") { showingSettings = true } }
         ToolbarItem(placement: .primaryAction) {
           Button("メモを追加", systemImage: "square.and.pencil") { selected = store.add() }.disabled(
             !store.isAvailable)
         }
+        ToolbarItem(placement: .primaryAction) { SettingsButton() }
       }
       .navigationDestination(for: String.self) { id in MemoEditorView(store: store, id: id) }
       .navigationDestination(item: $selected) { id in MemoEditorView(store: store, id: id) }
-      .sheet(isPresented: $showingSettings) { SettingsView() }
       .alert(
         "このメモを削除しますか？",
         isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })

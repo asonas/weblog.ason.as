@@ -148,6 +148,13 @@ struct PhotoGridView: View {
 
   private var sendBar: some View {
     VStack(alignment: .leading, spacing: 8) {
+      if !uploads.isPaired {
+        HStack {
+          Text("未接続です。接続すると写真を送れます。").foregroundStyle(.orange)
+          Button("接続する") { showingSettings = true }
+        }
+        .font(.caption)
+      }
       HStack {
         Text("送信済み \(visibleUploadedCount)件・待機 \(waitingCount)件")
         if !uploads.failuresByAssetID.isEmpty {

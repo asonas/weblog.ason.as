@@ -64,6 +64,7 @@ struct PhotoInboxApp: App {
             appDelegate.recorder.warnings.contains(where: \.canBeFixedInSettings)
               ? Text("!") : nil)
       }
+      .environment(uploads)
       .task { await uploads.restoreAndRetry() }
       .onChange(of: scenePhase) { _, phase in
         // 電波の戻った前面復帰で、失敗して待っている写真を送り直す

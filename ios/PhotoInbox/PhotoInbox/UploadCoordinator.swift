@@ -9,6 +9,8 @@ import UIKit
 final class UploadCoordinator {
   private(set) var pendingCount = 0
   private(set) var isSending = false
+  /// 接続情報（トークン）が端末にあるか。無いと送信は始まらない
+  private(set) var isPaired = (try? Credentials.loadToken()) != nil
   private(set) var lastError: String?
   private(set) var failuresByAssetID: [String: UploadFailure] = [:]
   /// 送信待ちで、タップして送信対象から外せる写真
@@ -35,6 +37,11 @@ final class UploadCoordinator {
     await refreshState()
     guard (try? Credentials.loadToken()) != nil else { return }
     await processQueue()
+  }
+
+  /// 設定で接続できた。接続前から待っていた写真をすぐ送り始める
+  func pairingCompleted() async {
+    await restoreAndRetry()
   }
 
   func enqueue(_ photos: [LibraryPhoto]) async {
@@ -169,6 +176,7 @@ final class UploadCoordinator {
   }
 
   private func refreshState() async {
+    isPaired = (try? Credentials.loadToken()) != nil
     let snapshot = (try? await store.snapshot()) ?? QueueSnapshot()
     pendingCount = snapshot.count
     failuresByAssetID = snapshot.failures

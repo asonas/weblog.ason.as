@@ -79,6 +79,7 @@ struct RecordView: View {
             }
           }
         }
+        ToolbarItem(placement: .primaryAction) { SettingsButton() }
       }
       .confirmationDialog(
         "この日の記録を削除しますか？", isPresented: $confirmingDelete, titleVisibility: .visible
