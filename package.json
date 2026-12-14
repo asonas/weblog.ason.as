@@ -30,8 +30,8 @@
     "convert:scrapbox:assets": "tsx scripts/scrapbox-to-weblog.ts --assets-only"
   },
   "dependencies": {
-    "@atproto/jwk-jose": "^0.2.4",
-    "@atproto/oauth-client-node": "^0.5.4",
+    "@atproto/jwk-jose": "^0.2.5",
+    "@atproto/oauth-client-node": "^0.5.25",
     "@aws-sdk/client-ssm": "^3.1121.0",
     "@aws-sdk/dsql-signer": "^3.1121.0",
     "@jsquash/webp": "^1.5.0",
@@ -66,7 +66,7 @@
     "@types/react-dom": "19.2.4",
     "@vitejs/plugin-react": "6.1.0",
     "c8": "^12.0.0",
-    "fallow": "^3.28.0",
+    "fallow": "^3.58.0",
     "jsdom": "^30.0.1",
     "jsqr": "^1.4.0",
     "pixelmatch": "^7.2.0",
@@ -74,6 +74,6 @@
     "pngjs": "^7.0.0",
     "tsx": "4.20.3",
     "typescript": "7.0.2",
-    "vite": "8.2.2"
+    "vite": "8.4.3"
   }
 }
