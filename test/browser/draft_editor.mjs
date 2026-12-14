@@ -386,7 +386,8 @@ end
     (await preview.locator(".article-reading-header h1").textContent()) ===
     "作業版の表示確認",
   );
-  assert.equal(await preview.locator("table").count(), 1);
+  // The body reaches the preview once typing pauses.
+  await until(async () => (await preview.locator("table").count()) === 1);
   assert.equal(
     await preview.locator("pre .hljs-keyword").first().textContent(),
     "class",
