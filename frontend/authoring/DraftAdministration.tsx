@@ -12,6 +12,7 @@ import {
   type LocalDraftSummary,
   readLocalDraftSummaries,
 } from "./draftSession";
+import { SessionExpired, SessionExpiredError } from "./LoginRequired";
 import { PublicCacheUsage } from "./PublicCacheUsage";
 import "./draftEditor.css";
 import "./draftAdministration.css";
@@ -60,6 +61,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [available, setAvailable] = useState(false);
   const [error, setError] = useState("");
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [localError, setLocalError] = useState("");
   const [busy, setBusy] = useState(false);
   const [webmentionRefresh, setWebmentionRefresh] = useState(0);
@@ -107,6 +109,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
           const response = await fetch(`/api/authoring/drafts?${params}`, {
             signal: controller.signal,
           });
+          if (response.status === 401) throw new SessionExpiredError();
           if (!response.ok)
             throw new Error(
               "サーバーの記事一覧を取得できません。通信やログイン状態を確認してください。",
@@ -127,8 +130,11 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
         });
         setCursor(page.cursor);
         setAvailable(true);
+        setSessionExpired(false);
       } catch (failure) {
-        if (!controller.signal.aborted)
+        if (failure instanceof SessionExpiredError) {
+          if (!controller.signal.aborted) setSessionExpired(true);
+        } else if (!controller.signal.aborted)
           setError(
             failure instanceof Error
               ? failure.message
@@ -454,6 +460,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
               : `${cursor && filter !== "all" ? "読み込み済みの記事のうち" : ""}${visible.length}件を表示${cursor ? "・続きあり" : ""}${available ? "" : "（取得済み分）"}`}
           </span>
         </div>
+        {sessionExpired && <SessionExpired />}
         {error && <p role="alert">{error}</p>}
         {localError && <p role="alert">{localError}</p>}
         {!loading && !visible.length && (
@@ -656,6 +663,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
                         id={row.id}
                         refresh={webmentionRefresh}
                         csrf={csrf}
+                        onSessionExpired={() => setSessionExpired(true)}
                       />
                     )}
                   </td>

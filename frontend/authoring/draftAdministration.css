@@ -823,3 +823,34 @@ body:has(.draft-admin) .page-shell {
   background: var(--accent);
   color: var(--accent-ink);
 }
+.authoring-access {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  max-inline-size: 32rem;
+  margin: 4rem auto;
+  padding-inline: 1.5rem;
+  color: #26251e;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+.authoring-access p {
+  margin: 0;
+}
+.authoring-access :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  padding-inline: 1rem;
+  border: 0;
+  border-radius: 4px;
+  background: #26251e;
+  color: #f7f7f4;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.authoring-access :is(a, button):focus-visible {
+  outline: 2px solid #26251e;
+  outline-offset: 2px;
+}

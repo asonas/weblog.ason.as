@@ -58,3 +58,30 @@ test("reads pending status once until explicitly refreshed and uses the send res
     globalThis.fetch = originalFetch;
   }
 });
+
+test("an expired session reports once to the page instead of printing an error on every row", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("{}", { status: 401 });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  let expired = 0;
+  try {
+    await act(async () =>
+      root.render(
+        createElement(DraftWebmentionStatus, {
+          id: "article",
+          refresh: 0,
+          csrf: async () => "token",
+          onSessionExpired: () => {
+            expired++;
+          },
+        }),
+      ),
+    );
+    assert.equal(expired, 1);
+    assert.equal(container.textContent, "");
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = originalFetch;
+  }
+});

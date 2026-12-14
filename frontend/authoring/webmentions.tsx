@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AuthoringIcon } from "./AuthoringIcon";
 import { DraftNavigation } from "./DraftNavigation";
+import { LoginRequired } from "./LoginRequired";
 
 type WebmentionSnapshot = {
   source_url: string;
@@ -585,9 +586,7 @@ export function WebmentionModerationPage({ canEdit }: { canEdit: boolean }) {
 
   if (!canEdit) {
     return (
-      <p className="webmention-access" role="status">
-        言及の確認には編集権限が必要です。
-      </p>
+      <LoginRequired message="Webmentionを確認するにはログインしてください。" />
     );
   }
 

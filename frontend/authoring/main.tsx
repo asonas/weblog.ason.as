@@ -9,6 +9,7 @@ import { DesignSystemPage } from "./designSystem";
 import { resolveDraftRoute } from "./draftRoute";
 import { HomeCardsSkeleton } from "./HomeCards";
 import { HomeTags } from "./HomeTags";
+import { AuthenticationUnchecked, LoginRequired } from "./LoginRequired";
 import { MobileDevices } from "./MobileDevices";
 import { SearchPage, SiteSearch } from "./search";
 import { WebmentionModerationPage } from "./webmentions";
@@ -239,7 +240,9 @@ function RootApp({
   const [authenticationPending, setAuthenticationPending] = useState(
     __DEPLOYMENT_ENVIRONMENT__ === "production",
   );
+  const [authenticationFailed, setAuthenticationFailed] = useState(false);
   const [isLocalDraft, setIsLocalDraft] = useState(false);
+  const authenticate = useRef(() => {});
   const authentication = useRef(Promise.resolve(initialAuth));
   const draftCsrf = useCallback(
     async () => (await authentication.current).csrf_token,
@@ -248,12 +251,13 @@ function RootApp({
 
   useEffect(() => {
     let active = true;
-    const authenticate = () => {
+    authenticate.current = () => {
       authentication.current = setupAuthentication();
       void authentication.current
         .then((nextAuth) => {
           if (active) {
             setAuth(nextAuth);
+            setAuthenticationFailed(false);
             setAuthenticationPending(false);
             if (nextAuth.can_edit) window.dispatchEvent(new Event("focus"));
           }
@@ -261,6 +265,7 @@ function RootApp({
         .catch(() => {
           document.documentElement.dataset.canEdit = "false";
           if (active) {
+            setAuthenticationFailed(true);
             setAuthenticationPending(false);
             if (
               !navigator.onLine &&
@@ -271,14 +276,27 @@ function RootApp({
           }
         });
     };
-    authenticate();
-    window.addEventListener("online", authenticate);
+    const check = () => authenticate.current();
+    check();
+    window.addEventListener("online", check);
 
     return () => {
       active = false;
-      window.removeEventListener("online", authenticate);
+      window.removeEventListener("online", check);
     };
   }, []);
+  const accessDenied = (message: string) =>
+    authenticationFailed ? (
+      <AuthenticationUnchecked
+        retry={() => {
+          setAuthenticationFailed(false);
+          setAuthenticationPending(true);
+          authenticate.current();
+        }}
+      />
+    ) : (
+      <LoginRequired message={message} />
+    );
 
   if (window.location.pathname === "/search") {
     return <SearchPage />;
@@ -293,18 +311,18 @@ function RootApp({
     if (draftRoute.state === "pending")
       return <p className="loading-state">記事を読み込んでいます</p>;
     if (draftRoute.state === "unavailable")
-      return <p>記事を管理するにはログインしてください。</p>;
+      return accessDenied("記事を管理するにはログインしてください。");
     return auth.can_edit || isLocalDraft ? (
       <DraftAdministration csrf={draftCsrf} />
     ) : (
-      <p>記事を管理するにはログインしてください。</p>
+      accessDenied("記事を管理するにはログインしてください。")
     );
   }
   if (draftRoute?.kind === "editor") {
     if (draftRoute.state === "pending")
       return <p className="loading-state">下書きを読み込んでいます</p>;
     if (draftRoute.state === "unavailable")
-      return <p>下書きを編集するにはログインしてください。</p>;
+      return accessDenied("下書きを編集するにはログインしてください。");
     return auth.can_edit || isLocalDraft ? (
       <>
         <HeaderSearch />
@@ -314,10 +332,14 @@ function RootApp({
         />
       </>
     ) : (
-      <p>下書きを編集するにはログインしてください。</p>
+      accessDenied("下書きを編集するにはログインしてください。")
     );
   }
   if (window.location.pathname === "/authoring/webmentions") {
+    if (authenticationPending)
+      return <p role="status">ログイン状態を確認しています…</p>;
+    if (!auth.can_edit && authenticationFailed)
+      return accessDenied("Webmentionを確認するにはログインしてください。");
     return <WebmentionModerationPage canEdit={auth.can_edit} />;
   }
   if (window.location.pathname === "/authoring/devices") {
@@ -326,7 +348,7 @@ function RootApp({
     return auth.can_edit ? (
       <MobileDevices csrf={draftCsrf} />
     ) : (
-      <p>端末を管理するにはログインしてください。</p>
+      accessDenied("端末を管理するにはログインしてください。")
     );
   }
   return <App initialBootstrap={initialBootstrap} auth={auth} />;

@@ -203,6 +203,11 @@ export class MemoStore extends EventTarget {
       body: payload ? JSON.stringify(payload) : undefined,
     });
     const result = await response.json();
+    if (response.status === 401)
+      throw new MemoRequestError(
+        "ログインの有効期限が切れています。ログインし直してください。メモは端末に保持されています。",
+        401,
+      );
     if (!response.ok)
       throw new MemoRequestError(
         result.error || `メモを保存できませんでした (${response.status})`,

@@ -1,6 +1,7 @@
 import { type RefObject, useCallback, useEffect, useState } from "react";
 import { insertMarkdownBlock } from "./draftMarkdown";
 import type { DraftSession } from "./draftSession";
+import { SessionExpired, SessionExpiredError } from "./LoginRequired";
 import { MemoInbox } from "./MemoInbox";
 import { videoAssetPath } from "./Video";
 
@@ -69,6 +70,7 @@ function itemMarkdown(item: InboxItem): string | null {
 }
 
 async function responseJson<T>(response: Response): Promise<T> {
+  if (response.status === 401) throw new SessionExpiredError();
   let result: unknown;
   try {
     result = await response.json();
@@ -97,9 +99,17 @@ export function DraftInbox({
 }) {
   const [items, setItems] = useState<Array<InboxItem>>([]);
   const [error, setError] = useState("");
+  const [expired, setExpired] = useState(false);
   const [busyItem, setBusyItem] = useState<string>();
   const [syncingSource, setSyncingSource] = useState<InboxSource>();
   const [videoExpanded, setVideoExpanded] = useState<boolean>();
+
+  const fail = useCallback((cause: unknown, fallback: string) => {
+    if (cause instanceof SessionExpiredError) {
+      setExpired(true);
+      setError("");
+    } else setError(cause instanceof Error ? cause.message : fallback);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -109,13 +119,12 @@ export function DraftInbox({
       const result = await responseJson<InboxResponse>(response);
       setItems(result.items);
       setVideoExpanded(undefined);
+      setExpired(false);
       setError("");
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "素材を読み込めませんでした",
-      );
+      fail(cause, "素材を読み込めませんでした");
     }
-  }, []);
+  }, [fail]);
 
   useEffect(() => {
     void load();
@@ -165,14 +174,12 @@ export function DraftInbox({
             setError("一部の素材を更新できませんでした");
         }
       } catch (cause) {
-        setError(
-          cause instanceof Error ? cause.message : "素材を更新できませんでした",
-        );
+        fail(cause, "素材を更新できませんでした");
       } finally {
         setSyncingSource(undefined);
       }
     },
-    [load, syncingSource],
+    [fail, load, syncingSource],
   );
 
   const insert = useCallback(
@@ -227,14 +234,12 @@ export function DraftInbox({
           field.setSelectionRange(next.caret, next.caret);
         });
       } catch (cause) {
-        setError(
-          cause instanceof Error ? cause.message : "素材を追加できませんでした",
-        );
+        fail(cause, "素材を追加できませんでした");
       } finally {
         setBusyItem(undefined);
       }
     },
-    [busyItem, session, textarea],
+    [busyItem, fail, session, textarea],
   );
 
   return (
@@ -400,6 +405,7 @@ export function DraftInbox({
           );
         })}
       </div>
+      {expired && <SessionExpired />}
       {error && (
         <p className="draft-inbox__error" role="alert">
           {error}

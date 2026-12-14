@@ -68,6 +68,11 @@ try {
   await until(async () => listRequests === 4);
   assert.equal(await ledger.locator("tbody tr").count(), 2, "returning to the tab keeps the pages already loaded");
   await page.unroute("**/api/authoring/drafts?*");
+  await page.route("**/api/authoring/drafts?*", route => route.fulfill({ status: 401, json: { error: "GitHub login is required to view drafts" } }));
+  await page.getByRole("button", { name: "再読み込み", exact: true }).click();
+  assert.equal(await page.getByRole("link", { name: "ログインし直す" }).getAttribute("href"), "/api/auth/github?return_to=%2Fauthoring%2Farticles");
+  await page.unroute("**/api/authoring/drafts?*");
+  await page.unroute("**/api/authoring/drafts?*");
   await page.reload();
   const menu = page.getByRole("navigation", { name: "執筆メニュー" });
   await menu.waitFor();
@@ -380,6 +385,11 @@ try {
     await page.keyboard.press("Escape");
     await page.screenshot({ path: `/tmp/weblog-authoring-list-${width}.png`, fullPage: true });
   }
+  await page.route("**/api/auth/session", route => route.fulfill({ json: { can_edit: false, authenticated: false, authentication_required: true, csrf_token: "" } }));
+  await page.goto("http://127.0.0.1:15182/authoring/articles?daily=1");
+  await page.getByText("記事を管理するにはログインしてください。", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "GitHubでログイン" }).getAttribute("href"), "/api/auth/github?return_to=%2Fauthoring%2Farticles%3Fdaily%3D1");
+  await page.unroute("**/api/auth/session");
   assert.deepEqual(errors, []);
   console.log("PASS: diary-to-article conversion, create/search/reopen, publication retry, restored published content, wide/narrow layout, local pending summary");
 } finally {
