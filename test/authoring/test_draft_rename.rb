@@ -111,6 +111,21 @@ class DraftRenameTest < Minitest::Test
     assert_equal 409, assert_raises(WeblogAuthoring::DraftStore::Error) { title(@reference, "Old", 2) }.status
   end
 
+  # The editor keeps resending an upload until the server accepts it, so it must
+  # recognise this refusal as one that the same upload can never get past.
+  def test_saving_a_published_title_onto_another_public_url_is_refused_every_time
+    scope = { "protocol" => 1, "generation" => 1 }
+    manifest = scope.merge("update_id" => SecureRandom.uuid, "digest" => Digest::SHA256.hexdigest("\0\0"), "body_bytes" => 0,
+      "metadata" => { "title" => { "value" => "Reference", "expected_revision" => 1 } }, "chunks" => 1)
+    2.times do
+      @store.begin_upload(@target, manifest)
+      @store.upload_chunk(@target, manifest.fetch("update_id"), 0, scope.merge("data" => "AAA=", "digest" => manifest.fetch("digest")))
+      error = assert_raises(WeblogAuthoring::DraftStore::Error) { @store.commit_upload(@target, manifest.fetch("update_id"), scope) }
+      assert_equal [409, "このURLは別の記事で使用中です。"], [error.status, error.message]
+    end
+    assert_equal "Old", @store.read(@target, {}).dig("metadata", "title", "value")
+  end
+
   def test_changed_public_references_require_reconfirmation_and_supersede_staged_batches
     title(@target, "New", 1)
     stale = @publication.prepare(@target).merge("request_id" => "stale")
