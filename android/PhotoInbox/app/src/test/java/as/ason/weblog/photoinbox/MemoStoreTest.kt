@@ -52,6 +52,8 @@ class MemoStoreTest {
             assertEquals("保存する本文に追記", restored.memos.value.single().body)
             assertEquals("conflict-copy", restored.memos.value.single().serverId)
             assertEquals(key, restored.memos.value.single().id)
+            assertEquals("別の編集があったため、新しいメモとして保存しました。", restored.takeNotice())
+            assertEquals("", restored.takeNotice())
         } finally { server.shutdown(); directory.deleteRecursively() }
     }
 }

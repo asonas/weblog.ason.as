@@ -16,14 +16,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import java.io.File
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 class MemoPanel(private val activity: ComponentActivity, settings: () -> Unit) : LinearLayout(activity) {
-    private val store = MemoStore(File(activity.noBackupFilesDir, "inbox-memos.json"))
+    private val store = MemoStore.shared(activity)
     private val status = TextView(activity)
     private val content = LinearLayout(activity).apply { orientation = VERTICAL }
     private var selected: String? = null
@@ -46,9 +45,11 @@ class MemoPanel(private val activity: ComponentActivity, settings: () -> Unit) :
         addView(content, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         activity.lifecycleScope.launch {
             activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // 前回の未送信のメモは、アプリを閉じた後でも送れるよう予約し直す
+                if (store.hasUnsent()) MemoSyncWorker.schedule(activity)
                 launch { store.memos.collect { if (selected == null) showList() } }
                 launch { while (true) {
-                    if (visibility == android.view.View.VISIBLE || store.memos.value.any { it.needsSave || it.flight != null }) sync()
+                    if (visibility == android.view.View.VISIBLE || store.hasUnsent()) sync()
                     delay(10_000)
                 } }
             }
@@ -56,7 +57,7 @@ class MemoPanel(private val activity: ComponentActivity, settings: () -> Unit) :
     }
 
     private fun api(): MobileApiClient {
-        val token = Credentials(activity).loadToken() ?: error("設定から接続してください。メモは端末に保持しています。")
+        val token = Credentials(activity).loadToken() ?: throw MemoProblem("設定から接続してください。メモは端末に保持しています。")
         return MobileApiClient(UploadWorker.API_BASE_URL.toHttpUrl(), token)
     }
 
@@ -64,15 +65,14 @@ class MemoPanel(private val activity: ComponentActivity, settings: () -> Unit) :
         try { action() }
         catch (error: Exception) {
             if (error is kotlinx.coroutines.CancellationException) throw error
-            status.text = if (error is MobileApiException && error.status == 401) "接続が解除されています。設定を確認してください。メモは端末に保持しています。"
-                else "保存を確認できません。入力した文章を保持しています。${error.localizedMessage.orEmpty()}"
+            status.text = memoErrorMessage(error)
         }
     }
 
     private suspend fun sync() {
         perform {
             store.sync(api())
-            if (!localSaveFailed) status.text = if (store.memos.value.any { it.needsSave || it.flight != null }) "端末に保存済み・送信待ち" else store.notice.ifEmpty { "保存済み" }
+            if (!localSaveFailed) status.text = if (store.hasUnsent()) "端末に保存済み・送信待ち" else store.takeNotice().ifEmpty { "保存済み" }
         }
     }
 
@@ -148,6 +148,7 @@ class MemoPanel(private val activity: ComponentActivity, settings: () -> Unit) :
                         localSaveFailed = false
                         if (selected != null) selected = localId
                         status.text = "端末に保存済み・送信待ち"
+                        MemoSyncWorker.schedule(activity)
                         schedule()
                     }
                 }

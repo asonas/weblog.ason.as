@@ -103,6 +103,21 @@ class NavigationTest {
     }
 
     @Test
+    fun `writing a memo queues its delivery for when the app is closed`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            tab(activity, 1).performClick()
+            button(memoPanel(activity), "メモを追加").performClick()
+            until { editor(memoPanel(activity)) != null }
+            editor(memoPanel(activity))!!.setText("書きかけのメモ")
+            until {
+                androidx.work.WorkManager.getInstance(application).getWorkInfosForUniqueWork(MemoSyncWorker.UNIQUE_WORK_NAME).get().size == 1
+            }
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
     fun `the recording notification opens the record tab`() {
         val intent = MainActivity.openRecordIntent(application)
         assertEquals(MainActivity::class.java.name, intent.component?.className)

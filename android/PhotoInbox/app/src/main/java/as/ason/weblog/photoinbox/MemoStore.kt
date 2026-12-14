@@ -1,10 +1,13 @@
 package com.asonas.weblog.photoinbox
 
+import android.content.Context
 import android.util.AtomicFile
 import java.io.File
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -47,9 +50,14 @@ class MemoStore(file: File) {
     private val syncMutex = Mutex()
     private val values = MutableStateFlow<List<LocalMemo>>(emptyList())
     val memos = values.asStateFlow()
-    var notice: String = ""
-        private set
+    private var notice: String = ""
     private var loadFailure: Exception? = null
+
+    /** 競合で別メモとして保存したことの知らせ。一度見せたら消す */
+    fun takeNotice(): String = notice.also { notice = "" }
+
+    /** 端末にはあるが、まだサーバーに届いていないメモがあるか */
+    fun hasUnsent(): Boolean = values.value.any { it.needsSave || it.flight != null }
 
     init {
         try {
@@ -60,13 +68,14 @@ class MemoStore(file: File) {
     private suspend fun change(update: (List<LocalMemo>) -> List<LocalMemo>) = mutex.withLock {
         loadFailure?.let { throw it }
         val next = update(values.value)
-        withContext(Dispatchers.IO) {
+        // 画面が閉じられても書き込みと状態の更新は最後まで行う（ファイルとメモリを食い違わせない）
+        withContext(Dispatchers.IO + NonCancellable) {
             file.baseFile.parentFile?.mkdirs()
             val output = file.startWrite()
             try { output.write(Json.encodeToString(next).toByteArray()); file.finishWrite(output) }
             catch (error: Exception) { file.failWrite(output); throw error }
+            values.value = next
         }
-        values.value = next
     }
 
     suspend fun add(body: String = ""): String {
@@ -94,7 +103,7 @@ class MemoStore(file: File) {
             loadFailure?.let { throw it }
             for (item in values.value) {
                 if (!item.needsSave && item.flight == null) continue
-                require(item.body.toByteArray().size <= 512 * 1024) { "本文が512 KiBを超えています。端末には保存されています。" }
+                if (item.body.toByteArray().size > 512 * 1024) throw MemoProblem("本文が512 KiBを超えています。端末には保存されています。")
                 val flight = item.flight ?: MemoOperation(expectedRevision = item.revision, body = item.body)
                 change { rows -> rows.map { if (it.id == item.id) it.copy(flight = flight) else it } }
                 val receipt = try { api.saveMemo(item.serverId, flight) }
@@ -124,10 +133,35 @@ class MemoStore(file: File) {
         sync(api)
         change { rows -> rows.map {
             if (it.id != id) it else {
-                check(!it.needsSave && it.flight == null) { "メモの保存を確認してから削除してください。" }
+                if (it.needsSave || it.flight != null) throw MemoProblem("メモの保存を確認してから削除してください。")
                 it.copy(flight = MemoOperation(expectedRevision = it.revision, body = "", deleting = true))
             }
         } }
         sync(api)
     }
+
+    companion object {
+        private val stores = ConcurrentHashMap<String, MemoStore>()
+
+        /**
+         * 画面とバックグラウンドの同期が同じメモを同じ状態で扱うための、プロセスで1つのストア。
+         * 別々のインスタンスで同じファイルを書くと、互いの更新を上書きする
+         */
+        fun shared(context: Context): MemoStore {
+            val file = File(context.noBackupFilesDir, "inbox-memos.json")
+            return stores.computeIfAbsent(file.canonicalPath) { MemoStore(file) }
+        }
+    }
+}
+
+/** 作者に見せるための日本語の文面を持つ、アプリ自身が投げる失敗 */
+class MemoProblem(message: String) : Exception(message)
+
+/** 状態行に出す文面。例外の生のメッセージは見せない */
+fun memoErrorMessage(error: Exception): String = when {
+    error is MobileApiException && error.status == 401 -> "接続が解除されています。設定を確認してください。メモは端末に保持しています。"
+    error is NetworkUnavailableException -> "オフラインです。端末に保存済み・送信待ちです。"
+    error is MobileApiException && error.status != null -> "${error.message}入力した文章は端末に保持しています。"
+    error is MemoProblem -> error.message.orEmpty()
+    else -> "保存を確認できません。入力した文章を保持しています。"
 }
