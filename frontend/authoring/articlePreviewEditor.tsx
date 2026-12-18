@@ -59,7 +59,7 @@ function encodePageName(name: string): string {
   );
 }
 
-const WIKI_LINK_PATTERN = /\[\[([^[\]]+)\]\]/g;
+const WIKI_LINK_PATTERN = /\[\[([^[\]\n]+)\]\]/g;
 const IMAGE_MARKDOWN_PATTERN = /^!\[([^\]]*)\]\((.+)\)$/;
 
 export function wrapSelectionInWikiLink(editor: Editor): boolean {

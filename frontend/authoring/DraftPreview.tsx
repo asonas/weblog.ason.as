@@ -2,8 +2,8 @@ import { MarkdownManager } from "@tiptap/markdown";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArticleImageTextGroup,
   groupPreviewImageText,
+  READING_PREVIEW_NODES,
 } from "./ArticleImageTextGroup";
 import {
   ARTICLE_PREVIEW_EXTENSIONS,
@@ -16,7 +16,7 @@ import { markdownForEditor } from "./markdown";
 
 const READING_PREVIEW_EXTENSIONS = [
   ...ARTICLE_PREVIEW_EXTENSIONS,
-  ArticleImageTextGroup,
+  ...READING_PREVIEW_NODES,
 ];
 
 const MEDIA_PATTERN =

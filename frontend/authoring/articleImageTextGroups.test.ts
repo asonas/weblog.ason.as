@@ -6,6 +6,7 @@ import { JSDOM } from "jsdom";
 import {
   ArticleImageTextGroup,
   groupPreviewImageText,
+  READING_PREVIEW_NODES,
 } from "./ArticleImageTextGroup";
 import { groupPublicImageText } from "./articleImageTextGroups";
 import { markdownForEditor } from "./markdown";
@@ -186,3 +187,88 @@ for (const { provider, position, body } of embedProviders.flatMap((provider) =>
     }
   });
 }
+
+for (const { name, source, linkedText } of [
+  {
+    name: "a wiki link closed across lines",
+    source: "[[\n展示の名前\n]]\n![写真](/photo.webp)",
+    linkedText: null,
+  },
+  {
+    name: "a wiki link in inline code",
+    source: "`[[日記]]`\n![写真](/photo.webp)",
+    linkedText: "日記",
+  },
+  {
+    name: "a labelled internal link",
+    source: "[ラベル](/日記)\n![写真](/photo.webp)",
+    linkedText: "ラベル",
+  },
+]) {
+  test(`reading preview keeps an image in the paragraph of ${name}`, async () => {
+    const dom = new JSDOM("<!doctype html><div id='editor'></div>");
+    Object.assign(globalThis, {
+      document: dom.window.document,
+      window: dom.window,
+      HTMLElement: dom.window.HTMLElement,
+      Element: dom.window.Element,
+      Node: dom.window.Node,
+      getComputedStyle: dom.window.getComputedStyle,
+    });
+    const { ARTICLE_PREVIEW_EXTENSIONS } = await import(
+      "./articlePreviewEditor"
+    );
+    const extensions = [
+      ...ARTICLE_PREVIEW_EXTENSIONS,
+      ...READING_PREVIEW_NODES,
+    ];
+    const markdown = new MarkdownManager({ extensions });
+    const element = document.getElementById("editor");
+    assert.ok(element);
+    const editor = new Editor({ element, editable: false, extensions });
+    try {
+      editor.commands.setContent(
+        groupPreviewImageText(markdown.parse(markdownForEditor(source))),
+        { emitUpdate: false },
+      );
+      editor.state.doc.check();
+      assert.equal(
+        element.querySelector("p .article-image img")?.getAttribute("src"),
+        "/photo.webp",
+      );
+      assert.equal(element.querySelector(".article-image-text-group"), null);
+      assert.equal(
+        element.querySelector("p a")?.textContent ?? null,
+        linkedText,
+      );
+      assert.ok(
+        editor.getMarkdown().trimEnd().endsWith("![写真](/photo.webp)"),
+      );
+    } finally {
+      editor.destroy();
+      dom.window.close();
+    }
+  });
+}
+
+test("reading preview ends an image group at a paragraph that contains an image", () => {
+  const paragraph = (content: object[]) => ({ type: "paragraph", content });
+  const image = { type: "image", attrs: { src: "/photo.webp" } };
+  const document = groupPreviewImageText({
+    type: "doc",
+    content: [
+      image,
+      paragraph([{ type: "text", text: "説明" }]),
+      paragraph([{ type: "text", text: "本文\n" }, image]),
+      paragraph([{ type: "text", text: "続き" }]),
+    ],
+  });
+  assert.deepEqual(
+    document.content?.map((block) => block.type),
+    ["articleImageTextGroup", "paragraph", "paragraph"],
+  );
+  assert.deepEqual(
+    document.content?.[1].content?.map((node) => node.type),
+    ["text", "inlineArticleImage"],
+  );
+});
