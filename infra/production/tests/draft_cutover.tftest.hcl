@@ -10,6 +10,16 @@ mock_provider "aws" {
       json = jsonencode({ Version = "2012-10-17", Statement = [] })
     }
   }
+  mock_data "aws_caller_identity" {
+    defaults = {
+      account_id = "123456789012"
+    }
+  }
+  mock_resource "aws_ssoadmin_permission_set" {
+    defaults = {
+      arn = "arn:aws:sso:::permissionSet/ssoins-0123456789abcdef/ps-fedcba9876543210"
+    }
+  }
   mock_data "aws_ssoadmin_instances" {
     defaults = {
       arns = ["arn:aws:sso:::instance/ssoins-0123456789abcdef"]

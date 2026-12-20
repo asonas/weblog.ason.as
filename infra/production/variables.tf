@@ -27,3 +27,9 @@ variable "inbox_alert_email" {
   type        = string
   default     = ""
 }
+
+variable "investigation_user_id" {
+  description = "IAM Identity Center user ID assigned to the production investigation permission set."
+  type        = string
+  default     = "d734aa48-2061-7033-1975-6f7a24768890"
+}

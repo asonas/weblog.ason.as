@@ -152,3 +152,8 @@ output "cloudfront_domain_name" {
   description = "Domain name of the production CloudFront distribution."
   value       = aws_cloudfront_distribution.weblog.domain_name
 }
+
+output "investigation_permission_set_arn" {
+  description = "ARN of the IAM Identity Center permission set for production investigation."
+  value       = aws_ssoadmin_permission_set.investigation.arn
+}
