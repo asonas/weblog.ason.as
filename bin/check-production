@@ -15,6 +15,10 @@ readonly functions=(
   "weblog-webmention-publisher-production"
   "weblog-webmention-cleanup-production"
 )
+readonly parameters=(
+  "/weblog-authoring-production/oauth"
+  "/weblog-authoring-production/inbox-matrix"
+)
 
 account="$(aws sts get-caller-identity --query Account --output text)"
 if [[ "${account}" != "${expected_account}" ]]; then
@@ -39,16 +43,20 @@ for function_name in "${functions[@]}"; do
   echo "${function_name}: active"
 done
 
-aws ssm get-parameter \
-  --region "${region}" \
-  --name "/weblog-authoring-production/oauth" \
-  --query Parameter.ARN \
-  --output text >/dev/null
+# 調査用ロールはParameter Storeの値を読めないので、存在だけを確かめる。
+for parameter in "${parameters[@]}"; do
+  found="$(
+    aws ssm describe-parameters \
+      --region "${region}" \
+      --parameter-filters "Key=Name,Option=Equals,Values=${parameter}" \
+      --query 'length(Parameters)' \
+      --output text
+  )"
 
-aws ssm get-parameter \
-  --region "${region}" \
-  --name "/weblog-authoring-production/inbox-matrix" \
-  --query Parameter.ARN \
-  --output text >/dev/null
+  if [[ "${found}" != "1" ]]; then
+    echo "${parameter}: parameter not found" >&2
+    exit 1
+  fi
+done
 
 echo "Production check passed"

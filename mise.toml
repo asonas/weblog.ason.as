@@ -275,7 +275,7 @@ run = [
 
 [tasks."check:production"]
 description = "Check read-only production state with AWS credentials"
-run = "mairu exec --no-login --server asonas-aws 282782318939/AdministratorAccess -- bin/check-production"
+run = "mairu exec --no-login --server asonas-aws 282782318939/weblog-investigation-production -- bin/check-production"
 
 [tasks."ruby:format"]
 description = "Format Ruby files with RuboCop"

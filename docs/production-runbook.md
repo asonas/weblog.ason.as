@@ -41,6 +41,46 @@ mise run check:production
 
 このcheckはAWS account、4つのLambdaのstateとlast update status、OAuth secretのmetadataだけを確認し、secret値を取得しません。
 
+## 本番調査用のロール
+
+本番の調査には `282782318939/weblog-investigation-production` を使います。`AdministratorAccess` は、Terraformのapplyと、このロールに無い操作にだけ使います。定義は `infra/production/investigation_access.tf` にあります。
+
+```sh
+mairu exec --no-login --server asonas-aws 282782318939/weblog-investigation-production -- \
+  aws logs tail /weblog/lambda/draft-worker-production --region ap-northeast-1 --since 1h
+```
+
+| 区分 | できること |
+| --- | --- |
+| 読み取り | weblogのLambda設定、CloudWatch Logsとmetric、SQS・SNSの状態、S3 object、CloudFront・API Gateway・Route 53の設定、ECR imageの一覧、runtime roleのpolicy |
+| 復旧操作 | Lambdaのinvoke、dead letter queueの再送、alert topicへのpublish、CloudFront invalidation、site bucketへのobject書き込み |
+| database | `weblog_investigator` DB roleで `weblog_authoring` schemaをSELECT |
+| できないこと | Parameter Storeの値の取得、Lambda codeの更新、ECRへのpush、S3 objectの削除、IAMとTerraform管理対象の設定変更 |
+
+databaseには次のように接続します。
+
+```sh
+DSQL_HOST=<cluster endpoint> mairu exec --no-login --server asonas-aws 282782318939/weblog-investigation-production -- \
+  bundle exec ruby -r ./lib/weblog_authoring/dsql_investigation_access \
+  -e 'connection = AuroraDsql::Pg.connect(host: ENV.fetch("DSQL_HOST"), user: "weblog_investigator"); puts connection.exec(ARGV.fetch(0)).to_a' \
+  "SELECT status, count(*) FROM weblog_authoring.pages GROUP BY status"
+```
+
+このロールでのTerraform planには `-refresh=false -lock=false` を付けます。Parameter Storeの値を読めないので、実環境の状態更新を伴うplanは失敗します。コードとstateの差分だけを確認でき、手作業による変更は検出できません。
+
+```sh
+mairu exec --no-login --server asonas-aws 282782318939/weblog-investigation-production -- \
+  terraform -chdir=infra/production plan -refresh=false -lock=false
+```
+
+`weblog_investigator` はTerraformの外で作ります。permission setを作り直してIAM roleの名前が変わった時は、新しいARNで再実行します。`bin/bootstrap-dsql` は、このDB roleがある時に新しいtableへのSELECTを付与し直します。
+
+```sh
+mairu exec --no-login --server asonas-aws 282782318939/AdministratorAccess -- \
+  env DSQL_HOST=<cluster endpoint> DSQL_INVESTIGATION_ROLE_ARN=<AWSReservedSSO_weblog-investigation-production_* のARN> \
+  bundle exec ruby bin/grant-dsql-investigation
+```
+
 ## Release manifest
 
 smoke checkに成功したdeploymentは、`deployments/<GitHub Actions run ID>-<run attempt>.json`へimmutable manifestを保存し、`deployments/latest.json`を同じ内容へ更新します。manifestにはdeploymentとvalidationのrun ID、source commit、実行日時、site artifact commit、各Lambda imageのrepository、digest、CalVer tag、content hash、build run IDが含まれます。

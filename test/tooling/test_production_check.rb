@@ -26,9 +26,19 @@ class ProductionCheckTest < Minitest::Test
       )
       assert_equal(
         2,
-        commands.count { |command| command.start_with?("ssm get-parameter ") }
+        commands.count { |command| command.start_with?("ssm describe-parameters ") }
       )
+      assert(commands.none? { |command| command.start_with?("ssm get-parameter") })
       assert(commands.none? { |command| command.match?(/\b(put|update|delete|invoke)\b/) })
+    end
+  end
+
+  def test_fails_when_a_required_parameter_is_missing
+    with_fake_aws(account: "282782318939") do |environment, _log|
+      output, status = Open3.capture2e(environment.merge("FAKE_AWS_PARAMETER_COUNT" => "0"), SCRIPT)
+
+      refute_predicate status, :success?
+      assert_includes output, "/weblog-authoring-production/oauth: parameter not found"
     end
   end
 
@@ -67,7 +77,7 @@ class ProductionCheckTest < Minitest::Test
       case "$1 $2" in
         "sts get-caller-identity") printf '%s\\n' "${FAKE_AWS_ACCOUNT}" ;;
         "lambda get-function-configuration") printf 'Active\\tSuccessful\\n' ;;
-        "ssm get-parameter") printf 'arn:aws:ssm:ap-northeast-1:282782318939:parameter/test\\n' ;;
+        "ssm describe-parameters") printf '%s\\n' "${FAKE_AWS_PARAMETER_COUNT:-1}" ;;
         *) exit 64 ;;
       esac
     SH
