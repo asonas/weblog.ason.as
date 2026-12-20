@@ -16,6 +16,7 @@ import {
   receiveStructure,
   sameStructure,
 } from "./draftPieces";
+import { draftMetadataForTitle } from "./draftTitle";
 
 export const DRAFT_BODY_LIMIT = 512 * 1024;
 const LOCAL_ORIGIN = "local-input";
@@ -372,6 +373,7 @@ export class DraftSession extends EventTarget {
     return undo;
   }
   metadata: DraftMetadata = { ...DEFAULT_METADATA };
+  isTitlePrefilled = false;
   localStatus = "読み込み中";
   serverStatus = "未同期";
   error = "";
@@ -427,8 +429,7 @@ export class DraftSession extends EventTarget {
   static async open(
     id: string,
     csrf: () => Promise<string>,
-    isNew = false,
-    piecesEnabled = false,
+    newDraft?: { piecesEnabled: boolean; initialTitle: string | null },
   ): Promise<DraftSession> {
     if (
       !/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.test(
@@ -438,7 +439,7 @@ export class DraftSession extends EventTarget {
       throw new Error("下書きのIDが不正です。");
     }
     const session = new DraftSession(id, csrf);
-    if (isNew && piecesEnabled) {
+    if (newDraft?.piecesEnabled) {
       const structure: PieceStructure = {
         revision: 0,
         piece_ids: [crypto.randomUUID()],
@@ -474,6 +475,14 @@ export class DraftSession extends EventTarget {
         session.flight = saved.flight;
         session.conflicts = saved.conflicts || {};
         session.tabConflicts = saved.tabConflicts || {};
+      } else if (newDraft?.initialTitle) {
+        // A missing link suggests a title. Only an edit makes it a draft.
+        Object.assign(
+          session.metadata,
+          draftMetadataForTitle(newDraft.initialTitle),
+        );
+        session.isTitlePrefilled = true;
+        session.serverStatus = "未編集";
       }
       session.ensureActivePiece();
       session.baseline = session.snapshot();
@@ -486,11 +495,12 @@ export class DraftSession extends EventTarget {
     }
     try {
       await navigator.locks.request(`draft-sync:${id}`, async () => {
+        if (session.isTitlePrefilled) return;
         await session.readShared();
-        await session.catchUp(isNew || Boolean(saved));
+        await session.catchUp(Boolean(newDraft || saved));
       });
     } catch (error) {
-      if (!saved && !isNew) {
+      if (!saved && !newDraft) {
         session.database?.close();
         throw error;
       }
@@ -536,6 +546,7 @@ export class DraftSession extends EventTarget {
   }
 
   private hasPendingChanges() {
+    if (this.isTitlePrefilled) return false;
     return Boolean(
       this.pending.length ||
         (this.pieces &&
@@ -881,10 +892,14 @@ export class DraftSession extends EventTarget {
 
   setTags(tags: string[]) {
     if (!this.pieces || this.isPublishing) return;
-    this.pieces.local = {
-      ...this.pieces.local,
-      tags: [...new Set(tags.map((tag) => tag.trim()).filter(Boolean))],
-    };
+    const current = this.pieces.local.tags;
+    const next = [...new Set(tags.map((tag) => tag.trim()).filter(Boolean))];
+    if (
+      next.length === current.length &&
+      next.every((tag, i) => tag === current[i])
+    )
+      return;
+    this.pieces.local = { ...this.pieces.local, tags: next };
     this.changed();
   }
 
@@ -950,6 +965,7 @@ export class DraftSession extends EventTarget {
   async prepareMemoAdoption(memoId: string, memoRevision: number) {
     if (!this.pieces || this.isPublishing || this.isComposing)
       throw new Error("日記の同期が終わってから取り込んでください。");
+    if (this.isTitlePrefilled) this.changed();
     await this.sync();
     if (this.error || this.hasPendingChanges())
       throw new Error(
@@ -1115,6 +1131,7 @@ export class DraftSession extends EventTarget {
   }
 
   private changed() {
+    this.isTitlePrefilled = false;
     this.revision++;
     this.serverStatus = "未送信の変更あり";
     void this.persist().catch(() => {});
@@ -1210,6 +1227,7 @@ export class DraftSession extends EventTarget {
 
   async sync() {
     if (
+      this.isTitlePrefilled ||
       this.isSyncing ||
       this.isClosed ||
       this.isComposing ||
@@ -1281,6 +1299,7 @@ export class DraftSession extends EventTarget {
   async preparePublication(): Promise<PublicationConfirmation> {
     if (this.isComposing || this.isPublishing || this.isClosed)
       throw new Error("入力の確定後に公開してください。");
+    if (this.isTitlePrefilled) this.changed();
     this.isPublishing = true;
     this.emit();
     try {

@@ -82,10 +82,15 @@ try {
   });
   const saved = (target, text) => target.getByRole("status").filter({ hasText: text }).waitFor({ timeout: 20000 });
   const page = await context.newPage();
-  await page.goto(`${origin}/draft-editor`);
+  await page.goto(`${origin}/draft-editor?title=2026-10-11`);
   const body = page.getByRole("textbox", { name: "1番目のかけら", exact: true });
+  // Moving past the empty tags field is not an edit. Typing in the body accepts the suggested date.
+  await page.getByRole("textbox", { name: "タグ", exact: true }).focus();
+  await body.focus();
+  assert.equal(new URL(page.url()).searchParams.has("id"), false);
   await body.fill("オンラインで保存した本文");
   await saved(page, "サーバーに保存済み");
+  assert.ok(new URL(page.url()).searchParams.get("id"));
   await context.setOffline(true);
   await body.fill("通信断の間に書いた本文");
   await saved(page, "端末に保存済み");
@@ -128,6 +133,7 @@ try {
   await remote.goto(savedUrl);
   await remote.getByRole("textbox", { name: "1番目のかけら", exact: true }).waitFor();
   await ready(remote);
+  assert.equal(await remote.getByRole("textbox", { name: "タイトル", exact: true }).inputValue(), "2026-10-11");
   assert.equal(await remote.getByRole("textbox", { name: "1番目のかけら", exact: true }).inputValue(), "閉じたタブを開き直して書いた本文");
   assert.equal(rejectedWrites, 0, "reconnect must wait for the fresh CSRF token");
   console.log("PASS: offline reload, closed-tab reopen, typing during reconnect, reconnect after an offline save attempt");

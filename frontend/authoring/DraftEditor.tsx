@@ -263,6 +263,7 @@ function draftStatusLabel(
   if (tone === "error") return "要確認";
   if (kind === "device") return status === "読み込み中" ? "読み込み中" : "";
   if (tone === "success") return kind === "server" ? "保存済み" : "完了";
+  if (status === "未編集") return status;
   if (status.includes("保存中")) return "保存中";
   if (/未送信|未同期/.test(status)) return "未送信";
   if (status === "公開を受け付けました。") return "公開処理中";
@@ -359,17 +360,27 @@ export function DraftEditor({
     const isNew =
       !url.searchParams.has("id") || url.searchParams.get("recovery") === "1";
     const id = url.searchParams.get("id") || crypto.randomUUID();
-    url.searchParams.set("id", id);
-    window.history.replaceState(null, "", url);
     const state = url.searchParams.get("state");
     return {
       id,
       isNew,
-      initialTitle: isNew ? url.searchParams.get("title") : null,
+      initialTitle: url.searchParams.has("id")
+        ? null
+        : url.searchParams.get("title"),
       initialArticleState:
         state === "public" || state === "unpublished_changes" ? state : "draft",
     };
   });
+  // Reloading a suggested title must not try to fetch a nonexistent draft.
+  const keepTitleInUrl = initialTitle && (!session || session.isTitlePrefilled);
+  useLayoutEffect(() => {
+    if (keepTitleInUrl) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("id") === id) return;
+    url.searchParams.delete("title");
+    url.searchParams.set("id", id);
+    window.history.replaceState(null, "", url);
+  }, [id, keepTitleInUrl]);
   const [articleState, setArticleState] = useState(initialArticleState);
   // The public page's edit link has no state; the draft says it is published.
   if (session?.published && articleState === "draft") setArticleState("public");
@@ -396,12 +407,14 @@ export function DraftEditor({
   useEffect(() => {
     let isActive = true;
     let opened: DraftSession | undefined;
-    void DraftSession.open(id, csrf, isNew, openWithPieces)
+    void DraftSession.open(
+      id,
+      csrf,
+      isNew ? { piecesEnabled: openWithPieces, initialTitle } : undefined,
+    )
       .then(async (value) => {
         opened = value;
         if (!isActive) return value.close();
-        if (initialTitle !== null && !value.metadata.title)
-          value.setMetadata(draftMetadataForTitle(initialTitle));
         if (hasCustomDiaryTitle(value.metadata))
           value.setMetadata(draftMetadataForTitle(value.metadata.title));
         const initialBody = takeDraftInitialBody(
@@ -668,7 +681,8 @@ export function DraftEditor({
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (
         isComposing ||
-        session.localStatus !== "端末に保存済み" ||
+        (!session.isTitlePrefilled &&
+          session.localStatus !== "端末に保存済み") ||
         session.isPublishing
       )
         event.preventDefault();
@@ -1161,7 +1175,7 @@ export function DraftEditor({
               session={session}
               onDownload={exportMarkdown}
               onDelete={
-                articleState === "draft"
+                articleState === "draft" && !session.isTitlePrefilled
                   ? async () => {
                       if (
                         !window.confirm(

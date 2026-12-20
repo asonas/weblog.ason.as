@@ -39,6 +39,11 @@ try {
   browser.on("page", page => page.on("pageerror", error => errors.push(error.message)));
   if (!process.argv.includes("--publication-only")) {
   const missingArticle = await browser.newPage();
+  const draftWrites = [];
+  missingArticle.on("request", request => {
+    if (new URL(request.url()).pathname.startsWith("/api/authoring/drafts/") && request.method() !== "GET")
+      draftWrites.push(request.method());
+  });
   await missingArticle.route("**/hoge-piyo", async (route) => route.fulfill({
     status: 404,
     contentType: "text/html",
@@ -47,8 +52,26 @@ try {
   await missingArticle.goto("http://127.0.0.1:15182/hoge-piyo");
   await missingArticle.waitForURL("**/draft-editor?**");
   await until(async () => await missingArticle.getByLabel("タイトル", { exact: true }).inputValue() === "hoge-piyo");
+  // An untouched suggestion must survive a reload without creating a local or server draft.
+  await missingArticle.getByLabel("タイトル", { exact: true }).click();
+  await missingArticle.evaluate(() => {
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new Event("online"));
+  });
+  await setTimeout(1200);
+  const state = await missingArticle.context().storageState({ indexedDB: true });
+  const drafts = state.origins.flatMap(origin => origin.indexedDB ?? [])
+    .filter(db => db.name === "weblog-working-drafts-v1").flatMap(db => db.stores)
+    .flatMap(store => store.records);
+  assert.equal(drafts.length, 0);
+  assert.deepEqual(draftWrites, []);
+  assert.equal(new URL(missingArticle.url()).searchParams.has("id"), false);
+  await missingArticle.reload();
+  await until(async () => await missingArticle.getByLabel("タイトル", { exact: true }).inputValue() === "hoge-piyo");
   await missingArticle.getByLabel("タイトル", { exact: true }).fill("書き換えたタイトル");
   await until(async () => (await missingArticle.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));
+  assert.ok(new URL(missingArticle.url()).searchParams.get("id"));
+  assert.equal(new URL(missingArticle.url()).searchParams.has("title"), false);
   await missingArticle.reload();
   await until(async () => await missingArticle.getByLabel("タイトル", { exact: true }).inputValue() === "書き換えたタイトル");
   const savedArticleUrl = missingArticle.url();
