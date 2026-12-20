@@ -1,0 +1,12 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "dotenv/load"
+
+require_relative "../lib/weblog_authoring/dsql_investigation_access"
+
+host = ENV.fetch("DSQL_HOST")
+iam_role_arn = ENV.fetch("DSQL_INVESTIGATION_ROLE_ARN")
+
+WeblogAuthoring::DsqlInvestigationAccess.new(host:, iam_role_arn:).run
+puts "Aurora DSQL investigation access granted"

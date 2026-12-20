@@ -9,8 +9,13 @@ class DsqlBootstrapTest < Minitest::Test
   class Connection
     attr_reader :statements
 
-    def initialize(role_exists: false, mapping_exists: false, old_tables: false)
-      @results = [Result.new(old_tables ? 1 : 0), Result.new(role_exists ? 1 : 0), Result.new(mapping_exists ? 1 : 0)]
+    def initialize(role_exists: false, mapping_exists: false, old_tables: false, investigator_exists: false)
+      @results = [
+        Result.new(old_tables ? 1 : 0),
+        Result.new(role_exists ? 1 : 0),
+        Result.new(mapping_exists ? 1 : 0),
+        Result.new(investigator_exists ? 1 : 0),
+      ]
       @statements = []
     end
 
@@ -93,6 +98,21 @@ class DsqlBootstrapTest < Minitest::Test
 
     refute_includes connection.statements, "CREATE ROLE weblog_authoring WITH LOGIN"
     refute(connection.statements.any? { |statement| statement.to_s.start_with?("AWS IAM GRANT") })
+  end
+
+  def test_grants_read_on_new_tables_to_an_existing_investigation_role
+    connection = Connection.new(investigator_exists: true)
+    bootstrap(connection).run
+
+    assert_includes connection.statements,
+                    "GRANT SELECT ON ALL TABLES IN SCHEMA weblog_authoring TO weblog_investigator"
+  end
+
+  def test_grants_nothing_to_a_missing_investigation_role
+    connection = Connection.new
+    bootstrap(connection).run
+
+    refute(connection.statements.any? { |statement| statement.to_s.end_with?("TO weblog_investigator") })
   end
 
   def test_refuses_old_article_tables_before_any_ddl

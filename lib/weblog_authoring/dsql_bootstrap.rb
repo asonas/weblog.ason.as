@@ -6,6 +6,7 @@ ENV["PGSSLROOTCERT"] ||= OpenSSL::X509::DEFAULT_CERT_FILE
 
 require "aurora_dsql_pg"
 require_relative "article_table_rename"
+require_relative "dsql_investigation_access"
 require_relative "inbox_memos"
 require_relative "article_structure"
 require_relative "piece_mentions"
@@ -459,6 +460,7 @@ module WeblogAuthoring
       connection.exec(
         "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA #{SCHEMA} TO #{DATABASE_ROLE}"
       )
+      DsqlInvestigationAccess.grant_read(connection)
     end
   end
 end
