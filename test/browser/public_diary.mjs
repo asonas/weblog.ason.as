@@ -38,7 +38,7 @@ async function newReader(width, variant = "titled", editor = false, large = fals
   });
   page.setDefaultTimeout(6500);
   const document = large ? html[variant].replace("</head>", "<style>html { font-size: 200% }</style></head>") : html[variant];
-  const responses = { fail: false, end: false, offsets: [] };
+  const responses = { fail: false, end: false, offsets: [], initial: first, next: last };
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
@@ -53,7 +53,7 @@ async function newReader(width, variant = "titled", editor = false, large = fals
       assert.equal(url.searchParams.get("route"), "2026-09-25");
       responses.offsets.push(offset);
       if (responses.fail) return route.fulfill({ status: 503, body: "offline" });
-      return route.fulfill({ json: { pages: offset ? last : first, has_more: offset === 0 && !responses.end } });
+      return route.fulfill({ json: { pages: offset ? responses.next : responses.initial, has_more: offset === 0 && !responses.end } });
     }
     if (url.pathname === "/api/auth/session") return route.fulfill({ json: { can_edit: editor } });
     if (url.pathname === "/api/diary-navigation") return route.fulfill({ json: { newer: "2026-09-26", older: "2026-09-24" } });
@@ -281,6 +281,11 @@ async function verifyLinkControls(width) {
   assert.equal(await button(filters, "0925").isVisible(), true);
   assert.deepEqual(await bounds(), initial);
   assert.match(await preview.textContent(), /202609/);
+  await button(views, "一覧").click();
+  await screens(true);
+  assert.match(await page.locator(".ug-list h3").textContent(), /読み込み済み 4件/);
+  assert.deepEqual(responses.offsets, [0], "switching views never requests another page");
+  await button(views, "関係図").click();
   await button(page, "続きを一覧で見る").click();
   await page.locator('.ug-root[aria-busy="false"]').waitFor();
   await screens(true);
@@ -288,11 +293,37 @@ async function verifyLinkControls(width) {
   assert.equal(await button(filters, "202609").getAttribute("aria-pressed"), "true");
   assert.equal(await page.getByRole("heading", { name: "202609" }).isVisible(), true);
   assert.equal(await page.locator(".ug-list li").count(), 4);
-  assert.match(await page.locator(".ug-status").textContent(), /全4件/);
+  assert.match(await page.locator(".ug-status").textContent(), /新たに読み込んだ1件に「202609」の記事はありませんでした。全4件/);
   await button(views, "関係図").click();
   await screens(false);
+  assert.equal(await button(page, "続きを一覧で見る").count(), 0);
+  await button(views, "一覧").click();
+  assert.match(await page.locator(".ug-list h3").textContent(), /全4件/);
+  assert.deepEqual(responses.offsets, [0, first.length]);
+  await button(views, "関係図").click();
   await button(page, "リンク元").click();
   assert.equal(await preview.getAttribute("href"), "/2026-10-02");
+  await page.close();
+}
+
+async function verifyMoreFromList() {
+  const { page, responses } = await newReader(390);
+  // Load the closest previous Friday after the reader has selected an older one.
+  responses.initial = first.filter(entry => entry.route !== "2026-09-18");
+  responses.next = first.filter(entry => entry.route === "2026-09-18");
+  await openUniverse(page);
+  await button(page, "日付").click();
+  await button(page, "一覧").click();
+  const selected = page.locator(".ug-list a[data-selected=true]");
+  assert.equal(await selected.getAttribute("href"), "/2026-09-11");
+  await button(page, "続きを読み込む").click();
+  await page.locator(".ug-footer").getByText("1件の記事を追加しました。").waitFor();
+  assert.equal(await selected.getAttribute("href"), "/2026-09-11");
+  assert.equal(await page.locator(".ug-list li a").first().getAttribute("href"), "/2026-09-18");
+  await button(page, "関係図").click();
+  await button(page, "ほか3件を一覧で見る").click();
+  assert.equal(await selected.getAttribute("href"), "/2026-09-11");
+  assert.deepEqual(responses.offsets, [0, responses.initial.length]);
   await page.close();
 }
 
@@ -367,6 +398,7 @@ try {
   await verifyMap(390);
   console.log("PASS: fixed mobile nodes, partial/failed/loaded backlinks and history");
   await verifyMoreFromMap();
+  await verifyMoreFromList();
   await verifyLinkControls(1440);
   await verifyLinkControls(390);
   console.log("PASS: stable link map, card hover, focus ring, literal tags and list continuation");

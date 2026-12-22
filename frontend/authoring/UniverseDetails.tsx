@@ -197,10 +197,12 @@ export function UniverseList({
   groups,
   selected,
   route,
+  dateCount,
 }: {
   groups: Cluster[];
   selected?: Connection;
   route: string;
+  dateCount?: string;
 }) {
   return (
     <div className="ug-list">
@@ -242,6 +244,7 @@ export function UniverseList({
                       {external && <small>{new URL(hub.href).hostname}</small>}
                     </span>
                   )}
+                  {dateCount && <small>{dateCount}</small>}
                   <span className="ug-chevron" aria-hidden="true">
                     {external ? "↗" : "›"}
                   </span>

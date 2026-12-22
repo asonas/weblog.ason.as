@@ -16,6 +16,7 @@ import {
   type RelatedGroup,
   type RelatedPage,
 } from "./universeConnections";
+import { mapLayout } from "./universeMapLayout";
 
 export type UniverseView = {
   lane?: Lane;
@@ -133,6 +134,7 @@ export function UniverseGraph({
   const listButton = useRef<HTMLButtonElement>(null);
   const [request, setRequest] = useState<{
     count: number;
+    loaded: number;
     fromMap: boolean;
   } | null>(null);
   const { mobile, preferList, measure } = useReaderSize();
@@ -183,9 +185,29 @@ export function UniverseGraph({
     onViewChange?.(updated);
   }
   const missing = !items.length;
+  const layout = !list && !missing ? mapLayout(clusters, mobile, lane) : null;
+  const shown = new Set(layout?.points.map((point) => point.item.href));
+  // The date filter represents the tag on narrow maps.
+  if (mobile && lane === "dates" && date?.hub) shown.add(date.hub.href);
+  const omitted = layout
+    ? new Set(
+        items.filter((item) => !shown.has(item.href)).map((item) => item.href),
+      ).size
+    : 0;
   const noSources = missing && lane === "incoming";
   const count = new Set(sources.map((item) => item.href)).size;
+  const dateCount =
+    lane === "dates" && (pages.length || !hasMore)
+      ? hasMore
+        ? `読み込み済み ${count}件`
+        : `全${count}件`
+      : undefined;
   const added = request ? count - request.count : 0;
+  const loaded = request ? pages.length - request.loaded : 0;
+  const noMatch =
+    loaded > 0 && lane === "dates" && date
+      ? `新たに読み込んだ${loaded}件に「${date.key}」の記事はありませんでした。`
+      : "今回はこの条件に合う記事がありませんでした。";
   const status = loading
     ? "関連する記事を読み込んでいます…"
     : !request || missing
@@ -193,18 +215,32 @@ export function UniverseGraph({
       : added > 0
         ? `${added}件の記事を追加しました。`
         : hasMore
-          ? "今回はこの条件に合う記事がありませんでした。"
-          : `この条件に合う記事は全${count}件です。`;
+          ? noMatch
+          : `${noMatch}全${count}件です。`;
   const openList = !list && !missing && !error;
   const retryAtTop = !!request?.fromMap && !!error;
 
+  function focusList() {
+    listButton.current?.focus({ preventScroll: true });
+    listButton.current?.scrollIntoView?.({ block: "start" });
+  }
+
   function showMore() {
-    if (openList) {
-      change({ list: true });
-      listButton.current?.focus({ preventScroll: true });
-      listButton.current?.scrollIntoView?.({ block: "start" });
+    // A newly loaded article can sort ahead of the current selection. Keep
+    // the same path without treating an external preview as an explicit click.
+    if (openList || list) {
+      change({
+        list: true,
+        selection:
+          selected?.kind === "external" ? view.selection : selected?.id,
+      });
     }
-    setRequest({ count, fromMap: openList || retryAtTop });
+    if (openList) focusList();
+    setRequest({
+      count,
+      loaded: pages.length,
+      fromMap: openList || retryAtTop,
+    });
     loadMore();
   }
   const empty = {
@@ -325,7 +361,7 @@ export function UniverseGraph({
         </>
       ) : (
         <div className={list ? "ug-list-layout" : "ug-discovery"}>
-          {list ? (
+          {!layout ? (
             <>
               {request?.fromMap && (
                 <p className="ug-status" role="status">
@@ -337,12 +373,13 @@ export function UniverseGraph({
                 groups={clusters}
                 selected={selected}
                 route={route}
+                dateCount={dateCount}
               />
             </>
           ) : (
             <>
               <UniverseMap
-                clusters={clusters}
+                layout={layout}
                 lane={lane}
                 mobile={mobile}
                 route={route}
@@ -385,6 +422,19 @@ export function UniverseGraph({
               </p>
             )}
             {!retryAtTop && more}
+            {!more && !loading && omitted > 0 && (
+              <button
+                type="button"
+                className="ug-more"
+                onClick={() => {
+                  change({ list: true });
+                  focusList();
+                }}
+              >
+                ほか{omitted}件を一覧で見る
+                <span aria-hidden="true">→</span>
+              </button>
+            )}
           </div>
         </div>
       )}

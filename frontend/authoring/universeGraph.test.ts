@@ -179,12 +179,33 @@ test("draws a linked page once when it is also the source of another link", asyn
       const map = container.querySelector(".ug-map");
       assert.ok(map);
       assert.equal(map.querySelectorAll('button[aria-label="猫"]').length, 1);
-      assert.equal(map.querySelectorAll(".ug-edge[marker-mid]").length, 4);
+      assert.equal(map.querySelectorAll(".ug-edge[marker-end]").length, 4);
+      const activePaths = () =>
+        Array.from(map.querySelectorAll('.ug-edge[data-active="true"]'));
+      // Both diaries point to 猫. Their arrowheads face one another with
+      // enough room for the shared destination between the two tips.
+      const ends = activePaths().map((edge) =>
+        Number(edge.getAttribute("d")?.split(" ").at(-2)),
+      );
+      assert.equal(ends.length, 2);
+      assert.match(
+        map.parentElement?.querySelector(".ug-path-summary")?.textContent ?? "",
+        /いまの記事→猫←another$/,
+      );
+      assert.ok(ends[0] < 376 - 22 && ends[1] > 376 + 22);
+      assert.ok(
+        map.querySelector("marker .ug-tip")?.getAttribute("d")?.endsWith("Z"),
+      );
       assert.equal(
         container.querySelector(".ug-detail .ug-reason")?.textContent,
         "「猫」へのリンク元",
       );
       await activate(container, "猫");
+      assert.equal(activePaths().length, 1);
+      assert.match(
+        map.parentElement?.querySelector(".ug-path-summary")?.textContent ?? "",
+        /いまの記事→猫$/,
+      );
       assert.equal(
         container.querySelector(".ug-detail .ug-reason")?.textContent,
         "本文のリンク先",
@@ -240,6 +261,11 @@ test("weekday filter prioritizes previous weeks and lists every member, includin
   try {
     await withGraph(base, async (container) => {
       await activate(container, "日付");
+      assert.equal(
+        container.querySelectorAll(".ug-edge[marker-end]").length,
+        0,
+      );
+      assert.ok(container.querySelector(".ug-edge"));
       assert.equal(
         container.querySelector(".ug-detail a")?.getAttribute("href"),
         "/2026-09-18",
@@ -375,4 +401,28 @@ test("incomplete, failed, empty and loading states never promise the same result
     );
     assert.equal(container.querySelector(".ug-map"), null);
   });
+});
+
+test("reveals omitted links in the existing list without fetching another page", async () => {
+  const urls = ["one", "two", "three", "four"].map(
+    (name) => `https://example.org/${name}`,
+  );
+  await withGraph(
+    {
+      groups: urls.map((name) => ({ kind: "url", name, pages: [] })),
+      loadMore() {
+        assert.fail("all links were already loaded");
+      },
+    },
+    async (container) => {
+      await activate(container, "リンク先");
+      assert.equal(container.querySelectorAll(".ug-map button").length, 3);
+      const more = container.querySelector<HTMLButtonElement>(".ug-more");
+      assert.match(more?.textContent ?? "", /ほか1件を一覧で見る/);
+      await act(async () => more?.click());
+      assert.ok(
+        container.querySelector('.ug-list a[href="https://example.org/four"]'),
+      );
+    },
+  );
 });

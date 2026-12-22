@@ -1,6 +1,5 @@
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import {
-  type Cluster,
   type Connection,
   dateText,
   diaryDate,
@@ -8,139 +7,182 @@ import {
   imageSource,
   type Lane,
 } from "./universeConnections";
+import {
+  linkPath,
+  type MapLayout,
+  type MapSize,
+  type Position,
+} from "./universeMapLayout";
 
-type Position = { x: number; y: number };
-type Point = Position & {
-  item: Connection;
-  parent?: Connection;
-  members?: Connection[];
-  above?: boolean;
+function useMapSize() {
+  const ref = useRef<SVGSVGElement>(null);
+  const [size, setSize] = useState<MapSize>({
+    width: 752,
+    height: 464,
+    rem: 16,
+  });
+  useLayoutEffect(() => {
+    const svg = ref.current;
+    if (!svg) return;
+    const measure = () => {
+      const { width, height } = svg.getBoundingClientRect();
+      if (width && height)
+        setSize({
+          width,
+          height,
+          rem: Number.parseFloat(getComputedStyle(svg).fontSize),
+        });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(svg);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+  return { ref, size };
+}
+
+type Edge = {
+  from: Position;
+  to: Position;
+  kind: Connection["kind"];
+  active: boolean;
+  indirect: boolean;
 };
 
-// The positions depend on the available relationships, never on the selection.
-// The list exposes every member, including the additional links in each fan.
-function layout(clusters: Cluster[], mobile: boolean, lane: Lane) {
-  const points: Point[] = [];
-  const primary = clusters[0];
-  const topics = clusters
-    .filter((cluster) => cluster.hub && cluster.hub.kind !== "date")
-    .slice(0, 3);
-  const dates = clusters
-    .filter((cluster) => cluster.hub?.kind === "date")
-    .slice(0, 2);
-  const incoming = clusters.find((cluster) => !cluster.hub)?.entries ?? [];
-  // A destination can itself link to another destination. Reuse its dot
-  // for both links instead of drawing a second copy as a photo.
-  const destinations = new Set(
-    [...topics, ...dates].map((group) => group.hub?.href),
-  );
-  const separatePage = (item: Connection) => !destinations.has(item.href);
-  const addHub = (
-    cluster: Cluster | undefined,
-    x: number,
-    y: number,
-    above = false,
-  ) => {
-    if (cluster?.hub)
-      points.push({ x, y, item: cluster.hub, members: cluster.entries, above });
-  };
-  const addPage = (
-    item: Connection | undefined,
-    x: number,
-    y: number,
-    parent?: Connection,
-  ) => {
-    if (item) points.push({ x, y, item, parent });
-  };
-  if (mobile) {
-    const root = { x: 16, y: 43 };
-    if (lane === "topics") {
-      addHub(primary, 50, 32, true);
-      addPage(primary.entries.find(separatePage), 84, 43, primary.hub);
-      addHub(topics[1], 39, 76);
-      addHub(topics[2], 73, 76);
-    } else {
-      addPage(primary.entries[0] ?? primary.hub, 50, 30);
-      addPage(primary.entries[1], 84, 51);
-    }
-    return { root, points };
-  }
-
-  const primaryTopic = topics[0];
-  const primaryDate = dates[0];
-  addHub(primaryTopic, 27, 29, true);
-  addHub(topics[1], 28, 74);
-  addHub(topics[2], 48, 14, true);
-  addHub(primaryDate, 68, 32);
-  addHub(dates[1], 71, 74);
-  // Only place sources whose destinations are on the map. Falling back to
-  // the center for an omitted destination would invent a direct link.
-  const slots = [
-    [14, 52],
-    [84, 15],
-    [88, 52],
-  ];
-  const shown = new Set<string>();
-  function place(entries: Connection[], parent?: Connection) {
-    for (const item of entries) {
-      if (shown.size === slots.length) break;
-      if (!separatePage(item) || shown.has(item.href)) continue;
-      const [x, y] = slots[shown.size];
-      addPage(item, x, y, parent);
-      shown.add(item.href);
+function edges({ root, points }: MapLayout, selected?: Connection) {
+  const lines: Edge[] = [];
+  for (const point of points) {
+    const parent = points.find((other) => other.item === point.parent);
+    const target = parent ?? root;
+    const pointsBack = !!parent || point.item.kind === "incoming";
+    lines.push({
+      from: pointsBack ? point : root,
+      to: pointsBack ? target : point,
+      kind: point.item.kind,
+      active:
+        point.item.id === selected?.id ||
+        !!point.members?.some((entry) => entry.id === selected?.id),
+      // Mobile date paths omit the tag. The 日記 group describes the
+      // article type. Neither implies a direct link between diaries.
+      indirect: (!parent && !!point.item.via) || point.item.via === "日記",
+    });
+    for (const hub of points) {
+      if (hub.item === point.parent) continue;
+      const member = hub.members?.find(
+        (entry) => entry.href === point.item.href,
+      );
+      if (!member) continue;
+      lines.push({
+        from: point,
+        to: hub,
+        kind: hub.item.kind,
+        active: member.id === selected?.id,
+        indirect: hub.item.label === "日記",
+      });
     }
   }
-  if (primaryTopic) place(primaryTopic.entries.slice(0, 1), primaryTopic.hub);
-  for (const group of dates) place(group.entries, group.hub);
-  place(incoming);
-  for (const group of topics) place(group.entries, group.hub);
-  return { root: { x: 49, y: 47 }, points };
+  // Draw tags beneath text links and keep the entire selected route on top.
+  const layer = (line: Edge) =>
+    line.active ? 2 : line.kind === "date" ? 0 : 1;
+  return lines.sort((a, b) => layer(a) - layer(b));
 }
 
-function curve(start: Position, end: Position, bend: number) {
-  const x = (start.x + end.x) / 2;
-  const y = (start.y + end.y) / 2 + bend;
-  // Split the quadratic at its midpoint for a direction marker. Markers
-  // at the endpoints would be hidden under the photos.
-  const controlX = (start.x + x) / 2;
-  const controlY = (start.y + y) / 2;
-  return `M${start.x} ${start.y} Q${controlX} ${controlY} ${x} ${y - bend / 2} T${end.x} ${end.y}`;
-}
-
-// Small spokes stand for actual related pages omitted from the photo slots.
-function Fan({ center, members }: { center: Position; members: Connection[] }) {
-  const sample = members.slice(0, 14);
-  const dates = sample
-    .map((member) => Date.parse(member.page?.created_at || ""))
-    .filter(Number.isFinite);
-  const newest = Math.max(...dates);
-  const oldest = Math.min(...dates);
+function MapPaths({
+  layout,
+  mobile,
+  selected,
+}: {
+  layout: MapLayout;
+  mobile: boolean;
+  selected?: Connection;
+}) {
+  const id = useId();
+  const { ref, size } = useMapSize();
+  const narrow = size.width <= 352;
+  const regular = mobile ? (narrow ? 7 : 8) : 10;
+  const lengths = {
+    link: regular,
+    date: regular,
+    active: mobile ? (narrow ? 9 : 11) : 15,
+  };
   return (
-    <g className="ug-fan">
-      {sample.map((member, index) => {
-        const angle = index * 2.4;
-        const x = center.x + Math.cos(angle) * (8 + (index % 4));
-        const y = center.y + Math.sin(angle) * (12 + (index % 5));
-        const date = Date.parse(member.page?.created_at || "");
-        const recency =
-          newest > oldest && Number.isFinite(date)
-            ? (date - oldest) / (newest - oldest)
-            : 1;
+    <svg ref={ref} className="ug-paths" aria-hidden="true">
+      <defs>
+        {Object.entries(lengths).map(([tone, length]) => (
+          <marker
+            key={tone}
+            id={`${id}-${tone}`}
+            markerWidth={length + 2}
+            markerHeight={length + 2}
+            markerUnits="userSpaceOnUse"
+            refX={length * 0.52}
+            refY="0"
+            overflow="visible"
+            orient="auto"
+          >
+            <path
+              className="ug-tip"
+              data-tone={tone}
+              strokeLinejoin="round"
+              d={`M${length} 0 L0 ${length * 0.48} ${length * 0.23} 0 0 ${-length * 0.48}Z`}
+            />
+          </marker>
+        ))}
+      </defs>
+      {edges(layout, selected).map(({ from, to, kind, active, indirect }) => {
+        const tone = active ? "active" : kind === "date" ? "date" : "link";
+        const primary = to === layout.points[0] && layout.points[0]?.above;
+        const radius =
+          to === layout.root
+            ? mobile
+              ? 2
+              : 2.875
+            : primary
+              ? mobile
+                ? 1.125
+                : 1.375
+              : 0.65;
+        const gap = !mobile && (primary || to === layout.root) ? 15 : 9;
+        const d = linkPath(
+          from,
+          to,
+          layout.root,
+          size,
+          size.rem * radius + gap,
+          indirect ? 0 : lengths[tone],
+        );
         return (
-          <g key={member.id} opacity={0.4 + recency * 0.6}>
-            <path d={`M${center.x} ${center.y} L${x} ${y}`} />
-            <circle
-              cx={x}
-              cy={y}
-              r={Math.min(
-                0.9,
-                0.36 + (member.page?.related_by?.length ?? 1) * 0.13,
-              )}
+          <g key={`${from.x},${from.y}:${to.x},${to.y}`} data-tone={tone}>
+            {tone !== "date" && <path className="ug-bridge" d={d} />}
+            <path
+              className="ug-edge"
+              data-kind={kind}
+              data-active={active}
+              markerEnd={indirect ? undefined : `url(#${id}-${tone})`}
+              d={d}
             />
           </g>
         );
       })}
-    </g>
+    </svg>
+  );
+}
+
+function DestinationIcon({ item }: { item: Connection }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      {item.kind === "date" ? (
+        <path d="M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 10h18M7 3v4m10-4v4M7 15h3" />
+      ) : item.kind === "external" ? (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <ellipse cx="12" cy="12" rx="4" ry="9" />
+          <path d="M3 12h18" />
+        </>
+      ) : (
+        <path d="M10 13.5a4.8 4.8 0 0 0 7 .2l3-3a4.85 4.85 0 0 0-6.85-6.85l-1.7 1.7M14 10.5a4.8 4.8 0 0 0-7-.2l-3 3a4.85 4.85 0 0 0 6.85 6.85l1.7-1.7" />
+      )}
+    </svg>
   );
 }
 
@@ -166,8 +208,10 @@ function PhotoLabel({
     <>
       <span className="ug-photo">
         <UniversePhoto src={image} />
-        <span aria-hidden="true">{Array.from(name)[0]}</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
+        <svg className="ug-page" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M18 3H8a2 2 0 0 0-2 2v22a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V11zM18 3v7a1 1 0 0 0 1 1h7m-15 5h10m-10 5h7" />
+        </svg>
+        <svg className="ug-check" viewBox="0 0 24 24" aria-hidden="true">
           <path d="m6 12 4 4 8-8" />
         </svg>
       </span>
@@ -178,8 +222,47 @@ function PhotoLabel({
   );
 }
 
+function SelectedPath({
+  route,
+  selected,
+  mobile,
+}: {
+  route: string;
+  selected: Connection;
+  mobile: boolean;
+}) {
+  const date = (value: string) =>
+    mobile && diaryDate(value) ? value.slice(5).replace("-", "/") : value;
+  const source = selected.page?.route;
+  const destination =
+    selected.kind === "external"
+      ? new URL(selected.href).hostname
+      : source && diaryDate(source)
+        ? date(source)
+        : selected.label;
+  const incoming = selected.kind === "incoming";
+  const current = diaryDate(route) ? date(route) : "いまの記事";
+  const via = selected.via;
+  return (
+    <div className="ug-path-summary" aria-hidden="true">
+      <small>選択中の経路</small>
+      <span>{current}</span>
+      <b>{incoming ? "←" : "→"}</b>
+      {via && (
+        <>
+          <span className="ug-via" data-calendar={selected.kind === "date"}>
+            {via}
+          </span>
+          <b>←</b>
+        </>
+      )}
+      <span title={destination}>{destination}</span>
+    </div>
+  );
+}
+
 export function UniverseMap({
-  clusters,
+  layout,
   lane,
   mobile,
   route,
@@ -187,7 +270,7 @@ export function UniverseMap({
   selected,
   select,
 }: {
-  clusters: Cluster[];
+  layout: MapLayout;
   lane: Lane;
   mobile: boolean;
   route: string;
@@ -195,167 +278,105 @@ export function UniverseMap({
   selected?: Connection;
   select: (item: Connection) => void;
 }) {
-  const arrow = useId();
-  const direction = `url(#${arrow})`;
-  const { root, points } = layout(clusters, mobile, lane);
+  const { root, points } = layout;
   const selectedPoint =
     points.find((point) => point.item.id === selected?.id) ??
     points.find((point) => point.item.href === selected?.href);
-  const selectedHub = points.find((point) =>
-    point.members?.some((entry) => entry.id === selected?.id),
-  );
-  const shown = new Set(points.map((point) => point.item.href));
   return (
-    <fieldset className="ug-map" data-lane={lane} aria-label="記事の関係図">
-      <svg
-        className="ug-paths"
-        aria-hidden="true"
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-      >
-        <defs>
-          <marker
-            id={arrow}
-            viewBox="0 0 10 10"
-            markerWidth={mobile ? 4 : 2.5}
-            markerHeight={mobile ? 4 : 2.5}
-            markerUnits="userSpaceOnUse"
-            refX="5"
-            refY="5"
-            orient="auto"
-          >
-            <path
-              d="M2 1 7 5 2 9"
-              stroke="context-stroke"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </marker>
-        </defs>
-        {points.map(
-          (point) =>
-            point.members && (
-              <Fan
-                key={point.item.id}
-                center={point}
-                members={point.members.filter(
-                  (member) => !shown.has(member.href),
-                )}
-              />
-            ),
-        )}
-        {points.map((point, index) => {
-          const parent = points.find((other) => other.item === point.parent);
-          const target = parent ?? root;
-          const pointsBack = !!parent || point.item.kind === "incoming";
-          // Mobile date paths omit the tag between diaries. The 日記 group
-          // is based on article type. Neither establishes a direct link.
-          const indirect =
-            (!parent && point.item.via) || point.item.via === "日記";
-          const bend = mobile
-            ? lane === "topics"
-              ? 0
-              : index === 0
-                ? -31
-                : 57
-            : point.y < root.y
-              ? -16
-              : 18;
+    <div className="ug-diagram">
+      <fieldset className="ug-map" data-lane={lane} aria-label="記事の関係図">
+        <MapPaths layout={layout} mobile={mobile} selected={selected} />
+        <div
+          className="ug-node ug-current"
+          style={{ left: `${root.x}%`, top: `${root.y}%` }}
+        >
+          {!(mobile && lane === "dates") && (
+            <span className="ug-role">いまの記事</span>
+          )}
+          <PhotoLabel
+            name={route}
+            route={route}
+            image={cover}
+            mobile={mobile}
+          />
+        </div>
+        {points.map(({ x, y, item, above, members }, index) => {
+          const photo = !members && item.page;
+          const offset =
+            lane === "dates" && mobile && item.page
+              ? distanceLabel(route, item.page.route)
+              : "";
+          const role = above
+            ? item.kind === "date"
+              ? "日付タグ"
+              : item.kind === "external"
+                ? "外部リンク"
+                : mobile
+                  ? "リンク先"
+                  : "本文のリンク先"
+            : photo && y === root.y && item.via && item.via !== "日記"
+              ? mobile || item.via.length > 6
+                ? "リンク元"
+                : `「${item.via}」へのリンク元`
+              : undefined;
+          const label =
+            photo && diaryDate(photo.route)
+              ? dateText(photo.route) +
+                (item.label !== photo.route ? ` ${item.label}` : "")
+              : item.label;
           return (
-            <path
-              key={point.item.id}
-              className="ug-edge"
-              data-kind={point.item.kind}
-              data-active={
-                point === selectedHub ||
-                (point === selectedPoint && parent === selectedHub)
-              }
-              markerMid={indirect ? undefined : direction}
-              d={
-                pointsBack
-                  ? curve(point, target, bend)
-                  : curve(root, point, bend)
-              }
-            />
+            <button
+              key={item.id}
+              type="button"
+              className="ug-node"
+              data-kind={item.kind}
+              data-above={above}
+              data-hub={!photo}
+              style={{ left: `${x}%`, top: `${y}%` }}
+              aria-pressed={item === selectedPoint?.item}
+              aria-label={label}
+              aria-description={role}
+              title={label}
+              onClick={() => select(item)}
+            >
+              {role && !above && <span className="ug-role">{role}</span>}
+              {offset && (
+                <span className="ug-offset" data-first={index === 0}>
+                  {offset}
+                </span>
+              )}
+              {photo ? (
+                <PhotoLabel
+                  name={item.label}
+                  route={photo.route}
+                  image={photo.image_url}
+                  mobile={mobile}
+                />
+              ) : (
+                <>
+                  <span className="ug-dot">
+                    {above && <DestinationIcon item={item} />}
+                  </span>
+                  <span className="ug-caption">
+                    {role && (!mobile || item.label.length <= 7) && (
+                      <span className="ug-role">{role}</span>
+                    )}
+                    {item.kind === "external"
+                      ? new URL(item.href).hostname
+                      : item.label}
+                    {item.kind === "external" && (
+                      <span aria-hidden="true"> ↗</span>
+                    )}
+                  </span>
+                </>
+              )}
+            </button>
           );
         })}
-        {points.flatMap((hub) =>
-          points
-            .filter(
-              (point) =>
-                point.parent !== hub.item &&
-                hub.members?.some((member) => member.href === point.item.href),
-            )
-            .map((point) => (
-              <path
-                key={hub.item.id + point.item.id}
-                className="ug-edge"
-                data-kind={hub.item.kind}
-                data-active={hub === selectedHub && point === selectedPoint}
-                markerMid={hub.item.label === "日記" ? undefined : direction}
-                d={curve(point, hub, 22)}
-              />
-            )),
-        )}
-      </svg>
-      <div
-        className="ug-node ug-current"
-        style={{ left: `${root.x}%`, top: `${root.y}%` }}
-      >
-        <PhotoLabel name={route} route={route} image={cover} mobile={mobile} />
-      </div>
-      {points.map(({ x, y, item, above, members }, index) => {
-        const photo = !members && item.page;
-        const offset =
-          lane === "dates" && mobile && item.page
-            ? distanceLabel(route, item.page.route)
-            : "";
-        const label =
-          photo && diaryDate(photo.route)
-            ? dateText(photo.route) +
-              (item.label !== photo.route ? ` ${item.label}` : "")
-            : item.label;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            className="ug-node"
-            data-kind={item.kind}
-            data-above={above}
-            data-hub={!photo}
-            style={{ left: `${x}%`, top: `${y}%` }}
-            aria-pressed={item === selectedPoint?.item}
-            aria-label={label}
-            title={label}
-            onClick={() => select(item)}
-          >
-            {offset && (
-              <span className="ug-offset" data-first={index === 0}>
-                {offset}
-              </span>
-            )}
-            {photo ? (
-              <PhotoLabel
-                name={item.label}
-                route={photo.route}
-                image={photo.image_url}
-                mobile={mobile}
-              />
-            ) : (
-              <>
-                <span className="ug-dot" />
-                <span className="ug-caption">
-                  {item.label}
-                  {item.kind === "external" && (
-                    <span aria-hidden="true"> ↗</span>
-                  )}
-                </span>
-              </>
-            )}
-          </button>
-        );
-      })}
-    </fieldset>
+      </fieldset>
+      {selected && !(mobile && lane === "dates") && selected.via !== "日記" && (
+        <SelectedPath route={route} selected={selected} mobile={mobile} />
+      )}
+    </div>
   );
 }
