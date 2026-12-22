@@ -272,11 +272,18 @@ async function verifyLinkControls(width) {
       getComputedStyle(el.querySelector(".ug-dot"), "::after").borderStyle,
     ]), [true, "none", "solid"]);
     await checkAction("関連する記事を見る");
+    const others = page.locator(".ug-side .ug-other");
+    assert.equal(await others.locator("h3").textContent(), "「公園」にリンクしている日記");
+    assert.equal(await others.getByRole("link").getAttribute("href"), "/2026-09-26");
     await shot("map-action-" + width);
   }
   await button(page, width > 1000 ? "日付で探す" : "日付").click();
   const filters = page.getByRole("navigation", { name: "日付の絞り込み" });
   assert.deepEqual(await bounds(), initial, "changing the lane keeps the map and current article in place");
+  if (width > 1000) {
+    assert.equal(await page.locator(".ug-side .ug-other h3").textContent(), "同じ金曜日の日記");
+    assert.equal(await page.locator(".ug-side .ug-other a").first().getAttribute("href"), "/2026-09-11");
+  }
   await button(filters, "202609").click();
   assert.equal(await button(filters, "0925").isVisible(), true);
   assert.deepEqual(await bounds(), initial);

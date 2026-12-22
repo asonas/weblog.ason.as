@@ -163,6 +163,85 @@ test("shows an initial preview and never moves nodes or covers the map when sele
   );
 });
 
+test("the sidebar follows the chosen link and excludes the previewed page", async () => {
+  const server = page("自宅サーバー");
+  const first = { ...page("2026-09-27", ["自宅サーバー"]), is_diary: true };
+  const second = { ...page("2026-09-12", ["自宅サーバー"]), is_diary: true };
+  const monday = { ...page("2026-12-14", ["月曜日"]), is_diary: true };
+  await withGraph(
+    {
+      route: "2026-12-21",
+      pages: [server, first, second, monday],
+      groups: [
+        { kind: "wiki", name: "自宅サーバー", pages: [first, second] },
+        { kind: "wiki", name: "未参照", pages: [] },
+        { kind: "wiki", name: "月曜日", pages: [monday] },
+      ],
+    },
+    async (container) => {
+      const heading = () =>
+        container.querySelector(".ug-other h3")?.textContent;
+      const links = () =>
+        Array.from(container.querySelectorAll(".ug-other a"), (link) =>
+          link.getAttribute("href"),
+        );
+      await activate(container, "月曜日");
+      assert.equal(heading(), "同じ月曜日の日記");
+      assert.deepEqual(links(), ["/2026-12-14"]);
+
+      await activate(container, "自宅サーバー");
+      assert.equal(
+        container.querySelector(".ug-detail h3")?.textContent,
+        "自宅サーバー",
+      );
+      assert.equal(heading(), "「自宅サーバー」にリンクしている日記");
+      assert.deepEqual(links(), ["/2026-09-27", "/2026-09-12"]);
+
+      await activate(container, "2026年9月27日（日）");
+      assert.deepEqual(links(), ["/2026-09-12"]);
+      await activate(container, "未参照");
+      assert.equal(container.querySelectorAll(".ug-other").length, 0);
+    },
+  );
+});
+
+test("the sidebar distinguishes paths to the same page and keeps numeric tags literal", async () => {
+  const shared = page("shared", ["article", "202610", "猫"]);
+  const other = page("other", ["article"]);
+  const tag = page("tag", ["202610"]);
+  await withGraph(
+    {
+      pages: [shared, other, tag],
+      groups: [
+        { kind: "wiki", name: "猫", pages: [shared] },
+        { kind: "wiki", name: "202610", pages: [shared, tag] },
+      ],
+    },
+    async (container) => {
+      assert.equal(container.querySelectorAll(".ug-other").length, 0);
+      await activate(container, "日付で探す");
+      await activate(container, "shared");
+      assert.equal(
+        container.querySelector(".ug-other h3")?.textContent,
+        "「202610」にリンクしている記事",
+      );
+      assert.equal(
+        container.querySelector(".ug-other a")?.getAttribute("href"),
+        "/tag",
+      );
+      await activate(container, "リンク元");
+      assert.equal(
+        container.querySelector(".ug-other h3")?.textContent,
+        "この記事へのほかのリンク元",
+      );
+      assert.equal(
+        container.querySelector(".ug-other a")?.getAttribute("href"),
+        "/other",
+      );
+    },
+  );
+});
+
 test("draws a linked page once when it is also the source of another link", async () => {
   const cat = page("猫", ["Halo"]);
   const other = page("another", ["猫"]);

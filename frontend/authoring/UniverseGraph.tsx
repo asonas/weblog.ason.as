@@ -15,6 +15,7 @@ import {
   type Lane,
   type RelatedGroup,
   type RelatedPage,
+  sourceHeading,
 } from "./universeConnections";
 import { mapLayout } from "./universeMapLayout";
 
@@ -73,35 +74,41 @@ function choices(clusters: Cluster[]) {
   );
 }
 
+function OtherSources({
+  clusters,
+  selected,
+}: {
+  clusters: Cluster[];
+  selected: Connection;
+}) {
+  const group = clusters.find(
+    ({ hub, entries }) => hub === selected || entries.includes(selected),
+  );
+  if (!group) return null;
+  const others = group.entries
+    .filter((entry) => entry.href !== selected.href)
+    .slice(0, 2);
+  if (!others.length) return null;
+  return (
+    <aside className="ug-other">
+      <h3>{sourceHeading(group.hub, others)}</h3>
+      <UniverseRows entries={others} />
+    </aside>
+  );
+}
+
 function Alternatives({
   route,
   topics,
   dates,
-  selected,
 }: {
   route: string;
   topics: Cluster[];
   dates: Cluster[];
-  selected?: Connection;
 }) {
-  const weekday = dates.find((group) => group.key.endsWith("曜日"));
-  const otherDays = weekday?.entries
-    .filter((item) => item.href !== selected?.href)
-    .slice(0, 2);
-  if (selected && otherDays?.length) {
-    return (
-      <aside className="ug-other">
-        <h3>同じ{weekday?.key}の日記</h3>
-        <UniverseRows entries={otherDays} />
-      </aside>
-    );
-  }
-  const candidates = [topics, dates].flatMap((clusters) => {
-    const item = choices(clusters).find(
-      (entry) => entry.href !== selected?.href,
-    );
-    return item ? [item] : [];
-  });
+  const candidates = [topics, dates].flatMap((clusters) =>
+    choices(clusters).slice(0, 1),
+  );
   if (!candidates.length) return null;
   return (
     <aside className="ug-other">
@@ -397,13 +404,8 @@ export function UniverseGraph({
                     embed={embed}
                   />
                 )}
-                {!mobile && (
-                  <Alternatives
-                    route={route}
-                    topics={topics}
-                    dates={dates}
-                    selected={selected}
-                  />
+                {!mobile && selected && (
+                  <OtherSources clusters={clusters} selected={selected} />
                 )}
               </div>
             </>

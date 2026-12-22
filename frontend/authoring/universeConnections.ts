@@ -82,6 +82,18 @@ export function distanceLabel(from: string, to: string) {
   return amount + (days < 0 ? "前" : "後");
 }
 
+export function sourceHeading(
+  hub: Connection | undefined,
+  entries: Connection[],
+) {
+  if (!hub) return "この記事へのほかのリンク元";
+  if (hub.kind === "date" && hub.label === "日記") return "ほかの日記";
+  const noun = entries.every((entry) => entry.page?.is_diary) ? "日記" : "記事";
+  if (hub.kind === "date" && weekday.test(hub.label))
+    return `同じ${hub.label}の${noun}`;
+  return `「${hub.label}」にリンクしている${noun}`;
+}
+
 export function connectionReason(item: Connection, route: string) {
   if (item.kind === "incoming") return "この記事へのリンク元";
   if (item.kind === "external") return "外部リンク";
