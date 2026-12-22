@@ -2,14 +2,17 @@ import Image from "@tiptap/extension-image";
 import { DOMSerializer, type ResolvedPos } from "@tiptap/pm/model";
 import { Plugin, Selection, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { localImagePath } from "./articleImageUrl";
 
 export const SelectableImage = Image.extend({
   renderHTML({ HTMLAttributes }) {
     const alt = HTMLAttributes.alt;
+    const src = HTMLAttributes.src;
+    const local = typeof src === "string" && localImagePath(src);
     return [
       "span",
       { class: "article-image" },
-      ["img", HTMLAttributes],
+      ["img", local ? { ...HTMLAttributes, src: local } : HTMLAttributes],
       ...(typeof alt === "string" && alt.trim()
         ? [["span", { class: "article-image__caption" }, alt]]
         : []),

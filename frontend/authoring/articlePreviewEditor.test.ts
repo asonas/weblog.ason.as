@@ -56,8 +56,16 @@ test("keeps preview extensions and resolves internal cover images", async () => 
     autoCoverImageUrl("![external](https://example.com/photo.webp)"),
     null,
   );
+  assert.equal(
+    autoCoverImageUrl("![](https://weblog.ason.as.example/assets/photo.webp)"),
+    null,
+  );
+  assert.equal(
+    autoCoverImageUrl("![](https://weblog.ason.as/assets/photo.webp)"),
+    "/assets/photo.webp",
+  );
   const source =
-    "![左手 <device> & 写真](/assets/photo.jpg)\n\n![](/assets/empty.jpg)";
+    "![左手 <device> & 写真](https://weblog.ason.as/assets/photo.jpg)\n\n![](/assets/empty.jpg)";
   const editor = new Editor({
     extensions: ARTICLE_PREVIEW_EXTENSIONS,
     content: source,
@@ -72,6 +80,10 @@ test("keeps preview extensions and resolves internal cover images", async () => 
       "左手 <device> & 写真",
     );
     assert.equal(article.querySelector("img")?.alt, "左手 <device> & 写真");
+    assert.equal(
+      article.querySelector("img")?.getAttribute("src"),
+      "/assets/photo.jpg",
+    );
     assert.equal(editor.getMarkdown(), source);
   } finally {
     editor.destroy();

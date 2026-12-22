@@ -11,6 +11,7 @@ function initial(): SavedDraft {
     pending: [],
     metadata: {
       title: "",
+      diary_heading: "",
       page_type: "named",
       page_date: "",
       cover_mode: "auto",
@@ -18,6 +19,7 @@ function initial(): SavedDraft {
     },
     serverMetadata: {
       title: { value: "", revision: 0 },
+      diary_heading: { value: "", revision: 0 },
       page_type: { value: "named", revision: 0 },
       page_date: { value: "", revision: 0 },
       cover_mode: { value: "auto", revision: 0 },
@@ -63,6 +65,24 @@ test("concurrent metadata values survive and resolving a known alternative retai
     mergeLocalDraft(merged, resolved, third).tabConflicts?.title,
     ["C"],
   );
+});
+
+test("parallel headings conflict independently from the published date route", () => {
+  const base = initial();
+  const day = "2026-09-22";
+  Object.assign(base.metadata, {
+    page_type: "date",
+    title: day,
+    page_date: day,
+  });
+  const stored = structuredClone(base);
+  stored.metadata.diary_heading = "散歩";
+  const incoming = structuredClone(base);
+  incoming.metadata.diary_heading = "帰り道";
+  const merged = mergeLocalDraft(base, incoming, stored);
+  assert.equal(merged.metadata.diary_heading, "帰り道");
+  assert.equal(merged.metadata.title, day);
+  assert.deepEqual(merged.tabConflicts, { diary_heading: ["散歩"] });
 });
 
 test("saving from a stale tab does not replace another tab's active flight", () => {

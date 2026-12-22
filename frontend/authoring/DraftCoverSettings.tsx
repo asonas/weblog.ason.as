@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import { useMemo } from "react";
+import { localImagePath } from "./articleImageUrl";
 import {
   ARTICLE_PREVIEW_EXTENSIONS,
   autoCoverImageUrl,
@@ -19,7 +20,7 @@ export function bodyCoverImages(
   const visit = (node: JSONContent) => {
     if (node.type === "spoiler" || node.type === "spoilerBlock") return;
     if (node.type === "image" && typeof node.attrs?.src === "string") {
-      const src = node.attrs.src;
+      const src = localImagePath(node.attrs.src) ?? node.attrs.src;
       if (!images.has(src)) images.set(src, { src, alt: node.attrs.alt || "" });
     }
     node.content?.forEach(visit);
@@ -32,9 +33,7 @@ export function DraftCoverSettings({ session }: { session: DraftSession }) {
   const { metadata } = session;
   const body = session.markdown;
   const images = useMemo(() => bodyCoverImages(body), [body]);
-  const firstLocalImage = images.find((image) =>
-    /^\/assets\/[^\s]+$/.test(image.src),
-  );
+  const firstLocalImage = images.find((image) => localImagePath(image.src));
   const modes = [
     { value: "auto", label: "自動", description: "本文の最初の画像" },
     { value: "none", label: "なし", description: "タイトルのみ" },
@@ -104,7 +103,7 @@ export function DraftCoverSettings({ session }: { session: DraftSession }) {
             <p>本文に画像を追加すると、ここから選べます。</p>
           )}
           {images.map((image, index) => {
-            const isLocal = /^\/assets\/[^\s]+$/.test(image.src);
+            const isLocal = !!localImagePath(image.src);
             const isSelected = metadata.cover_image_url === image.src;
             return (
               <label

@@ -144,6 +144,7 @@ type PublicationJob = {
 function initialServerMetadata(): VersionedMetadata {
   return {
     title: { value: "", revision: 0 },
+    diary_heading: { value: "", revision: 0 },
     page_type: { value: "named", revision: 0 },
     page_date: { value: "", revision: 0 },
     cover_mode: { value: "auto", revision: 0 },
@@ -164,6 +165,44 @@ async function digest(data: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(buffer), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
+}
+
+// Match DraftPublications.content_hash, including the pre-heading format.
+export function draftContentHash(
+  body: string,
+  metadata: DraftMetadata,
+  pieces?: ReturnType<typeof pieceContent>,
+) {
+  const content: unknown[] = [
+    body.replaceAll("\r\n", "\n"),
+    metadata.title.trim(),
+    metadata.page_type,
+    metadata.cover_mode,
+    metadata.cover_mode === "explicit" ? metadata.cover_image_url : null,
+  ];
+  if (metadata.page_type === "date") {
+    if (metadata.page_date) content.push(metadata.page_date);
+    const heading = metadata.diary_heading?.trim();
+    if (heading) content.push(heading);
+  }
+  if (pieces) content.push(pieces);
+  return digest(new TextEncoder().encode(JSON.stringify(content)));
+}
+
+function normalizeSavedMetadata(saved: SavedDraft) {
+  saved.serverMetadata = {
+    ...initialServerMetadata(),
+    ...saved.serverMetadata,
+  };
+  // Older tabs may have cached the receipt but never copied this field into the editor.
+  saved.metadata = {
+    ...DEFAULT_METADATA,
+    ...saved.metadata,
+    diary_heading:
+      saved.metadata.diary_heading ??
+      saved.serverMetadata.diary_heading.value ??
+      "",
+  };
 }
 
 async function openLocalDatabase(): Promise<IDBDatabase> {
@@ -198,13 +237,7 @@ function localRecord(
     request.onsuccess = () => {
       try {
         const stored: SavedDraft | undefined = request.result;
-        if (stored) {
-          stored.metadata = { ...DEFAULT_METADATA, ...stored.metadata };
-          stored.serverMetadata = {
-            ...initialServerMetadata(),
-            ...stored.serverMetadata,
-          };
-        }
+        if (stored) normalizeSavedMetadata(stored);
         result =
           value && base && stored
             ? mergeLocalDraft(base, value, stored)
@@ -242,6 +275,7 @@ export async function readLocalDraftSummaries(): Promise<LocalDraftSummary[]> {
         const cursor = request.result;
         if (!cursor) return;
         const saved: SavedDraft = cursor.value;
+        normalizeSavedMetadata(saved);
         const summary = {
           id: String(cursor.key),
           metadata: saved.metadata,
@@ -264,27 +298,15 @@ export async function readLocalDraftSummaries(): Promise<LocalDraftSummary[]> {
         const doc = new Y.Doc();
         try {
           Y.applyUpdate(doc, saved.state);
-          const content = new TextEncoder().encode(
-            JSON.stringify([
-              (saved.pieces
-                ? pieceMarkdown(doc, saved.pieces.local)
-                : doc.getText("body").toString()
-              ).replaceAll("\r\n", "\n"),
-              saved.metadata.title.trim(),
-              saved.metadata.page_type,
-              saved.metadata.cover_mode,
-              saved.metadata.cover_mode === "explicit"
-                ? saved.metadata.cover_image_url
-                : null,
-              ...(saved.metadata.page_type === "date" &&
-              saved.metadata.page_date
-                ? [saved.metadata.page_date]
-                : []),
-              ...(saved.pieces ? [pieceContent(doc, saved.pieces.local)] : []),
-            ]),
+          const hash = draftContentHash(
+            saved.pieces
+              ? pieceMarkdown(doc, saved.pieces.local)
+              : doc.getText("body").toString(),
+            saved.metadata,
+            saved.pieces && pieceContent(doc, saved.pieces.local),
           );
           summaries.push(
-            digest(content).then((contentHash) => ({
+            hash.then((contentHash) => ({
               ...summary,
               contentHash,
             })),
@@ -1096,6 +1118,26 @@ export class DraftSession extends EventTarget {
     return { at: Y.createRelativePositionFromTypeIndex(text, next.caret, -1) };
   }
 
+  commitDiaryHeading(original: string, input: string) {
+    if (this.isPublishing || this.metadata.page_type !== "date") return;
+    const heading = input.trim();
+    const current = this.metadata.diary_heading;
+    if (heading === original || heading === current) return;
+    // A refresh or another tab can change the saved value while the input is open.
+    if (current !== original) {
+      if (current === this.serverMetadata.diary_heading.value) {
+        this.conflicts.diary_heading = this.serverMetadata.diary_heading;
+      } else {
+        this.tabConflicts ||= {};
+        this.tabConflicts.diary_heading = [
+          ...(this.tabConflicts.diary_heading || []),
+          current,
+        ];
+      }
+    }
+    this.setMetadata({ diary_heading: heading });
+  }
+
   setMetadata(values: Partial<DraftMetadata>) {
     if (this.isPublishing) return;
     if (
@@ -1263,22 +1305,10 @@ export class DraftSession extends EventTarget {
   }
 
   private contentHash() {
-    return digest(
-      new TextEncoder().encode(
-        JSON.stringify([
-          this.markdown.replaceAll("\r\n", "\n"),
-          this.metadata.title.trim(),
-          this.metadata.page_type,
-          this.metadata.cover_mode,
-          this.metadata.cover_mode === "explicit"
-            ? this.metadata.cover_image_url
-            : null,
-          ...(this.metadata.page_type === "date" && this.metadata.page_date
-            ? [this.metadata.page_date]
-            : []),
-          ...(this.pieces ? [pieceContent(this.doc, this.pieces.local)] : []),
-        ]),
-      ),
+    return draftContentHash(
+      this.markdown,
+      this.metadata,
+      this.pieces && pieceContent(this.doc, this.pieces.local),
     );
   }
 
@@ -1326,7 +1356,8 @@ export class DraftSession extends EventTarget {
           confirmation.structure_revision !== this.pieces.server.revision) ||
         FIELDS.some(
           (field) =>
-            confirmation.metadata_revisions[field] !==
+            (confirmation.metadata_revisions[field] ??
+              (field === "diary_heading" ? 0 : undefined)) !==
             this.serverMetadata[field].revision,
         )
       )
@@ -1544,17 +1575,13 @@ export class DraftSession extends EventTarget {
         this.pending = this.pending.filter(
           (item) => !flight.included.includes(item.id),
         );
+        // Only sent fields were acknowledged. Merge other fields against
+        // their previous base so a concurrent edit is surfaced as a conflict.
         for (const field of FIELDS) {
-          if (
-            !flight.metadata[field] &&
-            this.metadata[field] === this.serverMetadata[field].value
-          ) {
-            const value = receipt.metadata[field].value;
-            if (field === "cover_image_url") this.metadata[field] = value;
-            else this.metadata[field] = value ?? "";
-          }
+          if (flight.metadata[field])
+            this.serverMetadata[field] = receipt.metadata[field];
         }
-        this.serverMetadata = receipt.metadata;
+        this.mergeMetadata(receipt.metadata);
         this.flight = undefined;
         await this.persist();
       }

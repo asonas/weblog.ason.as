@@ -9,6 +9,7 @@
 - `editor-reload` 再読み込み後も入力が残る。
 - `editor-restore` 別のブラウザコンテキストでサーバーから復元される。
 - `editor-pieces` かけら形式（`--pieces`）では本文欄が「1番目のかけら」になる。
+- `editor-diary-heading` PCの日記では日付を残して表題を付けられる。表題は完了かEnterで下書きに反映し、キャンセルかEscで破棄する。
 
 ## How to get to it (user POV)
 
@@ -22,6 +23,7 @@
 Preconditions:
 
 - `launch.mjs`（legacy形式）で起動し、doctorが全項目 `OK`。
+- 日記の表題は `--pieces` と `--legacy-diary` を別々に起動し、それぞれで `journeys/diary-heading.mjs` を実行する。写真の送信先にはテスト用の応答を使い、変換中のEnterは合成イベントで確かめる。
 
 - **証明済みジャーニー.** `node .agents/skills/verify-weblog-authoring/scripts/drive.mjs .agents/skills/verify-weblog-authoring/journeys/draft-save-reload.mjs` が `editor-open`、`editor-save`、`editor-reload`、`editor-restore` と一覧への表示を一度に確かめ、`PASS` を出す。
 - **編集画面を開く.** `page.getByRole("navigation", { name: "執筆メニュー" }).getByRole("link", { name: "新しい記事を書く" }).click()`。`getByLabel("タイトル", { exact: true })` が有効になるまで待つ。
@@ -30,6 +32,7 @@ Preconditions:
 - **サーバーから読み直す.** `page.request.get(\`${webBase}/api/authoring/drafts/${id}?protocol=1&generation=1&cursor=0\`)` の `metadata.title.value` が入力値になる。
 - **別端末で復元.** `context.browser().newContext()` の新しいページで同じURLを開き、本文とタイトルが一致する。
 - **かけら形式.** `launch.mjs --pieces` で起動し、本文欄を `getByRole("textbox", { name: "1番目のかけら", exact: true })` で操作する。
+- **日記の表題.** 「タイトルをつける」を押して「日記のタイトル（任意）」に入力する。入力中はプレビューにだけ反映する。完了して保存を待ち、APIの `metadata.diary_heading.value` に表題があり、`metadata.title.value` は日付のままであることを確認する。
 
 ## Gotchas
 

@@ -57,7 +57,7 @@ description: エディタの下書き保存（端末のIndexedDBとサーバー�
 
 違反はない。次の挙動は規則にしていない観察で、ユーザーが仕様かどうかをまだ決めていない。決まったら規則にするか、ここから消す。
 
-1. タイトルの競合が未解決の間、本文もサーバーへ送られない。`syncLocked` は `catchUp` の後の `if (this.metadataConflicts.length && !this.flight) return;`（`draftSession.ts:1309`）で同期全体を止める。本文は端末には残る。この間は `preparePublication` も公開を拒む。モデルでは `SyncStarts` が `"conflict"` を表示して送信しない枝に当たる。
+1. タイトルの競合が未解決の間、本文もサーバーへ送られない。`syncLocked` は `catchUp` の後の `if (this.metadataConflicts.length && !this.flight) return;`（`draftSession.ts:1437`）で同期全体を止める。本文は端末には残る。この間は `preparePublication` も公開を拒む。モデルでは `SyncStarts` が `"conflict"` を表示して送信しない枝に当たる。
 
 ### 実バグとモデルの誤りを見分ける
 
@@ -72,22 +72,22 @@ description: エディタの下書き保存（端末のIndexedDBとサーバー�
 
 | モデルの動作・定義 | 実コード |
 | --- | --- |
-| `YouType` | `DraftSession#changed`（`draftSession.ts:1028`）。本文の編集が `revision` を増やし、`serverStatus` を「未送信の変更あり」にする |
-| `YouChangeTheTitle` | `DraftSession#setMetadata`（`draftSession.ts:1008`）→ `changed` |
-| `TheDeviceWriteFinishes` | `DraftSession#persist`（`draftSession.ts:1084`）。IndexedDBへの書き込みが終わり `persistedRevision` が `revision` に追いつく |
-| `TheOtherDeviceChangesTheTitle` | 別端末の `DraftStore#append_data`・`#merge_metadata`（`draft_store.rb:308`、`:577`）。タイトルの `revision` を1増やす |
-| `TheNetworkDrops`・`TheNetworkReturns` | ブラウザの通信断と `online` イベント（`draftSession.ts:504` の `refresh`） |
-| `SyncStarts` | `DraftSession#sync`（`:1120`）→ `#syncLocked`（`:1294`）。`persistedRevision !== revision` なら戻る（`:1302`）。flightがなければ `catchUp(true)`（`:1307`）で `mergeMetadata` し、競合があれば戻る（`:1309`）。flightを作るとき、変えたフィールドに `expected_revision: this.serverMetadata[field].revision`（`:1357`）を付ける。「サーバーに保存中」にする |
-| `Merge` | `DraftSession#mergeMetadata`（`:691`）のタイトル分 |
-| `StatusAfter` | `DraftSession#catchUp` 末尾の `serverStatus` の決定（`:684-688`） |
-| `TheSyncCannotReachTheServer` | `catchUp` の要求が status 0 で失敗し、`syncLocked` の catch（`:1455` 以降）が「サーバー保存を確認できません」にする |
-| `TitleFresh` | `DraftStore#merge_metadata` の `expected_revision` 照合（`draft_store.rb:580`）。保存済みreceiptがあれば照合の前に返る |
+| `YouType` | `DraftSession#changed`（`draftSession.ts:1161`）。本文の編集が `revision` を増やし、`serverStatus` を「未送信の変更あり」にする |
+| `YouChangeTheTitle` | `DraftSession#commitDiaryHeading`（`draftSession.ts:1121`）で表題を確定、または `#setMetadata`（`:1141`）でタイトルを変更し、`changed` を呼ぶ |
+| `TheDeviceWriteFinishes` | `DraftSession#persist`（`draftSession.ts:1218`）。IndexedDBへの書き込みが終わり `persistedRevision` が `revision` に追いつく |
+| `TheOtherDeviceChangesTheTitle` | 別端末の `DraftStore#append_data`・`#merge_metadata`（`draft_store.rb:308`、`:580`）。タイトルの `revision` を1増やす |
+| `TheNetworkDrops`・`TheNetworkReturns` | ブラウザの通信断と `online` イベント（`draftSession.ts:550` の `refresh`） |
+| `SyncStarts` | `DraftSession#sync`（`:1256`）→ `#syncLocked`（`:1422`）。`persistedRevision !== revision` なら戻る（`:1430`）。flightがなければ `catchUp(true)`（`:1435`）で `mergeMetadata` し、競合があれば戻る（`:1437`）。flightを作るとき、変えたフィールドに `expected_revision: this.serverMetadata[field].revision`（`:1485`）を付ける。「サーバーに保存中」にする |
+| `Merge` | `DraftSession#mergeMetadata`（`:743`）で `title` または `diary_heading` の1項目を検証 |
+| `StatusAfter` | `DraftSession#catchUp` 末尾の `serverStatus` の決定（`:736-740`） |
+| `TheSyncCannotReachTheServer` | `catchUp` の要求が status 0 で失敗し、`syncLocked` の catch（`:1592` 以降）が「サーバー保存を確認できません」にする |
+| `TitleFresh` | `DraftStore#merge_metadata` の `expected_revision` 照合（`draft_store.rb:583`）。保存済みreceiptがあれば照合の前に返る |
 | `Apply` | `DraftStore#begin_upload`（`:225`、既存receiptを返す `:237`）、`#commit_upload`（`:275`、`:282`）、`#append_data`（`:308`、`:319`）。receiptのない `update_id` だけ本文とタイトルを当て、`draft_updates` にreceiptを保存する |
-| `TheUploadSucceeds` | `DraftSession#uploadFlight`（`:1486`）が一致するreceiptを受け取った後の `syncLocked`（`:1428-1451`）。`receipt.metadata` を `serverMetadata` にし（`:1447`）、flightに含めなかったフィールドだけ手元を合わせ、flightを捨て、`catchUp(true)`（`:1451`）で再度mergeする |
+| `TheUploadSucceeds` | `DraftSession#uploadFlight`（`:1636`）の応答を受けた `syncLocked`（`:1570-1588`）。送った項目だけ `serverMetadata` を進める。ほかの項目は送信前の値と照らして `mergeMetadata` し、flightを捨てて `catchUp(true)` で再びマージする |
 | `TheUploadIsAppliedButTheReplyIsLost` | サーバーはreceiptを保存したが応答が届かない。flightはIndexedDBに残り、同じ `update_id` で再送される |
-| `TheUploadDoesNotArrive` | `uploadFlight` が status 0 で失敗し、catch が一時的な失敗として再試行を予約する（`:1459` の `isTransient`） |
-| `TheServerRejectsTheStaleTitle` | 409 `Metadata conflict:`（`draft_store.rb:580`）。`syncLocked`（`:1415-1424`）がflightを捨て、`catchUp` で競合を表示する。本文の編集は `this.pending` に残る |
-| `YouKeepTheOtherTitle`・`YouKeepYourTitle` | `DraftSession#resolveMetadata(field, "remote" / "local")`（`:740`）。flightがある間は何もしない。保存していた競合の値と版数を `serverMetadata` にし、`changed` を呼ぶ |
+| `TheUploadDoesNotArrive` | `uploadFlight` が status 0 で失敗し、catch が一時的な失敗として再試行を予約する（`:1596` の `isTransient`） |
+| `TheServerRejectsTheStaleTitle` | 409 `Metadata conflict:`（`draft_store.rb:583`）。`syncLocked`（`:1555-1566`）がflightを捨て、`catchUp` で競合を表示する。本文の編集は `this.pending` に残る |
+| `YouKeepTheOtherTitle`・`YouKeepYourTitle` | `DraftSession#resolveMetadata(field, "remote" / "local")`（`:792`）。flightがある間は何もしない。保存していた競合の値と版数を `serverMetadata` にし、`changed` を呼ぶ |
 
 ## 範囲と前提
 

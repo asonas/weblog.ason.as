@@ -10,7 +10,9 @@ import {
   autoCoverImageUrl,
   LineUpdateRail,
 } from "./articlePreviewEditor";
+import { markExternalArticleLinks } from "./articleReading";
 import type { DraftMetadata } from "./draftSession";
+import { draftDisplayTitle } from "./draftTitle";
 import { installSpoilers } from "./installSpoilers";
 import { markdownForEditor } from "./markdown";
 
@@ -69,6 +71,8 @@ export function DraftPreview({
       document.body.insertBefore(header, next);
     };
   }, []);
+  const titledDiary =
+    metadata.page_type === "date" && !!metadata.diary_heading?.trim();
   const { cover_mode: coverMode, cover_image_url: explicitCover } = metadata;
   const resolvedCoverImageUrl = useMemo(
     () =>
@@ -124,6 +128,7 @@ export function DraftPreview({
   useEffect(() => {
     const container = root.current;
     if (!container) return;
+    markExternalArticleLinks(container);
     const names = new Set(pageNames);
     const wikiLinkNames = new Set(
       Array.from(body.matchAll(/\[\[([^[\]\n]+)\]\]/g), (match) =>
@@ -197,11 +202,16 @@ export function DraftPreview({
           className={`article-reading-header${resolvedCoverImageUrl ? " article-reading-header--covered" : ""}`}
         >
           {resolvedCoverImageUrl && <img src={resolvedCoverImageUrl} alt="" />}
-          <h1>
-            {metadata.title.trim() ||
-              (metadata.page_type === "date" && metadata.page_date) ||
-              "無題"}
-          </h1>
+          {titledDiary ? (
+            <div className="article-reading-title">
+              <time className="article-reading-day" dateTime={metadata.title}>
+                {metadata.title}
+              </time>
+              <h1>{draftDisplayTitle(metadata)}</h1>
+            </div>
+          ) : (
+            <h1>{draftDisplayTitle(metadata).trim() || "無題"}</h1>
+          )}
         </header>
         <div className="editor-canvas">
           <div className="editor-shell">

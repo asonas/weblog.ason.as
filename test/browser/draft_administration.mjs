@@ -137,52 +137,62 @@ try {
   const dailyRequest = page.waitForRequest(request => request.method() === "POST" && request.url().endsWith("/api/authoring/drafts/daily"));
   await pastDiaryDialog.getByRole("button", { name: "日記を書く", exact: true }).click();
   assert.deepEqual((await dailyRequest).postDataJSON(), { date: pastDate });
-  await until(async () => (await page.getByLabel("タイトル", { exact: true }).count()) > 0 && await page.getByLabel("タイトル", { exact: true }).inputValue() === pastDate);
+  const diaryDay = page.locator(".draft-diary-title time");
+  await diaryDay.waitFor();
+  assert.equal(await diaryDay.textContent(), pastDate);
   const pastDiary = new URL(page.url()).searchParams.get("id");
   await page.getByRole("link", { name: /記事一覧/ }).click();
   await menu.waitFor();
   await pastDiaryAction.click();
   await pastDiaryDate.fill(pastDate);
   await pastDiaryDialog.getByRole("button", { name: "日記を書く", exact: true }).click();
-  await page.getByLabel("タイトル", { exact: true }).waitFor();
+  await diaryDay.waitFor();
   assert.equal(new URL(page.url()).searchParams.get("id"), pastDiary);
   await page.getByRole("link", { name: /記事一覧/ }).click();
   await menu.waitFor();
   await page.getByRole("link", { name: "今日の日記を書く", exact: true }).click();
-  await page.getByLabel("タイトル", { exact: true }).waitFor();
+  await diaryDay.waitFor();
   assert.deepEqual(await menu.locator(":scope > a, :scope > button").allTextContents(), ["日記を書く", "過去の日記を書く", "記事を書く", "記事の管理", "Webmention", "端末", "ホーム"]);
   assert.equal(await menu.locator("button:not(dialog button, [data-action=\"past-diary\"])").count(), 0);
-  const diaryTitle = page.getByLabel("タイトル", { exact: true });
-  await until(async () => await diaryTitle.isEnabled());
-  await diaryTitle.focus();
-  assert.equal(
-    await diaryTitle.evaluate((element) => getComputedStyle(element).outlineOffset),
-    "-3px",
-  );
-  await page.getByRole("textbox", { name: "本文", exact: true }).fill("今日の日記の本文");
-  const diaryDate = await diaryTitle.inputValue();
+  const diaryBody = page.getByRole("textbox", { name: "本文", exact: true });
+  assert.ok(await diaryBody.evaluate(field => field === document.activeElement));
+  assert.equal(await page.getByLabel("タグ", { exact: true }).count(), 0);
+  await diaryBody.fill("今日の日記の本文");
+  const diaryDate = await diaryDay.textContent();
+  await page.getByRole("button", { name: "タイトルをつける" }).click();
+  const diaryTitle = page.getByRole("textbox", { name: "日記のタイトル（任意）" });
   await diaryTitle.fill("日付とは別の日記タイトル");
+  assert.ok(await page.getByRole("button", { name: "公開する", exact: true }).isDisabled());
+  assert.equal(await page.locator(".draft-preview h1").textContent(), "日付とは別の日記タイトル");
+  await diaryTitle.press("Enter");
   const diaryId = new URL(page.url()).searchParams.get("id");
   await until(async () => {
     const response = await page.request.get(
       `http://127.0.0.1:15182/api/authoring/drafts/${diaryId}?protocol=1&generation=1&cursor=0`,
     );
-    return response.ok() && (await response.json()).metadata.title.value === "日付とは別の日記タイトル";
+    if (!response.ok()) return false;
+    const { metadata } = await response.json();
+    return metadata.diary_heading.value === "日付とは別の日記タイトル" && metadata.title.value === diaryDate && metadata.page_type.value === "date";
   });
-  const renamedArticle = page.url();
+  const titledDiary = page.url();
   await page.reload();
-  await until(
-    async () =>
-      (await page.getByLabel("タイトル", { exact: true }).inputValue()) ===
-      "日付とは別の日記タイトル",
-  );
+  await page.locator(".draft-diary-title__value").filter({ hasText: "日付とは別の日記タイトル" }).waitFor();
   await page.getByRole("link", { name: /記事一覧/ }).click();
-  await ledger.getByText("日付とは別の日記タイトル", { exact: true }).waitFor();
-  assert.ok((await ledger.textContent()).includes("/日付とは別の日記タイトル"));
+  const diaryRow = ledger.getByRole("row").filter({ has: page.getByRole("link", { name: "日付とは別の日記タイトル", exact: true }) });
+  await diaryRow.waitFor();
+  assert.ok((await diaryRow.textContent()).includes(`/${diaryDate}`));
+  const diarySearch = page.getByRole("searchbox", { name: "タイトルまたはURLで検索" });
+  for (const query of ["日付とは別", diaryDate, "/" + diaryDate]) {
+    const listed = page.waitForResponse(response => response.url().includes("/api/authoring/drafts?") && decodeURIComponent(response.url()).includes(query));
+    await diarySearch.fill(query);
+    await listed;
+    await diaryRow.waitFor();
+  }
   await page.getByRole("link", { name: "今日の日記を書く", exact: true }).click();
-  await page.getByRole("textbox", { name: "本文", exact: true }).waitFor();
-  assert.notEqual(page.url(), renamedArticle);
-  await until(async () => await page.getByLabel("タイトル", { exact: true }).inputValue() === diaryDate);
+  await diaryDay.waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("id"), diaryId);
+  assert.equal(await diaryDay.textContent(), diaryDate);
+  assert.equal(await diaryBody.inputValue(), "今日の日記の本文");
   await page.getByRole("link", { name: /記事一覧/ }).click();
   await page.getByRole("link", { name: "新しい記事を書く", exact: true }).click();
   await page.getByLabel("タイトル", { exact: true }).fill("管理画面の実データ");
@@ -291,16 +301,61 @@ try {
   assert.ok(!(await detail.textContent()).includes("処理中"));
   assert.equal(await detail.getByRole("menuitem", { name: "公開処理を再試行" }).count(), 0);
   await page.unroute("**/api/authoring/drafts/**");
-  await page.goto(renamedArticle);
+  await page.unroute("**/api/authoring/drafts?*");
+  await page.goto(titledDiary);
   await page.getByRole("button", { name: "公開する", exact: true }).click();
   await page.waitForURL("**/authoring/articles");
-  const publishedArticle = await fetch(
-    `http://127.0.0.1:18082/${encodeURIComponent("日付とは別の日記タイトル")}`,
-  );
-  assert.equal(publishedArticle.status, 200);
-  assert.ok((await publishedArticle.text()).includes("今日の日記の本文"));
-  await page.getByRole("row").filter({ has: page.getByRole("link", { name: "日付とは別の日記タイトル", exact: true }) }).getByText("公開中", { exact: true }).waitFor();
-  await ledger.getByRole("link", { name: "日付とは別の日記タイトル", exact: true }).click();
+  async function verifyPublishedDiary(title) {
+    const published = await fetch("http://127.0.0.1:18082/" + diaryDate, { redirect: "error" });
+    assert.equal(published.status, 200);
+    const html = await published.text();
+    assert.ok(html.includes("今日の日記の本文"));
+    assert.ok(html.includes('<h1 class="p-name">' + title + '</h1>'));
+    assert.ok(html.includes('<meta property="og:title" content="' + title + '"'));
+    assert.equal(html.includes('<time class="article-reading-day"'), title !== diaryDate);
+    const home = await (await fetch("http://127.0.0.1:18082/api/pages")).json();
+    const card = home.pages.find(entry => entry.id === diaryId);
+    assert.equal(card.route, diaryDate);
+    assert.equal(card.title, title);
+    const feed = await (await fetch("http://127.0.0.1:18082/feed.xml")).text();
+    assert.ok(feed.includes("<title>" + title + "</title>"));
+    const term = title === diaryDate ? "今日の日記の本文" : title;
+    const searchResult = await fetch("http://127.0.0.1:18082/api/search?q=" + encodeURIComponent(term));
+    assert.equal(searchResult.status, 200);
+    const { results } = await searchResult.json();
+    assert.equal(results.find(hit => hit.route === diaryDate)?.title, title);
+  }
+
+  // Check the actual published HTML at the date URL before and after each
+  // title-only update, including removing and then adding a title again.
+  let publishedTitle = "日付とは別の日記タイトル";
+  await verifyPublishedDiary(publishedTitle);
+  await page.setViewportSize({ width: 1440, height: 960 });
+  for (const next of ["下書きで変更した表題", "", "日付とは別の日記タイトル"]) {
+    const currentRow = ledger.getByRole("row").filter({ has: page.getByRole("link", { name: publishedTitle, exact: true }) });
+    await currentRow.getByText("公開中", { exact: true }).waitFor();
+    await currentRow.getByRole("link", { name: publishedTitle, exact: true }).click();
+    assert.equal(new URL(page.url()).searchParams.get("id"), diaryId);
+    await page.getByRole("button", { name: publishedTitle === diaryDate ? "タイトルをつける" : "タイトルを編集" }).click();
+    assert.ok(await page.getByRole("button", { name: "更新する", exact: true }).isDisabled());
+    await diaryTitle.fill(next);
+    await diaryTitle.press("Enter");
+    await page.locator(".draft-editor__sync-status").filter({ hasText: "サーバーに保存済み" }).waitFor();
+    await page.getByRole("link", { name: /記事一覧/ }).click();
+    const editedRow = ledger.getByRole("row").filter({ has: page.getByRole("link", { name: next || diaryDate, exact: true }) });
+    await editedRow.getByText("未公開の変更あり", { exact: true }).waitFor();
+    assert.equal(await editedRow.getByRole("link", { name: /の公開記事を開く/ }).getAttribute("href"), "/" + diaryDate);
+    await verifyPublishedDiary(publishedTitle);
+    await editedRow.getByRole("link", { name: next || diaryDate, exact: true }).click();
+    await diaryDay.waitFor();
+    assert.equal(await diaryBody.inputValue(), "今日の日記の本文");
+    await page.getByRole("button", { name: "更新する", exact: true }).click();
+    await page.waitForURL("**/authoring/articles");
+    publishedTitle = next || diaryDate;
+    await verifyPublishedDiary(publishedTitle);
+  }
+  await diaryRow.getByRole("link", { name: publishedTitle, exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
   let sentMentions = 0;
   await page.route("**/api/authoring/drafts/*/webmentions", async route => {
     if (route.request().method() === "POST") {
@@ -394,7 +449,7 @@ try {
   assert.equal(await page.getByRole("link", { name: "GitHubでログイン" }).getAttribute("href"), "/api/auth/github?return_to=%2Fauthoring%2Farticles%3Fdaily%3D1");
   await page.unroute("**/api/auth/session");
   assert.deepEqual(errors, []);
-  console.log("PASS: diary-to-article conversion, create/search/reopen, publication retry, restored published content, wide/narrow layout, local pending summary");
+  console.log("PASS: diary heading & stable date URL, create/search/reopen, publication retry, restored published content, wide/narrow layout, local pending summary");
 } finally {
   await browser?.close();
   for (const child of children.reverse()) child.kill("SIGTERM");

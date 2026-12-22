@@ -23,6 +23,29 @@ let slowDraftReads = false;
 let authenticationServed = () => {};
 let rejectedWrites = 0;
 const csrfToken = crypto.randomUUID();
+// Reproduce the two record shapes left by clients that do not edit headings.
+async function removeHeadingFromLocalRecord(page, keepReceipt) {
+  await page.evaluate(keepReceipt => new Promise((resolve, reject) => {
+    const request = indexedDB.open("weblog-working-drafts-v1", 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("drafts", "readwrite");
+      const drafts = tx.objectStore("drafts");
+      const id = new URL(location.href).searchParams.get("id");
+      const read = drafts.get(id);
+      read.onsuccess = () => {
+        const record = read.result;
+        if (!record) return tx.abort();
+        delete record.metadata.diary_heading;
+        if (!keepReceipt) delete record.serverMetadata.diary_heading;
+        drafts.put(record, id);
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => { db.close(); reject(tx.error ?? new Error("No stored draft")); };
+    };
+  }), keepReceipt);
+}
 try {
   for (let attempt = 0; attempt < 100; attempt++) {
     try {
@@ -84,19 +107,32 @@ try {
   const page = await context.newPage();
   await page.goto(`${origin}/draft-editor?title=2026-10-11`);
   const body = page.getByRole("textbox", { name: "1番目のかけら", exact: true });
-  // Moving past the empty tags field is not an edit. Typing in the body accepts the suggested date.
-  await page.getByRole("textbox", { name: "タグ", exact: true }).focus();
-  await body.focus();
+  // Opening a suggested date and cancelling a heading must leave no new draft.
+  await page.getByRole("button", { name: "タイトルをつける" }).click();
+  const heading = page.getByRole("textbox", { name: "日記のタイトル（任意）" });
+  await heading.fill("キャンセルする表題");
+  await heading.press("Escape");
+  assert.equal(await page.getByRole("textbox", { name: "タグ", exact: true }).count(), 0);
+  assert.ok(await body.evaluate(field => field === document.activeElement));
   assert.equal(new URL(page.url()).searchParams.has("id"), false);
   await body.fill("オンラインで保存した本文");
   await saved(page, "サーバーに保存済み");
   assert.ok(new URL(page.url()).searchParams.get("id"));
   await context.setOffline(true);
+  await removeHeadingFromLocalRecord(page, false);
+  await page.reload();
+  await ready(page);
+  await page.getByRole("button", { name: "タイトルをつける" }).waitFor();
+  assert.equal(await body.inputValue(), "オンラインで保存した本文");
   await body.fill("通信断の間に書いた本文");
+  await page.getByRole("button", { name: "タイトルをつける" }).click();
+  await heading.fill("通信断の間につけた表題");
+  await heading.press("Enter");
   await saved(page, "端末に保存済み");
   await page.reload();
   await ready(page);
   assert.equal(await body.inputValue(), "通信断の間に書いた本文");
+  assert.equal(await page.locator(".draft-diary-title__value").textContent(), "通信断の間につけた表題");
   await body.fill("オフライン再開後の追記も保持");
   await saved(page, "端末に保存済み");
 
@@ -116,10 +152,12 @@ try {
 
   const savedUrl = page.url();
   await context.setOffline(true);
+  await removeHeadingFromLocalRecord(page, true);
   await page.close();
   const reopened = await context.newPage();
   await reopened.goto(savedUrl);
   await ready(reopened);
+  assert.equal(await reopened.locator(".draft-diary-title__value").textContent(), "通信断の間につけた表題");
   const reopenedBody = reopened.getByRole("textbox", { name: "1番目のかけら", exact: true });
   assert.equal(await reopenedBody.inputValue(), "オフライン再開後の追記も保持、再接続中の追記");
   await reopenedBody.fill("閉じたタブを開き直して書いた本文");
@@ -133,10 +171,11 @@ try {
   await remote.goto(savedUrl);
   await remote.getByRole("textbox", { name: "1番目のかけら", exact: true }).waitFor();
   await ready(remote);
-  assert.equal(await remote.getByRole("textbox", { name: "タイトル", exact: true }).inputValue(), "2026-10-11");
+  assert.equal(await remote.locator(".draft-diary-title time").textContent(), "2026-10-11");
+  assert.equal(await remote.locator(".draft-diary-title__value").textContent(), "通信断の間につけた表題");
   assert.equal(await remote.getByRole("textbox", { name: "1番目のかけら", exact: true }).inputValue(), "閉じたタブを開き直して書いた本文");
   assert.equal(rejectedWrites, 0, "reconnect must wait for the fresh CSRF token");
-  console.log("PASS: offline reload, closed-tab reopen, typing during reconnect, reconnect after an offline save attempt");
+  console.log("PASS: legacy IndexedDB and cached receipt, offline heading, closed-tab reopen, typing during reconnect, reconnect after an offline save attempt");
 } finally {
   await browser?.close();
   await new Promise((resolve) => server ? server.close(resolve) : resolve());

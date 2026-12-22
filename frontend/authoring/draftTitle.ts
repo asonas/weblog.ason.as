@@ -1,5 +1,11 @@
 import type { DraftMetadata } from "./draftMetadata";
 
+export function draftDisplayTitle(metadata: DraftMetadata): string {
+  return metadata.page_type === "date"
+    ? metadata.diary_heading?.trim() || metadata.title || metadata.page_date
+    : metadata.title;
+}
+
 export function draftMetadataForTitle(
   title: string,
 ): Pick<DraftMetadata, "title" | "page_type" | "page_date"> {

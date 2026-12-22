@@ -108,7 +108,11 @@ try {
     );
   });
 
-  await until(() => uploads === 1);
+  await until(async () => {
+    const error = await page.locator('.draft-editor__status [role="alert"]').textContent();
+    assert.equal(error, "", error || "image preparation failed");
+    return uploads === 1;
+  });
   await until(async () =>
     (await body.inputValue()).includes("/assets/uploads/2026/09/dropped-image.webp"),
   );

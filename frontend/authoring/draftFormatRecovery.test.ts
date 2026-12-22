@@ -10,6 +10,7 @@ test("archives legacy edits before the migration removes body and preserves piec
   doc.getText("body").insert(0, "未送信の文章\n\n---\n\n後半");
   const metadata = {
     title: "2026-09-29",
+    diary_heading: "台風のあと",
     page_type: "date",
     page_date: "2026-09-29",
     cover_mode: "auto",
@@ -21,6 +22,7 @@ test("archives legacy edits before the migration removes body and preserves piec
     cursor: 1,
     serverMetadata: {
       title: { value: metadata.title, revision: 0 },
+      diary_heading: { value: metadata.diary_heading, revision: 1 },
       page_type: { value: "date", revision: 0 },
       page_date: { value: metadata.page_date, revision: 0 },
       cover_mode: { value: "auto", revision: 0 },

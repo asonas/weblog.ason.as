@@ -11,7 +11,9 @@ import {
 } from "react";
 import * as Y from "yjs";
 import { AuthoringIcon } from "./AuthoringIcon";
+import { uploadedImageMarkdown } from "./articleImageUrl";
 import { DraftArticleSettings } from "./DraftArticleSettings";
+import { DraftDiaryTitle, type HeadingEdit } from "./DraftDiaryTitle";
 import { DraftInbox } from "./DraftInbox";
 import { DraftNavigation } from "./DraftNavigation";
 import { DraftPreview } from "./DraftPreview";
@@ -36,6 +38,7 @@ import {
   type UploadAnchor,
 } from "./draftSession";
 import {
+  draftDisplayTitle,
   draftMetadataForTitle,
   hasCustomDiaryTitle,
   titleUrlProblem,
@@ -43,6 +46,7 @@ import {
 import { prefetchEmbedMetadata } from "./EmbedCard";
 import { DraftPieceControls, DraftTagInput } from "./PieceControls";
 import { pieceSeparator } from "./pieceSeparator";
+import "./articleReading.css";
 import "./draftEditor.css";
 import "./authoringTheme.css";
 
@@ -64,6 +68,7 @@ function articleDocumentTitle(title: string, environment?: string): string {
 
 const FIELD_LABELS: Record<keyof DraftMetadata, string> = {
   title: "タイトル",
+  diary_heading: "日記のタイトル",
   page_type: "記事種別",
   page_date: "日記の日付（URL）",
   cover_mode: "カバー",
@@ -263,7 +268,7 @@ function draftStatusLabel(
   if (tone === "error") return "要確認";
   if (kind === "device") return status === "読み込み中" ? "読み込み中" : "";
   if (tone === "success") return kind === "server" ? "保存済み" : "完了";
-  if (status === "未編集") return status;
+  if (status === "未編集" || status === "編集中") return status;
   if (status.includes("保存中")) return "保存中";
   if (/未送信|未同期/.test(status)) return "未送信";
   if (status === "公開を受け付けました。") return "公開処理中";
@@ -317,12 +322,29 @@ export function DraftEditor({
   const [dropPiece, setDropPiece] = useState<string>();
   const draggedPiece = useRef<string | undefined>(undefined);
   const pieceDiary = Boolean(session?.pieces);
-  const [previewWidth, setPreviewWidth] = useState(1000);
+  const [headingEdit, setHeadingEdit] = useState<HeadingEdit>();
+  const [compact, setCompact] = useState(
+    () => window.matchMedia("(max-width: 52rem)").matches,
+  );
+  const [editingRoute, setEditingRoute] = useState(false);
+  const diary =
+    !!headingEdit ||
+    (!compact && !editingRoute && session?.metadata.page_type === "date");
+  const [manualWidth, setPreviewWidth] = useState<number>();
+  const previewWidth =
+    manualWidth ??
+    (diary ? Math.round((window.innerWidth - 236) * 0.55) : 1000);
+  const preview = useRef<HTMLElement>(null);
+  const savedPreviewScroll = useRef<number | null>(null);
   const workspace = useRef<HTMLDivElement>(null);
   const publicationDialog = useRef<HTMLDialogElement>(null);
-  const [inboxHeight, setInboxHeight] = useState(() =>
-    Math.round(window.innerHeight / 3),
-  );
+  const [resizedInboxHeight, setInboxHeight] = useState<number>();
+  const [initialHeight] = useState(() => window.innerHeight);
+  const inboxHeight =
+    resizedInboxHeight ??
+    (diary
+      ? Math.max(160, Math.round(initialHeight * 0.19))
+      : Math.round(initialHeight / 3));
   const [loadError, setLoadError] = useState("");
   const [loadNeedsLogin, setLoadNeedsLogin] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
@@ -354,6 +376,27 @@ export function DraftEditor({
   const [, refresh] = useState(0);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const wikiLinkSuggestionList = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 52rem)");
+    const changed = () => setCompact(media.matches);
+    media.addEventListener("change", changed);
+    return () => media.removeEventListener("change", changed);
+  }, []);
+
+  function editHeading(next?: HeadingEdit) {
+    if (next && !headingEdit && preview.current) {
+      savedPreviewScroll.current = preview.current.scrollTop;
+      preview.current.scrollTop = 0;
+      setWikiLinkQuery(null);
+    }
+    setHeadingEdit(next);
+  }
+  useLayoutEffect(() => {
+    if (headingEdit || savedPreviewScroll.current === null) return;
+    textarea.current?.focus({ preventScroll: true });
+    if (preview.current) preview.current.scrollTop = savedPreviewScroll.current;
+    savedPreviewScroll.current = null;
+  }, [headingEdit]);
   const composing = useRef(false);
   const [{ id, isNew, initialTitle, initialArticleState }] = useState(() => {
     const url = new URL(window.location.href);
@@ -397,12 +440,13 @@ export function DraftEditor({
     };
   }, []);
 
+  const displayTitle = session ? draftDisplayTitle(session.metadata) : "";
   useEffect(() => {
     document.title = articleDocumentTitle(
-      session?.metadata.title || "",
+      displayTitle,
       document.documentElement.dataset.environment,
     );
-  }, [session?.metadata.title]);
+  }, [displayTitle]);
 
   useEffect(() => {
     let isActive = true;
@@ -708,6 +752,18 @@ export function DraftEditor({
     };
   }, [session, session?.activePieceId]);
 
+  useLayoutEffect(() => {
+    if (
+      session?.metadata.page_type !== "date" ||
+      window.matchMedia("(max-width: 52rem)").matches
+    )
+      return;
+    const field = textarea.current;
+    if (!field || document.activeElement !== document.body) return;
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(0, 0);
+  }, [session]);
+
   const wikiLinkSuggestions = useMemo(
     () =>
       wikiLinkQuery
@@ -907,7 +963,9 @@ export function DraftEditor({
       setImageUploadStatus(`画像をアップロード中 ${index + 1}/${files.length}`);
       try {
         const url = await uploadImage(file, csrf);
-        anchor = anchor && (await insertUploaded(anchor, `![](${url})`));
+        anchor =
+          anchor &&
+          (await insertUploaded(anchor, uploadedImageMarkdown(url, diary)));
         if (!anchor)
           throw new Error(
             "追加先のかけらが無くなったため、本文に入れられませんでした",
@@ -1017,7 +1075,7 @@ export function DraftEditor({
   }
 
   async function publish() {
-    if (!session || session.isPublishing) return;
+    if (!session || session.isPublishing || headingEdit) return;
     const titleProblem = titleUrlProblem(session.metadata.title);
     if (titleProblem) {
       setPublicationError(titleProblem);
@@ -1099,7 +1157,11 @@ export function DraftEditor({
 
   const bytes = new TextEncoder().encode(session?.markdown || "").length;
   return (
-    <section className="draft-editor" aria-label="下書き編集">
+    <section
+      className="draft-editor"
+      data-diary={diary}
+      aria-label="下書き編集"
+    >
       <DraftNavigation>
         <section
           className="draft-proofreading"
@@ -1152,23 +1214,33 @@ export function DraftEditor({
         )}
       </DraftNavigation>
       <div className="draft-editor__titlebar">
-        <div className="draft-editor__heading-fields">
-          <label className="visually-hidden" htmlFor="draft-title">
-            タイトル
-          </label>
-          <input
-            id="draft-title"
-            placeholder="タイトル"
-            value={session?.metadata.title || ""}
-            disabled={!session || session.isPublishing}
-            onChange={(event) => {
-              session?.setMetadata(draftMetadataForTitle(event.target.value));
-            }}
-            onCompositionStart={() => session?.setComposing(true)}
-            onCompositionEnd={() => session?.setComposing(false)}
+        {diary && session ? (
+          <DraftDiaryTitle
+            session={session}
+            edit={headingEdit}
+            onEdit={editHeading}
           />
-          {session && <DraftTagInput session={session} />}
-        </div>
+        ) : (
+          <div className="draft-editor__heading-fields">
+            <label className="visually-hidden" htmlFor="draft-title">
+              タイトル
+            </label>
+            <input
+              id="draft-title"
+              placeholder="タイトル"
+              value={session?.metadata.title || ""}
+              disabled={!session || session.isPublishing}
+              onChange={(event) => {
+                setEditingRoute(true);
+                session?.setMetadata(draftMetadataForTitle(event.target.value));
+              }}
+              onBlur={() => setEditingRoute(false)}
+              onCompositionStart={() => session?.setComposing(true)}
+              onCompositionEnd={() => session?.setComposing(false)}
+            />
+            {compact && session && <DraftTagInput session={session} />}
+          </div>
+        )}
         <div className="draft-editor__controls">
           {session && (
             <DraftArticleSettings
@@ -1193,8 +1265,14 @@ export function DraftEditor({
           <div className="draft-editor__sync-status" role="status">
             {session ? (
               <>
-                <DraftStatusIcon kind="device" status={session.localStatus} />
-                <DraftStatusIcon kind="server" status={session.serverStatus} />
+                <DraftStatusIcon
+                  kind="device"
+                  status={headingEdit ? "編集中" : session.localStatus}
+                />
+                <DraftStatusIcon
+                  kind="server"
+                  status={headingEdit ? "編集中" : session.serverStatus}
+                />
                 {session.publicationStatus && (
                   <DraftStatusIcon
                     kind="publication"
@@ -1236,7 +1314,12 @@ export function DraftEditor({
           <button
             className="draft-editor__publish"
             type="button"
-            disabled={!session || session.isPublishing || !!imageUploadStatus}
+            disabled={
+              !session ||
+              session.isPublishing ||
+              !!headingEdit ||
+              !!imageUploadStatus
+            }
             onClick={() => void publish()}
           >
             {session?.isPublishing
@@ -1312,12 +1395,16 @@ export function DraftEditor({
         className="draft-editor__workspace"
         ref={workspace}
         style={{
-          gridTemplateColumns: `minmax(16rem, 1fr) 12px minmax(16rem, ${previewWidth}px)`,
+          gridTemplateColumns:
+            diary && manualWidth === undefined
+              ? "minmax(16rem, 45fr) 12px minmax(16rem, 55fr)"
+              : `minmax(16rem, 1fr) 12px minmax(16rem, ${previewWidth}px)`,
         }}
       >
         <div
           className={`draft-editor__source${pieceDiary ? " draft-editor__source--pieces" : ""}`}
         >
+          {diary && <div className="draft-editor__pane-title">本文</div>}
           {(session?.pieces ? session.pieces.local.piece_ids : ["body"]).map(
             (id, index) => (
               <fieldset
@@ -1639,7 +1726,8 @@ export function DraftEditor({
                 256,
                 Math.min(
                   (workspace.current?.clientWidth || 1132) - 268,
-                  width + (event.key === "ArrowLeft" ? 24 : -24),
+                  (width ?? previewWidth) +
+                    (event.key === "ArrowLeft" ? 24 : -24),
                 ),
               ),
             );
@@ -1647,15 +1735,26 @@ export function DraftEditor({
         />
         <aside
           id="draft-preview"
+          ref={preview}
           className={`draft-preview${isPreviewOpen ? " is-open" : ""}`}
           aria-label="作業版の表示"
         >
+          {diary && session && (
+            <div className="draft-editor__pane-title">
+              プレビュー
+              <span>weblog.ason.as/{session.metadata.title}</span>
+            </div>
+          )}
           {session && previewSource && (
             <DraftPreview
               body={previewSource.body}
               pieces={previewSource.pieces}
               tags={previewSource.tags}
-              metadata={session.metadata}
+              metadata={
+                headingEdit
+                  ? { ...session.metadata, diary_heading: headingEdit.value }
+                  : session.metadata
+              }
               pageNames={wikiLinkNames}
               sourceBlockIndex={previewBlockIndex}
             />
@@ -1692,7 +1791,7 @@ export function DraftEditor({
             onKeyDown={(event) => {
               if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
               event.preventDefault();
-              setInboxHeight((height) =>
+              setInboxHeight((height = inboxHeight) =>
                 Math.max(
                   160,
                   Math.min(
@@ -1724,7 +1823,11 @@ export function DraftEditor({
           >
             <span />
           </div>
-          <DraftInbox session={session} textarea={textarea} />
+          <DraftInbox
+            session={session}
+            textarea={textarea}
+            absoluteImageUrls={diary}
+          />
         </div>
       )}
       <dialog

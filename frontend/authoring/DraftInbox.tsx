@@ -1,4 +1,5 @@
 import { type RefObject, useCallback, useEffect, useState } from "react";
+import { uploadedImageMarkdown } from "./articleImageUrl";
 import { BlueskyConnection } from "./BlueskyConnection";
 import { insertMarkdownBlock } from "./draftMarkdown";
 import type { DraftSession } from "./draftSession";
@@ -122,9 +123,11 @@ async function responseJson<T>(response: Response): Promise<T> {
 export function DraftInbox({
   session,
   textarea,
+  absoluteImageUrls,
 }: {
   session: DraftSession;
   textarea: RefObject<HTMLTextAreaElement | null>;
+  absoluteImageUrls: boolean;
 }) {
   const [items, setItems] = useState<Array<InboxItem>>([]);
   const [error, setError] = useState("");
@@ -243,7 +246,7 @@ export function DraftInbox({
           });
           const result = await responseJson<{ public_url: string }>(response);
           markdown = result.public_url.startsWith("/assets/uploads/")
-            ? `![](${result.public_url})`
+            ? uploadedImageMarkdown(result.public_url, absoluteImageUrls)
             : null;
         }
         if (!markdown)
@@ -272,7 +275,7 @@ export function DraftInbox({
         setBusyItem(undefined);
       }
     },
-    [busyItem, fail, session, textarea],
+    [absoluteImageUrls, busyItem, fail, session, textarea],
   );
 
   return (

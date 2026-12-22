@@ -12,6 +12,7 @@ import {
   type LocalDraftSummary,
   readLocalDraftSummaries,
 } from "./draftSession";
+import { draftDisplayTitle } from "./draftTitle";
 import { SessionExpired, SessionExpiredError } from "./LoginRequired";
 import { PublicCacheUsage } from "./PublicCacheUsage";
 import "./draftEditor.css";
@@ -277,7 +278,9 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
     (row) =>
       matches(row, filter) &&
       [
+        draftDisplayTitle(row.metadata),
         row.metadata.title,
+        row.local?.pending ? draftDisplayTitle(row.local.metadata) : "",
         row.local?.metadata.title,
         row.public_route,
         draftRoute(row.local?.metadata || row.metadata),
@@ -379,7 +382,9 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
 
   async function remove(row: Row) {
     if (busy || row.state !== "draft") return;
-    const title = row.local?.metadata.title || row.metadata.title;
+    const title = draftDisplayTitle(
+      row.local?.pending ? row.local.metadata : row.metadata,
+    );
     if (
       !window.confirm(
         `「${title}」の未公開の下書きを削除しますか？\nこの操作は取り消せません。端末の未送信の内容も削除されます。`,
@@ -499,10 +504,10 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
           </thead>
           <tbody>
             {visible.map((row) => {
-              const title =
-                (row.local?.pending
-                  ? row.local.metadata.title
-                  : row.metadata.title) || "無題";
+              const working = row.local?.pending
+                ? row.local.metadata
+                : row.metadata;
+              const title = draftDisplayTitle(working) || "無題";
               const editHref = `/draft-editor?id=${encodeURIComponent(row.id)}${row.state === "draft" ? "" : `&state=${row.state}`}`;
               const checking = loading && row.localOnly;
               const attention = !checking && needsAttention(row);
@@ -527,13 +532,7 @@ export function DraftAdministration({ csrf }: { csrf: () => Promise<string> }) {
                       {title}
                     </a>
                     <span className="draft-admin-route">
-                      /
-                      {row.public_route ||
-                        draftRoute(
-                          row.local?.pending
-                            ? row.local.metadata
-                            : row.metadata,
-                        )}
+                      /{row.public_route || draftRoute(working)}
                     </span>
                   </th>
                   <td className="draft-admin-menu-cell">

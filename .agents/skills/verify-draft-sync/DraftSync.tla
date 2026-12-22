@@ -1,6 +1,7 @@
 ---- MODULE DraftSync ----
 \* One editor tab saves a draft to the device (IndexedDB) and to the server,
-\* while another device may change the title on the server.
+\* while another device may change the same field on the server. Title
+\* represents one independently versioned field (title or diary_heading).
 \* Every action names the code it stands for. See SKILL.md, 対応表.
 EXTENDS Naturals
 
@@ -179,18 +180,18 @@ Apply ==
 ReceiptTitle == IF flight.receipt THEN flight.rt ELSE sTitle'
 ReceiptRev == IF flight.receipt THEN flight.rr ELSE sRev'
 
-\* syncLocked after a matching receipt: adopt receipt.metadata as
-\* serverMetadata, adopt its title locally when the flight did not carry the
-\* title and the local title still equals the old base, drop the flight, then
-\* catchUp(true) merges the current server title.
+\* Only a sent title advances its base unconditionally. For a body-only
+\* upload, merge the receipt against the old base before catchUp(true).
 TheUploadSucceeds ==
   /\ sending /\ flight.on /\ net = "up"
   /\ TitleFresh
   /\ Apply
   /\ sending' = FALSE
   /\ flight' = NoFlight
-  /\ LET lt == IF flight.title = None /\ lTitle = baseTitle THEN ReceiptTitle ELSE lTitle
-         m == Merge(lt, ReceiptTitle, ReceiptRev, conflict, cTitle, cRev, sTitle', sRev')
+  /\ LET b == IF flight.title = None THEN baseTitle ELSE ReceiptTitle
+         r == IF flight.title = None THEN baseRev ELSE ReceiptRev
+         ack == Merge(lTitle, b, r, conflict, cTitle, cRev, ReceiptTitle, ReceiptRev)
+         m == Merge(ack.l, ack.b, ack.r, ack.cf, ack.ct, ack.cr, sTitle', sRev')
      IN /\ SetLocal(m)
         /\ status' = StatusAfter(m, Max(onServer, flight.body))
   /\ UNCHANGED <<typed, onDevice, net>>

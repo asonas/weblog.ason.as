@@ -26,6 +26,7 @@ import xml from "highlight.js/lib/languages/xml";
 import yaml from "highlight.js/lib/languages/yaml";
 import { createLowlight } from "lowlight";
 import { type CSSProperties, useLayoutEffect, useState } from "react";
+import { localImagePath } from "./articleImageUrl";
 import { EmbedCard } from "./EmbedCard";
 import { MarkdownClipboard } from "./MarkdownClipboard";
 import { markdownForEditor } from "./markdown";
@@ -558,12 +559,8 @@ export function autoCoverImageUrl(body: string): string | null {
   const document = coverMarkdown.parse(markdownForEditor(body));
   const visit = (node: JSONContent): string | null => {
     if (node.type === "spoiler" || node.type === "spoilerBlock") return null;
-    if (
-      node.type === "image" &&
-      typeof node.attrs?.src === "string" &&
-      /^\/assets\/[^\s]+$/.test(node.attrs.src)
-    )
-      return node.attrs.src;
+    if (node.type === "image" && typeof node.attrs?.src === "string")
+      return localImagePath(node.attrs.src);
     for (const child of node.content || []) {
       const image = visit(child);
       if (image) return image;

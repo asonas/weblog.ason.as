@@ -5,6 +5,7 @@ import type { LocalDraftSummary } from "./draftSession";
 
 const metadata = {
   title: "題",
+  diary_heading: "",
   page_type: "named",
   page_date: "",
   cover_mode: "auto",
@@ -127,4 +128,28 @@ test("unsent edits to a server draft show as 未送信あり on the draft's own 
 
   assert.equal(row?.localOnly, undefined);
   assert.equal(row && serverStatus(row, true).label, "未送信あり");
+});
+
+test("a search can find an offline diary heading without assuming it is safe to delete", () => {
+  const diary = saved("diary", { pending: true, cursor: 4 });
+  diary.metadata = {
+    ...metadata,
+    page_type: "date",
+    title: "2026-09-22",
+    page_date: "2026-09-22",
+    diary_heading: "午後の散歩 #A",
+  };
+  const options = {
+    articles: [],
+    local: [diary],
+    cursor: null,
+    available: true,
+  };
+  const [row] = buildRows({ ...options, query: "散歩 #a" });
+  assert.equal(row.id, "diary");
+  assert.equal(row.state, "unknown");
+  assert.equal(serverStatus(row, true).label, "未送信あり");
+  assert.equal(row.public_route, null);
+  assert.deepEqual(buildRows({ ...options, query: "/2026-09-22" }), [row]);
+  assert.deepEqual(buildRows({ ...options, query: "ほかの記事" }), []);
 });

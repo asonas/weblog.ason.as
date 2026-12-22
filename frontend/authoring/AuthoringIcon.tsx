@@ -1,6 +1,9 @@
 // Regen Icons, MIT: ./regen-icons-LICENSE.txt
 // https://github.com/kazdenc/regen-icons/tree/main/svg/outline
 const paths = {
+  calendar:
+    "M5 5H19A2 2 0 0 1 21 7V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V7A2 2 0 0 1 5 5ZM3 10L21 10M8 3L8 7M16 3L16 7",
+  plus: "M12 5v14M5 12h14",
   close: "M6 6L18 18M6 18L18 6",
   trash: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7",
   search: "M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0ZM15 15L21 21",

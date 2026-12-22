@@ -17,6 +17,8 @@ test("lists rendered body images in order, excluding code and duplicates", async
         "```markdown\n![code](/assets/code.webp)\n```",
         "> ![second](/assets/second.webp)",
         "![duplicate](/assets/first.webp)",
+        "![canonical](https://weblog.ason.as/assets/first.webp)",
+        "![uploaded](https://weblog.ason.as/assets/uploads/park.webp)",
         "![external](https://example.com/photo.webp)",
         "![reference][photo]\n\n[photo]: /assets/reference.webp",
       ].join("\n\n"),
@@ -24,6 +26,7 @@ test("lists rendered body images in order, excluding code and duplicates", async
     [
       { src: "/assets/first.webp", alt: "first" },
       { src: "/assets/second.webp", alt: "second" },
+      { src: "/assets/uploads/park.webp", alt: "uploaded" },
       { src: "https://example.com/photo.webp", alt: "external" },
       { src: "/assets/reference.webp", alt: "reference" },
     ],

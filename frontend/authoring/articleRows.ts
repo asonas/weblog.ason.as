@@ -1,4 +1,5 @@
 import type { DraftMetadata, LocalDraftSummary } from "./draftSession";
+import { draftDisplayTitle } from "./draftTitle";
 
 export type Article = {
   format?: "legacy" | "pieces";
@@ -55,31 +56,38 @@ export function buildRows({
     local: byId.get(row.id),
   }));
   const remoteIds = new Set(articles.map((row) => row.id));
-  // While more server pages remain, a saved draft that is not on the loaded
-  // pages may still be on the server, possibly published. List only the ones
-  // the server never acknowledged (cursor 0) and that hold unsent content;
-  // the others appear on their own page, where their real state is known.
+  // In the unfiltered ledger, acknowledged drafts appear on their real page.
   const partial = available && cursor !== null;
-  if (!available || query === "")
-    for (const saved of local)
-      if (
-        !remoteIds.has(saved.id) &&
-        (!partial || (saved.pending && saved.cursor === 0))
-      )
-        rows.push({
-          id: saved.id,
-          metadata: saved.metadata,
-          head: 0,
-          updated_at: "",
-          published_at: null,
-          webmention_count: null,
-          public_route: null,
-          public_hash: null,
-          state: available ? "draft" : "unknown",
-          publication: null,
-          local: saved,
-          localOnly: true,
-        });
+  const filtered = available && query !== "";
+  const needle = query.toLocaleLowerCase();
+  for (const saved of local) {
+    if (remoteIds.has(saved.id)) continue;
+    // A server-side search cannot see a heading this device has not sent.
+    // It also cannot prove that an omitted article is unpublished.
+    if (filtered) {
+      if (!saved.pending) continue;
+      const terms = [
+        draftDisplayTitle(saved.metadata),
+        `/${saved.metadata.title}`,
+      ];
+      if (!terms.some((term) => term.toLocaleLowerCase().includes(needle)))
+        continue;
+    } else if (partial && (!saved.pending || saved.cursor !== 0)) continue;
+    rows.push({
+      id: saved.id,
+      metadata: saved.metadata,
+      head: 0,
+      updated_at: "",
+      published_at: null,
+      webmention_count: null,
+      public_route: null,
+      public_hash: null,
+      state: available && !filtered ? "draft" : "unknown",
+      publication: null,
+      local: saved,
+      localOnly: true,
+    });
+  }
   // Device-only rows have no server time; keep them in view above the rest.
   return rows.sort(
     (a, b) =>
@@ -90,7 +98,7 @@ export function buildRows({
 }
 
 export function serverStatus(row: Row, available: boolean) {
-  if (row.localOnly)
+  if (row.localOnly && (!available || row.state === "draft"))
     return available
       ? { label: "端末のみ", detail: "サーバー未保存", tone: "pending" }
       : {

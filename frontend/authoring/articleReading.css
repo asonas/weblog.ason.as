@@ -1,0 +1,203 @@
+/* The published article and the diary's read-only preview share the reader palette. */
+:is(html[data-view="reading"], .draft-preview__document) {
+  --reader-ink: #141922;
+  --reader-body: #232b36;
+  --reader-secondary: #586373;
+  --reader-divider: #dfe4ec;
+  --reader-map: #f7f9fd;
+  --reader-link: #1744d5;
+  --reader-topic: #006d62;
+  --reader-calendar: #835816;
+  --reader-highlight: #ecf1ff;
+  --reader-gutter: 1.25rem;
+  --reader-measure: 46rem;
+}
+
+html[data-view="reading"]:has([data-public-article]),
+.draft-editor[data-diary="true"] .draft-preview__document {
+  --ink: var(--reader-ink);
+  --muted-ink: var(--reader-secondary);
+  --accent: var(--reader-link);
+  --separator: var(--reader-divider);
+  --focus-ring: var(--reader-link);
+  --measure-content: calc(var(--reader-measure) + 2 * var(--reader-gutter));
+  --cover-height: 27rem;
+  --cover-inset: 2.75rem;
+  --cover-gutter: clamp(var(--reader-gutter), 6vw, 5rem);
+  --date-size: clamp(3rem, 5.5vw, 4.875rem);
+  --heading-size: clamp(2rem, 4.3vw, 3.75rem);
+  --day-size: 1.5rem;
+  --reader-leading: 1.8;
+  --reader-text: 1.125rem;
+  --reader-intro: 3.5rem;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Sans",
+    "Yu Gothic", sans-serif;
+
+  & .article-workspace--reading {
+    & .article-reading-header {
+      max-inline-size: var(--measure-content);
+      padding: var(--reader-intro) var(--reader-gutter) 0;
+      min-inline-size: 0;
+    }
+    & .article-reading-header h1 {
+      padding: 0;
+      margin: 0;
+      inline-size: auto;
+      font-size: var(--heading-size);
+      font-weight: 700;
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+      text-wrap: pretty;
+      letter-spacing: normal;
+    }
+    & .article-reading-header--covered {
+      min-block-size: var(--cover-height);
+      max-inline-size: none;
+      grid-template-columns: minmax(0, 1fr);
+      background: #142033;
+      padding: var(--cover-inset) var(--cover-gutter);
+      color: white;
+    }
+    & .article-reading-header--covered::after {
+      inset: 0;
+      background: linear-gradient(
+        180deg,
+        transparent,
+        rgb(6 15 32 / 0.1) 36%,
+        rgb(5 15 32 / 0.55)
+      );
+    }
+    & .article-reading-header--covered > :is(h1, .article-reading-title) {
+      position: relative;
+      z-index: 1;
+      inline-size: min(100%, 75rem);
+      margin-inline: auto;
+      text-shadow: 0 1px 5px rgb(0 0 0 / 0.35);
+    }
+    &
+      .article-reading-header--covered
+      > :is(h1, .article-reading-title)::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: -5rem -100vw calc(-1 * var(--cover-inset));
+      background: linear-gradient(transparent, rgb(5 15 32 / 0.56) 5rem);
+      pointer-events: none;
+    }
+    & .article-reading-header--covered > h1 {
+      font-size: var(--date-size);
+      line-height: 1.2;
+    }
+    & .article-reading-title .article-reading-day {
+      display: block;
+      margin-block-end: 0.5em;
+      font-size: var(--day-size);
+      font-weight: 500;
+      line-height: 1.3;
+    }
+    & > .editor-canvas {
+      max-inline-size: var(--measure-content);
+    }
+    & .editor-canvas .public-article-body {
+      padding: var(--reader-intro) var(--reader-gutter) 2rem;
+      color: var(--reader-body);
+      font-size: var(--reader-text);
+      line-height: var(--reader-leading);
+      overflow-wrap: anywhere;
+    }
+    & .public-article-body :is(p, ul, ol, blockquote, .selectable-image) {
+      margin-block: 0 1.5rem;
+    }
+    &
+      .public-article-body
+      :is(li, blockquote, .article-piece, .article-image-text-group)
+      > :last-child {
+      margin-block-end: 0;
+    }
+    & .public-article-body li > :is(p, ul, ol) {
+      margin-block: 0;
+    }
+    & .public-article-body .article-image-text-group:not(:last-child) {
+      margin-block-end: 1.5rem;
+    }
+    & .public-article-body hr {
+      margin-block: var(--reader-intro);
+      border: 0;
+      border-block-start: 1px solid var(--reader-divider);
+    }
+    & .public-article-body .article-piece + p:last-child {
+      margin-block-start: 2rem;
+    }
+    & .public-article-body .article-piece > :is(h2, h3, h4):first-child {
+      margin-block-start: 0;
+    }
+    & .public-article-body a:where(.wiki-link, [href]:not([class])) {
+      color: var(--reader-topic);
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+    & .public-article-body a.wiki-link--missing {
+      color: var(--reader-secondary);
+      text-decoration-style: dotted;
+    }
+    & .public-article-body a[data-external] {
+      color: var(--reader-link);
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+  }
+}
+
+/* Empty generated content keeps the arrow out of the accessible link name. */
+.public-article-body a[data-external]::after {
+  content: "";
+  display: inline-block;
+  inline-size: 0.65em;
+  block-size: 0.65em;
+  margin-inline: 0.25em 0.1em;
+  vertical-align: 0.07em;
+  background: currentColor;
+  clip-path: polygon(
+    0 89%,
+    74% 15%,
+    17% 15%,
+    17% 0,
+    100% 0,
+    100% 83%,
+    85% 83%,
+    85% 26%,
+    11% 100%
+  );
+}
+
+@media (max-width: 48rem) {
+  html[data-view="reading"]:has([data-public-article]) {
+    --cover-height: 14.5rem;
+    --cover-gutter: var(--reader-gutter);
+    --cover-inset: 1.5rem;
+    --date-size: 2.75rem;
+    --day-size: 1.125rem;
+    --heading-size: 1.75rem;
+    --reader-text: 1.0625rem;
+    --reader-intro: 2rem;
+  }
+  [data-public-article]:has(.article-reading-header[data-media-state="ready"]) {
+    & [data-opening-photo]:not(:has(.article-image__caption)),
+    & [data-opening-photo] .article-image__zoom {
+      display: none;
+    }
+  }
+}
+
+.draft-editor[data-diary="true"] .draft-preview__document {
+  --reader-gutter: clamp(1.25rem, 5cqi, 2.25rem);
+  --cover-height: 15.75rem;
+  --cover-inset: 2rem;
+  --cover-gutter: var(--reader-gutter);
+  --date-size: clamp(2rem, 9cqi, 3.25rem);
+  --heading-size: clamp(1.75rem, 6cqi, 2.25rem);
+  --day-size: 1.125rem;
+  --reader-text: 1.0625rem;
+  --reader-intro: 2rem;
+}

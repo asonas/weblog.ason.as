@@ -1,5 +1,6 @@
 export type DraftMetadata = {
   title: string;
+  diary_heading: string;
   page_type: string;
   page_date: string;
   cover_mode: string;
@@ -8,6 +9,7 @@ export type DraftMetadata = {
 
 export const DEFAULT_METADATA: DraftMetadata = {
   title: "",
+  diary_heading: "",
   page_type: "named",
   page_date: "",
   cover_mode: "auto",
