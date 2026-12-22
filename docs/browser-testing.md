@@ -12,6 +12,8 @@ worktreeのルートで `mise run dev:doctor` を実行し、Node・Rubyと依�
 | 端末一覧・QRペアリング | `test/browser/mobile_pairing.mjs` |
 | カバー選択・プレビューの画像キャプション | `test/browser/draft_cover.mjs`、`draft_cover_pieces.mjs`、`draft_cover_recovery.mjs` |
 | 通信断・再接続 | `test/browser/draft_offline.mjs` |
+| 日記の表題・日付URL・表題だけの公開更新 | `test/browser/draft_administration.mjs` |
+| 日記の表題入力・画像ドロップ・別端末との競合 | `verify-weblog-authoring` の `journeys/diary-heading.mjs` を `--pieces` と `--legacy-diary` で実行 |
 
 ```sh
 mise exec -- node test/browser/draft_cover_pieces.mjs
@@ -23,6 +25,8 @@ mainの開発DBや本番認証を使わず、APIを18082番、Viteを15182番で
 異常終了時は残ったPIDの起動元を確認してから停止してください。
 
 Chromeがインストールされていることが必要です。sandboxでポートのbindやChrome起動を拒否された場合は、対象のテスト実行に必要な権限で再実行します。
+
+公開記事とユニバースは `npm run build` の後に `mise exec -- node test/browser/public_diary.mjs` で確認します。テスト用の公開版からRubyで記事を生成し、Chromeで本文や写真、リンク元の追加読み込み、記事から戻ったときの表示位置を確認します。関連APIと画像の応答にはテストデータを使います。各幅のスクリーンショットは `tmp/verify-public-diary/` に残ります。
 
 ## fixtureを使う
 

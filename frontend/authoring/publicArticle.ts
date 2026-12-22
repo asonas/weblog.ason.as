@@ -1,4 +1,5 @@
 import { groupPublicImageText } from "./articleImageTextGroups";
+import { markExternalArticleLinks, markOpeningPhoto } from "./articleReading";
 import { installSpoilers } from "./installSpoilers";
 import { mountMentionedByDays } from "./mentionedByDays";
 import { installMobileArticleSheet } from "./mobileArticleSheet";
@@ -208,6 +209,8 @@ function enhanceArticleImages(root: HTMLElement) {
 export function enhancePublicArticle(root: HTMLElement) {
   installSpoilers(root);
   groupPublicImageText(root);
+  markExternalArticleLinks(root);
+  markOpeningPhoto(root);
   window.addEventListener("message", (event) => {
     if (event.origin !== "https://embed.bsky.app") return;
     const { id, height } = event.data ?? {};

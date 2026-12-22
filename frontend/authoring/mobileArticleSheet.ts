@@ -1,6 +1,6 @@
 // These links exist to move between pages, so a preview would only add a tap.
 const DIRECT_NAVIGATION =
-  ".diary-navigation, .mentioned-by-days__piece > figcaption, [aria-labelledby='related-pages-heading']";
+  ".diary-navigation, .mentioned-by-days__piece > figcaption, [aria-labelledby='related-pages-heading'], [data-public-universe]";
 
 export function installMobileArticleSheet() {
   if (!window.matchMedia) return () => {};

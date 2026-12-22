@@ -1,805 +1,352 @@
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  forceCollide,
-  forceLink,
-  forceManyBody,
-  forceSimulation,
-  forceX,
-  forceY,
-  type SimulationNodeDatum,
-} from "d3-force";
+  Reason,
+  UniverseList,
+  UniversePreview,
+  UniverseRows,
+  useExternalPreview,
+} from "./UniverseDetails";
+import { UniverseMap } from "./UniverseMap";
 import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { createPortal } from "react-dom";
+  type Cluster,
+  type Connection,
+  connectionReason,
+  connections,
+  type Lane,
+  type RelatedGroup,
+  type RelatedPage,
+} from "./universeConnections";
 
-type Page = {
-  id: string;
-  route: string;
-  title: string;
-  excerpt: string;
-  created_at?: string;
-  image_url?: string | null;
-  related_by?: string[];
+export type UniverseView = {
+  lane?: Lane;
+  date?: string;
+  selection?: string;
+  list?: boolean;
 };
-type Group = { kind: "wiki" | "url"; name: string; pages: Page[] };
-type Node = SimulationNodeDatum & {
-  id: string;
-  title: string;
-  href: string;
-  kind: "root" | "direct" | "incoming" | "related";
-  calendar: boolean;
-  page?: Page;
-  tx: number;
-  ty: number;
-};
-type Edge = { source: Node; target: Node; incoming: boolean; primary: boolean };
+
 type Props = {
-  groups: Group[];
-  pages: Page[];
+  groups: RelatedGroup[];
+  pages: RelatedPage[];
   route: string;
+  cover?: string | null;
   hasMore: boolean;
   loading: boolean;
   error?: string;
   loadMore: () => void;
+  initialView?: UniverseView;
+  onViewChange?: (view: UniverseView) => void;
 };
-const isCalendar = (name: string) =>
-  /^(?:[日月火水木金土]曜日|\d{4}(?:0[1-9]|1[0-2])|(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|日記)$/.test(
-    name,
+
+function useReaderSize() {
+  const [mobileQuery] = useState(() =>
+    window.matchMedia("(max-width: 63.99rem)"),
   );
-function httpUrl(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  try {
-    const url = new URL(value);
-    return (url.protocol === "https:" || url.protocol === "http:") &&
-      !url.username &&
-      !url.password
-      ? url.href
-      : null;
-  } catch {
-    return null;
+  const [mobile, setMobile] = useState(mobileQuery.matches);
+  const [preferList, setPreferList] = useState(
+    () => window.matchMedia("(max-width: 22rem)").matches,
+  );
+  const measure = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const update = () => {
+      const unit = measure.current?.getBoundingClientRect().width || 16;
+      setPreferList(window.innerWidth <= 22 * unit || unit >= 24);
+      setMobile(mobileQuery.matches);
+    };
+    const observer = new ResizeObserver(update);
+    if (measure.current) observer.observe(measure.current);
+    window.addEventListener("resize", update);
+    mobileQuery.addEventListener("change", update);
+    update();
+    return () => {
+      observer.disconnect();
+      mobileQuery.removeEventListener("change", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [mobileQuery]);
+  return { mobile, preferList, measure };
+}
+
+function choices(clusters: Cluster[]) {
+  return clusters.flatMap(({ hub, entries }) =>
+    hub ? [...entries, hub] : entries,
+  );
+}
+
+function Alternatives({
+  route,
+  topics,
+  dates,
+  selected,
+}: {
+  route: string;
+  topics: Cluster[];
+  dates: Cluster[];
+  selected?: Connection;
+}) {
+  const weekday = dates.find((group) => group.key.endsWith("曜日"));
+  const otherDays = weekday?.entries
+    .filter((item) => item.href !== selected?.href)
+    .slice(0, 2);
+  if (selected && otherDays?.length) {
+    return (
+      <aside className="ug-other">
+        <h3>同じ{weekday?.key}の日記</h3>
+        <UniverseRows entries={otherDays} />
+      </aside>
+    );
   }
+  const candidates = [topics, dates].flatMap((clusters) => {
+    const item = choices(clusters).find(
+      (entry) => entry.href !== selected?.href,
+    );
+    return item ? [item] : [];
+  });
+  if (!candidates.length) return null;
+  return (
+    <aside className="ug-other">
+      <h3>ほかのつながり</h3>
+      {candidates.map((item) => (
+        <div key={item.id}>
+          <Reason calendar={item.kind === "date"}>
+            {connectionReason(item, route)}
+          </Reason>
+          <UniverseRows entries={[item]} />
+        </div>
+      ))}
+    </aside>
+  );
 }
-function externalLinkLabel(value: string): string {
-  const url = new URL(value);
-  return url.hostname + url.pathname + url.search + url.hash;
-}
-function universeNodeVisual(
-  connectionCount: number,
-  createdAt: number,
-  oldestCreatedAt: number,
-  newestCreatedAt: number,
-) {
-  const weight = Math.sqrt(Math.max(0, connectionCount - 1));
-  const span = newestCreatedAt - oldestCreatedAt;
-  const recency =
-    span > 0
-      ? Math.max(0, Math.min(1, (createdAt - oldestCreatedAt) / span))
-      : 1;
-  return {
-    opacity: 0.35 + recency * 0.65,
-    size: Math.min(26, 14 + weight * 3),
-  };
-}
-const href = (name: string) =>
-  `/${encodeURIComponent(name).replace(/[!'()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`)}`;
+
 export function UniverseGraph({
   groups,
   pages,
   route,
+  cover,
   hasMore,
   loading,
   error,
   loadMore,
+  initialView,
+  onViewChange,
 }: Props) {
-  const [active, setActive] = useState<string | null>(null);
-  const [keyboardFocus, setKeyboardFocus] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [failedImage, setFailedImage] = useState<string | null>(null);
-  const detailId = useId();
-  const headingId = useId();
-  const triggerRef = useRef<SVGElement | null>(null);
-  const focusDetailRef = useRef(false);
-  const layerRef = useRef<SVGGElement | null>(null);
-  const [embeds, setEmbeds] = useState<
-    Record<
-      string,
-      {
-        title: string;
-        description: string | null;
-        image_url: string | null;
-      } | null
-    >
-  >({});
-  const containerRef = useRef<HTMLElement | null>(null);
-  const [canvasWidth, setCanvasWidth] = useState(1000);
-  const detailRef = useRef<HTMLElement | null>(null);
-  const closeDetail = useCallback((restoreFocus = false) => {
-    setSelected(null);
-    if (restoreFocus) triggerRef.current?.focus({ preventScroll: true });
-  }, []);
-  useEffect(() => {
-    if (!selected) return;
-    const dismiss = (event: MouseEvent) => {
-      if (
-        event.target instanceof globalThis.Node &&
-        !detailRef.current?.contains(event.target)
-      )
-        setSelected(null);
-    };
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeDetail(true);
-      }
-    };
-    document.addEventListener("click", dismiss);
-    document.addEventListener("keydown", handleEscape);
-    return () => {
-      document.removeEventListener("click", dismiss);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, [selected, closeDetail]);
-  const [isMobile, setIsMobile] = useState(
-    () => window.matchMedia("(max-width: 700px)").matches,
+  const heading = useId();
+  const { mobile, preferList, measure } = useReaderSize();
+  const [view, setView] = useState<UniverseView>(initialView ?? {});
+  const { topics, dates, incoming } = useMemo(
+    () => connections(route, groups, pages),
+    [route, groups, pages],
   );
-  const [lane, setLane] = useState("links");
-  useEffect(() => {
-    const media = window.matchMedia("(max-width: 700px)");
-    const update = () => {
-      setIsMobile(media.matches);
-      setActive(null);
-      setSelected(null);
-    };
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-  useEffect(() => {
-    if (!containerRef.current) return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (!entry || entry.contentRect.width <= 0) return;
-      setCanvasWidth(entry.contentRect.width);
-      setActive(null);
-    });
-    observer.observe(containerRef.current);
-    return () => observer.disconnect();
-  }, []);
-  const graph = useMemo(() => {
-    const nodes = new Map<string, Node>();
-    const edges: Edge[] = [];
-    const root: Node = {
-      id: "root",
-      title: route,
-      href: href(route),
-      kind: "root",
-      calendar: false,
-      tx: 500,
-      ty: 48,
-      fx: 500,
-      fy: 48,
-    };
-    nodes.set(root.id, root);
-    const direct = groups
-      .filter((group) => group.kind !== "url" || httpUrl(group.name))
-      .filter((g) => g.kind === "url" || g.name !== route)
-      .filter(
-        (g) =>
-          !isMobile ||
-          (lane === "calendar"
-            ? isCalendar(g.name)
-            : lane === "links" && !isCalendar(g.name)),
-      );
-    let wordIndex = 0,
-      calendarIndex = 0;
-    direct.forEach((group) => {
-      const calendar = isCalendar(group.name);
-      const position = calendar ? calendarIndex++ : wordIndex++;
-      const tx = calendar
-          ? 760 + (position % 2) * 55
-          : 160 + (position % 2) * 150,
-        ty = calendar ? 180 + position * 155 : 170 + position * 90;
-      const page = pages.find((p) => p.route === group.name);
-      const node: Node = {
-        id: `${group.kind}:${group.name}`,
-        title:
-          group.kind === "url" ? externalLinkLabel(group.name) : group.name,
-        href: group.kind === "url" ? group.name : href(group.name),
-        kind: "direct",
-        calendar: isCalendar(group.name),
-        page,
-        tx,
-        ty,
-        x: tx,
-        y: ty,
-      };
-      nodes.set(node.id, node);
-      edges.push({
-        source: root,
-        target: node,
-        incoming: false,
-        primary: true,
-      });
-    });
-    function pageNode(page: Page, kind: Node["kind"], tx: number, ty: number) {
-      const id = `wiki:${page.route}`;
-      let node = nodes.get(id);
-      if (!node) {
-        node = {
-          id,
-          title: page.title,
-          href: href(page.route),
-          kind,
-          calendar: isCalendar(page.route),
-          page,
-          tx,
-          ty,
-          x: tx,
-          y: ty,
-        };
-        nodes.set(id, node);
-      }
-      if (kind === "incoming") node.kind = "incoming";
-      return node;
-    }
-    pages
-      .filter(
-        (p) =>
-          (!isMobile || lane === "incoming") &&
-          p.route !== route &&
-          p.related_by?.includes(route),
-      )
-      .forEach((page, index) => {
-        const node = pageNode(page, "incoming", 500, 220 + index * 145);
-        node.tx = 500;
-        node.ty = 220 + index * 145;
-        edges.push({
-          source: node,
-          target: root,
-          incoming: true,
-          primary: true,
-        });
-      });
-    direct.forEach((group) => {
-      const source = nodes.get(`${group.kind}:${group.name}`);
-      if (!source) return;
-      group.pages.forEach((page, index) => {
-        if (page.route === route || page.route === group.name) return;
-        const angle = index * 2.399,
-          radius = 45 + Math.sqrt(index) * 13;
-        const target = pageNode(
-          page,
-          "related",
-          source.tx + Math.cos(angle) * radius,
-          source.ty + 110 + Math.sin(angle) * radius,
-        );
-        edges.push({ source, target, incoming: false, primary: false });
-      });
-    });
-    const list = [...nodes.values()];
-    // With nothing to draw, the empty page area would only push the footer away.
-    const bottom =
-      list.length === 1
-        ? 150
-        : Math.max(810, ...list.map((node) => node.ty + 100));
-    if (!isMobile)
-      forceSimulation(list)
-        .stop()
-        .force(
-          "link",
-          forceLink<Node, Edge>(edges)
-            .id((n) => n.id)
-            .distance((e) => (e.primary ? 240 : 68))
-            .strength((e) => (e.primary ? 0.08 : 0.22)),
-        )
-        .force("charge", forceManyBody().strength(-85))
-        .force(
-          "collide",
-          forceCollide<Node>()
-            .radius((n) => (n.kind === "related" ? 13 : 72))
-            .iterations(3),
-        )
-        .force("x", forceX<Node>((n) => n.tx).strength(0.4))
-        .force("y", forceY<Node>((n) => n.ty).strength(0.18))
-        .tick(240);
-    list.forEach((n) => {
-      n.x = Math.max(105, Math.min(895, n.x || 500));
-      n.y = Math.max(
-        n.kind === "root" ? 48 : 150,
-        Math.min(bottom, n.y ?? 300),
-      );
-      if (n.kind === "incoming") n.x = 500;
-      if (n.kind === "direct")
-        n.x = n.calendar ? Math.max(720, n.x) : Math.min(280, n.x);
-    });
-    let height = 900;
-    if (isMobile) {
-      root.x = 195;
-      root.y = 42;
-      const primary = list.filter(
-        (n) => n.kind !== "root" && n.kind !== "related",
-      );
-      primary.forEach((n, index) => {
-        n.x = primary.length === 1 ? 195 : index % 2 === 0 ? 100 : 290;
-        n.y = 155 + Math.floor(index / 2) * 210;
-      });
-      const positioned = new Set<string>();
-      primary.forEach((source) => {
-        const children = edges
-          .filter(
-            (e) =>
-              !e.primary &&
-              e.source.id === source.id &&
-              e.target.kind === "related",
-          )
-          .map((e) => e.target);
-        children.forEach((n, index) => {
-          if (positioned.has(n.id)) return;
-          positioned.add(n.id);
-          const angle = index * 2.399,
-            r = 15 + Math.sqrt((index + 1) / children.length) * 46;
-          n.x = (source.x || 0) + Math.cos(angle) * r;
-          n.y = (source.y || 0) + 95 + Math.sin(angle) * r;
-        });
-      });
-      height = primary.length
-        ? Math.max(380, 230 + Math.ceil(primary.length / 2) * 210)
-        : 110;
-      for (const node of list) node.x = ((node.x ?? 195) * canvasWidth) / 390;
-    } else {
-      const spacing = Math.max(0.85, Math.min(1.1, canvasWidth / 1000));
-      list.forEach((n) => {
-        n.x =
-          canvasWidth / 2 + (((n.x || 500) - 500) * (canvasWidth - 200)) / 800;
-        n.y = 48 + ((n.y || 48) - 48) * spacing;
-      });
-      height = 48 + (bottom + 42) * spacing;
-    }
-    return { nodes: list, edges, height };
-  }, [groups, pages, route, isMobile, lane, canvasWidth]);
-  const pageVisuals = useMemo(() => {
-    const dates = pages
-      .map((page) => Date.parse(page.created_at || ""))
-      .filter(Number.isFinite);
-    const oldest = dates.length ? Math.min(...dates) : 0;
-    const newest = dates.length ? Math.max(...dates) : 0;
-    const counts = new Map<string, number>();
-    for (const edge of graph.edges) {
-      for (const node of [edge.source, edge.target])
-        counts.set(node.id, (counts.get(node.id) || 0) + 1);
-    }
-    return new Map(
-      graph.nodes
-        .filter((node) => node.page)
-        .map((node) => {
-          const createdAt = Date.parse(node.page?.created_at || "");
-          return [
-            node.id,
-            universeNodeVisual(
-              counts.get(node.id) || 1,
-              Number.isFinite(createdAt) ? createdAt : newest,
-              oldest,
-              newest,
-            ),
-          ];
-        }),
-    );
-  }, [graph, pages]);
-  const focused = selected || active || keyboardFocus,
-    neighbors = new Set([focused]);
-  for (const e of graph.edges)
-    if (e.source.id === focused || e.target.id === focused) {
-      neighbors.add(e.source.id);
-      neighbors.add(e.target.id);
-    }
-  const detail = graph.nodes.find((n) => n.id === selected);
-  useLayoutEffect(() => {
-    const card = detailRef.current;
-    const trigger = triggerRef.current;
-    if (!detail || !card || !trigger || isMobile) return;
-    const position = () => {
-      const anchor = trigger.querySelector("circle")?.getBoundingClientRect();
-      if (!anchor) return;
-      const bounds = card.getBoundingClientRect();
-      const x = anchor.left + anchor.width / 2;
-      const y = anchor.top + anchor.height / 2;
-      const below = y + 44;
-      const top =
-        below + bounds.height <= window.innerHeight - 16
-          ? below
-          : y - 24 - bounds.height;
-      card.style.left = `${Math.max(16, Math.min(x - bounds.width / 2, window.innerWidth - bounds.width - 16))}px`;
-      card.style.top = `${Math.max(16, Math.min(top, window.innerHeight - bounds.height - 16))}px`;
-    };
-    position();
-    const observer = new ResizeObserver(position);
-    observer.observe(card);
-    if (containerRef.current) observer.observe(containerRef.current);
-    window.addEventListener("resize", position);
-    window.addEventListener("scroll", position, true);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", position);
-      window.removeEventListener("scroll", position, true);
-      card.style.removeProperty("left");
-      card.style.removeProperty("top");
-    };
-  }, [detail, isMobile]);
-  useEffect(() => {
-    if (selected && focusDetailRef.current) {
-      detailRef.current?.focus({ preventScroll: true });
-      focusDetailRef.current = false;
-    }
-  }, [selected]);
-  const externalUrl = detail?.id.startsWith("url:") ? detail.href : null;
-  const imageUrl = httpUrl(
-    externalUrl ? embeds[externalUrl]?.image_url : detail?.page?.image_url,
-  );
-  const hasImage = Boolean(imageUrl && imageUrl !== failedImage);
-  useEffect(() => {
-    if (!externalUrl || embeds[externalUrl] !== undefined) return;
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => {
-      controller.abort();
-      setEmbeds((current) => ({ ...current, [externalUrl]: null }));
-    }, 10000);
-    void fetch(`/api/embed?${new URLSearchParams({ url: externalUrl })}`, {
-      signal: controller.signal,
-    })
-      .then((response) => {
-        if (!response.ok) throw new Error("Embed unavailable");
-        return response.json();
-      })
-      .then((metadata: unknown) => {
-        if (controller.signal.aborted) return;
-        if (
-          !metadata ||
-          typeof metadata !== "object" ||
-          !("title" in metadata) ||
-          typeof metadata.title !== "string"
-        )
-          throw new Error("Invalid embed metadata");
-        const title = metadata.title;
-        setEmbeds((current) => ({
-          ...current,
-          [externalUrl]: {
-            title,
-            description:
-              "description" in metadata &&
-              typeof metadata.description === "string"
-                ? metadata.description
-                : null,
-            image_url:
-              "image_url" in metadata ? httpUrl(metadata.image_url) : null,
-          },
-        }));
-      })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setEmbeds((current) => ({ ...current, [externalUrl]: null }));
-      })
-      .finally(() => window.clearTimeout(timeout));
-    return () => {
-      window.clearTimeout(timeout);
-      controller.abort();
-    };
-  }, [externalUrl, embeds]);
-  function nodeAt(clientX: number, clientY: number) {
-    const matrix = layerRef.current?.getScreenCTM?.();
-    if (!matrix) return null;
-    let closest: string | null = null,
-      distance = Infinity;
-    for (const node of graph.nodes) {
-      if (isMobile && node.kind === "related") continue;
-      const point = new DOMPoint(node.x || 0, node.y || 0).matrixTransform(
-        matrix,
-      );
-      const candidate = Math.hypot(point.x - clientX, point.y - clientY);
-      const visibleRadius =
-        ((pageVisuals.get(node.id)?.size || 13) / 2) *
-        Math.hypot(matrix.a, matrix.b);
-      if (
-        candidate < distance &&
-        candidate <= Math.max(node.kind === "related" ? 12 : 24, visibleRadius)
-      ) {
-        closest = node.id;
-        distance = candidate;
-      }
-    }
-    if (closest) return closest;
-    // Transient labels never change the hit map.
-    for (const element of layerRef.current?.querySelectorAll<HTMLElement>(
-      "[data-hit-label]",
-    ) || []) {
-      const rect = element.getBoundingClientRect();
-      if (
-        clientX >= rect.left &&
-        clientX <= rect.right &&
-        clientY >= rect.top &&
-        clientY <= rect.bottom
-      )
-        return element.dataset.hitLabel || null;
-    }
-    return null;
+  const lane =
+    mobile && (!view.lane || view.lane === "all")
+      ? topics.length
+        ? "topics"
+        : dates.length
+          ? "dates"
+          : incoming.entries.length
+            ? "incoming"
+            : "topics"
+      : (view.lane ?? "all");
+  const list = view.list ?? preferList;
+  const date = dates.find((group) => group.key === view.date) ?? dates[0];
+  const backlinks = incoming.entries.length ? [incoming] : [];
+  const clusters = {
+    all: [...topics, ...dates, ...backlinks],
+    topics,
+    dates: date ? [date] : [],
+    incoming: backlinks,
+  }[lane];
+  const items = choices(clusters);
+  const selected =
+    items.find((item) => item.id === view.selection) ??
+    items.find((item) => item.via || item.kind === "incoming") ??
+    items[0];
+  const external =
+    !list && selected?.kind === "external" && selected.id === view.selection
+      ? selected.href
+      : undefined;
+  const embed = useExternalPreview(external);
+  const lanes: [Lane, string][] = mobile
+    ? [
+        ["topics", "話題"],
+        ["dates", "日付"],
+        ["incoming", "リンク元"],
+      ]
+    : [
+        ["all", "すべて"],
+        ["topics", "話題で探す"],
+        ["dates", "日付で探す"],
+      ];
+  if (!mobile && (lane === "incoming" || incoming.entries.length))
+    lanes.push(["incoming", "リンク元"]);
+
+  function change(next: Partial<UniverseView>) {
+    const updated = { ...view, ...next };
+    setView(updated);
+    onViewChange?.(updated);
   }
-  // Related pages that are still being fetched may add nodes, so only claim "none" once they are in.
-  const lackingNodes = graph.nodes.length === 1 && !loading && !error;
-  const emptyMessage = !lackingNodes
-    ? null
-    : !isMobile
-      ? hasMore
-        ? null
-        : "リンクはありません"
-      : lane === "incoming"
-        ? `取得済みの記事に、この記事へのリンク元はありません${hasMore ? "。続きを読み込むと見つかる場合があります" : ""}`
-        : lane === "calendar"
-          ? "日付や曜日へのリンクはありません"
-          : "本文にリンク先はありません";
+  const toggle = () => change({ list: !list });
+  const missing = !items.length;
+  const noSources = missing && lane === "incoming";
+  const status = loading ? "関連する記事を読み込んでいます…" : "";
+  const empty = {
+    all: hasMore
+      ? "読み込んだ範囲に関連する記事はありません。"
+      : "リンクはありません",
+    topics: "本文に話題や外部サイトへのリンクはありません。",
+    dates: "日付や曜日へのリンクはありません",
+    incoming: hasMore
+      ? "読み込んだ記事の中には、この記事へのリンク元がありません。"
+      : "この記事にリンクしている記事はありません。",
+  }[lane];
+  const more = (hasMore || error) && (
+    <button
+      type="button"
+      className="ug-more"
+      disabled={loading}
+      onClick={loadMore}
+    >
+      {error
+        ? "もう一度読み込む"
+        : noSources
+          ? "続きを読み込む"
+          : list && lane === "dates"
+            ? "さらに日記を表示"
+            : "さらに表示"}
+      <span aria-hidden="true">＋</span>
+    </button>
+  );
   return (
     <section
-      ref={containerRef}
       className="ug-root"
       id="universe"
-      aria-labelledby={headingId}
+      aria-labelledby={heading}
       aria-busy={loading}
     >
-      <div className="ug-divider" />
+      <span className="ug-measure" ref={measure} aria-hidden="true" />
       <div className="ug-intro">
-        <h2 id={headingId}>この記事のつながり</h2>
-        <p>
-          この記事のリンク先と、この記事にリンクしている記事です。点を選ぶと詳細が開きます。
-        </p>
-        <p className="ug-status" role="status">
-          {loading ? "関連する記事を読み込んでいます…" : ""}
-        </p>
-      </div>
-      {isMobile ? (
+        <div>
+          <h2 id={heading} tabIndex={-1}>
+            この記事のつながり
+          </h2>
+          {!mobile && (
+            <p>
+              {list
+                ? "タイトルや抜粋から記事を開けます。"
+                : "写真を選ぶと記事の一部を読めます。話題や日付からもたどれます。"}
+            </p>
+          )}
+        </div>
         <nav className="ug-lanes" aria-label="つながりの領域">
-          {[
-            ["links", "話題"],
-            ["incoming", "リンク元"],
-            ["calendar", "日付"],
-          ].map(([key, label]) => (
+          {lanes.map(([key, label]) => (
             <button
               type="button"
               key={key}
               aria-pressed={lane === key}
               onClick={() => {
-                setLane(key);
-                setSelected(null);
-                setActive(null);
+                if (lane !== key) change({ lane: key, selection: undefined });
               }}
             >
               {label}
             </button>
           ))}
         </nav>
-      ) : null}
-      {emptyMessage && <p className="ug-empty">{emptyMessage}</p>}
-      <svg
-        className="ug-canvas"
-        data-hovered-node={active || ""}
-        viewBox={`0 0 ${canvasWidth} ${graph.height}`}
-        aria-label="名前付きの点は直接のリンク先とリンク元、小さな点は関連記事"
-        onPointerDown={() => {
-          setKeyboardFocus(null);
-        }}
-        onPointerMove={(e) => {
-          if (e.pointerType !== "touch")
-            setActive(nodeAt(e.clientX, e.clientY));
-        }}
-        onPointerLeave={() => setActive(null)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.stopPropagation();
-            closeDetail(true);
-          }
-        }}
-        onClick={(e) => {
-          e.stopPropagation();
-          const id = nodeAt(e.clientX, e.clientY);
-          triggerRef.current =
-            [
-              ...(layerRef.current?.querySelectorAll<SVGElement>(
-                "[data-node-id]",
-              ) || []),
-            ].find((node) => node.dataset.nodeId === id) || null;
-          focusDetailRef.current = false;
-          setSelected((current) => (current === id ? null : id));
-        }}
-      >
-        <line
-          x1={canvasWidth / 2}
-          y1="0"
-          x2={canvasWidth / 2}
-          y2={isMobile ? 42 : 48}
-          className="ug-stem"
-        />
-        <g ref={layerRef}>
-          {graph.edges.map((e) => (
-            <line
-              key={`${e.source.id}:${e.target.id}:${e.primary}`}
-              x1={e.source.x}
-              y1={e.source.y}
-              x2={e.target.x}
-              y2={e.target.y}
-              className={`ug-edge ${e.primary ? "ug-primary" : ""} ${e.incoming ? "ug-incoming" : ""} ${e.target.calendar ? "ug-time" : ""}`}
-              opacity={
-                focused
-                  ? e.source.id === focused || e.target.id === focused
-                    ? 1
-                    : 0.08
-                  : 1
-              }
-            />
-          ))}
-          {graph.nodes.map((n) => (
-            // biome-ignore lint/a11y/useSemanticElements: SVG nodes use shared hit testing; Enter and Space provide keyboard activation.
-            <g
-              key={n.id}
-              data-node-id={n.id}
-              transform={`translate(${n.x} ${n.y})`}
-              className={`ug-node ug-node-${n.kind} ${n.calendar ? "ug-time" : ""}`}
-              opacity={focused && !neighbors.has(n.id) ? 0.22 : 1}
-              role="button"
-              tabIndex={isMobile && n.kind === "related" ? -1 : 0}
-              aria-label={`${n.title}${n.kind === "incoming" ? "、この記事へのリンク元" : ""}`}
-              aria-expanded={selected === n.id}
-              data-selected={selected === n.id}
-              aria-controls={selected === n.id ? detailId : undefined}
-              aria-hidden={isMobile && n.kind === "related" ? true : undefined}
-              onFocus={() => setKeyboardFocus(n.id)}
-              onBlur={() => setKeyboardFocus(null)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  triggerRef.current = e.currentTarget;
-                  focusDetailRef.current = selected !== n.id;
-                  setSelected(selected === n.id ? null : n.id);
-                }
+        <button type="button" className="ug-toggle" onClick={toggle}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            {list ? (
+              <>
+                <circle cx="4" cy="6" r="2.5" />
+                <circle cx="19" cy="7" r="2.5" />
+                <circle cx="11" cy="17" r="3" />
+                <path d="m5 8 4 6m4 1 5-6" />
+              </>
+            ) : (
+              <path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5" />
+            )}
+          </svg>
+          {list ? "関係図" : "一覧"}
+        </button>
+      </div>
+      {lane === "dates" && dates.length > 0 && (
+        <nav className="ug-filters" aria-label="日付の絞り込み">
+          {dates.map((group) => (
+            <button
+              type="button"
+              key={group.key}
+              aria-pressed={date === group}
+              onClick={() => {
+                if (date !== group)
+                  change({ date: group.key, selection: undefined });
               }}
             >
-              <circle className="ug-hit" r="19" />
-              <circle
-                r={
-                  n.kind === "root"
-                    ? 9
-                    : (pageVisuals.get(n.id)?.size || 13) / 2
-                }
-                fillOpacity={pageVisuals.get(n.id)?.opacity ?? 1}
-              />
-              {(n.kind !== "related" || focused === n.id) && (
-                <foreignObject
-                  x={isMobile ? -Math.min(82, canvasWidth / 4 - 8) : -100}
-                  y="13"
-                  width={isMobile ? Math.min(164, canvasWidth / 2 - 16) : 200}
-                  height="78"
-                >
-                  <div
-                    className="ug-label"
-                    data-hit-label={n.kind !== "related" ? n.id : undefined}
-                  >
-                    {n.title}
-                  </div>
-                </foreignObject>
-              )}
-            </g>
+              <span>{group.hub?.label.replace(/^\d{4}年/, "")}</span>
+            </button>
           ))}
-        </g>
-      </svg>
-      {detail &&
-        createPortal(
-          <aside
-            ref={detailRef}
-            id={detailId}
-            tabIndex={-1}
-            aria-label={detail.title}
-            className={`ug-detail ${hasImage ? "ug-detail-with-image" : ""}`}
-          >
-            <header className="ug-detail-header">
-              <a
-                href={detail.href}
-                target={externalUrl ? "_blank" : undefined}
-                rel={externalUrl ? "noreferrer" : undefined}
-                title="リンク先を開く"
-              >
-                <span className="visually-hidden">
-                  {externalUrl ? "リンク先を新しいタブで開く" : "記事を開く"}
-                </span>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M14 4h6v6M20 4 10 14M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" />
-                </svg>
-              </a>
-              <button
-                type="button"
-                onClick={() => closeDetail(true)}
-                aria-label="詳細を閉じる"
-                title="詳細を閉じる"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="m6 6 12 12M18 6 6 18" />
-                </svg>
-              </button>
-            </header>
-            {externalUrl ? (
-              <a
-                className="ug-ogp"
-                href={externalUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {hasImage && imageUrl && (
-                  <img
-                    src={imageUrl}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    onError={() => setFailedImage(imageUrl)}
+        </nav>
+      )}
+      {missing ? (
+        <>
+          <div className="ug-empty-panel">
+            {noSources && <h3>この記事へのリンク元</h3>}
+            {!loading && !error && <p className="ug-empty">{empty}</p>}
+            <p className="ug-status" role="status">
+              {error || status}
+            </p>
+            {more}
+          </div>
+          {lane !== "all" && (
+            <Alternatives route={route} topics={topics} dates={dates} />
+          )}
+        </>
+      ) : (
+        <div className={list ? "ug-list-layout" : "ug-discovery"}>
+          {list ? (
+            <UniverseList groups={clusters} selected={selected} route={route} />
+          ) : (
+            <>
+              <UniverseMap
+                clusters={clusters}
+                lane={lane}
+                mobile={mobile}
+                route={route}
+                cover={cover}
+                selected={selected}
+                select={(item) => change({ selection: item.id })}
+              />
+              <div className="ug-side">
+                {selected && (
+                  <UniversePreview
+                    item={selected}
+                    route={route}
+                    requested={!!external}
+                    embed={embed}
                   />
                 )}
-                <div className="ug-detail-body">
-                  <strong>{embeds[externalUrl]?.title || detail.title}</strong>
-                  {embeds[externalUrl]?.description && (
-                    <p>{embeds[externalUrl]?.description}</p>
-                  )}
-                  <span>{detail.title} ↗</span>
-                  {embeds[externalUrl] === undefined && (
-                    <small role="status">プレビューを読み込み中…</small>
-                  )}
-                  {embeds[externalUrl] === null && (
-                    <small role="status">
-                      プレビューを取得できませんでした。リンク先は開けます。
-                    </small>
-                  )}
-                </div>
-              </a>
-            ) : (
-              <>
-                {hasImage && imageUrl && (
-                  <a className="ug-ogp" href={detail.href}>
-                    <img
-                      src={imageUrl}
-                      alt={detail.title}
-                      referrerPolicy="no-referrer"
-                      onError={() => setFailedImage(imageUrl)}
-                    />
-                  </a>
+                {!mobile && (
+                  <Alternatives
+                    route={route}
+                    topics={topics}
+                    dates={dates}
+                    selected={selected}
+                  />
                 )}
-                <div className="ug-detail-body">
-                  <a href={detail.href}>{detail.title} ↗</a>
-                  <p>{detail.page?.excerpt}</p>
-                </div>
-              </>
-            )}
-            {isMobile && (
-              <div className="ug-detail-links">
-                {graph.edges
-                  .filter((e) => !e.primary && e.source.id === detail.id)
-                  .map((e) => (
-                    <a key={e.target.id} href={e.target.href}>
-                      {e.target.title} ↗
-                    </a>
-                  ))}
+              </div>
+            </>
+          )}
+          <div className="ug-footer">
+            {!list && !mobile && (
+              <div className="ug-key" aria-hidden="true">
+                <span>共通の話題</span>
+                <span>日付・曜日</span>
+                <span>選択中の記事</span>
               </div>
             )}
-          </aside>,
-          document.body,
-        )}
-      <footer className="ug-footer">
-        {hasMore && (
-          <button type="button" disabled={loading} onClick={loadMore}>
-            {loading
-              ? "読み込み中…"
-              : error
-                ? "もう一度読み込む"
-                : "続きを読み込む"}
-          </button>
-        )}
-        {error && <p role="alert">{error}</p>}
-      </footer>
+            <p className="ug-status" role="status">
+              {error || status}
+            </p>
+            {more}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

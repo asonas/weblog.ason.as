@@ -50,8 +50,14 @@ export function HomeCards({ entries }: { entries: HomePage[] }) {
                       {page.is_diary ? "日記" : "記事"}
                     </span>
                     <h2 className="cf-title">
-                      {page.is_diary ? (
-                        <time dateTime={page.route}>{page.title}</time>
+                      {page.is_diary &&
+                      /^\d{4}-\d{2}-\d{2}$/.test(page.route) ? (
+                        <>
+                          <time dateTime={page.route}>{page.route}</time>
+                          {page.title !== page.route && (
+                            <span>{page.title}</span>
+                          )}
+                        </>
                       ) : (
                         page.title
                       )}

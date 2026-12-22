@@ -1,6 +1,183 @@
 @import "./styles.css";
+@import "./articleReading.css";
 @import "./universeGraph.css";
 @import "./mobileArticleSheet.css";
+
+html[data-view="reading"]:has([data-public-article]) {
+  & > body > .page-shell {
+    max-inline-size: none;
+  }
+  & > body > .site-header {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 30;
+    background: white;
+    backdrop-filter: none;
+    color: var(--ink);
+    padding: 1rem clamp(1.25rem, 4vw, 3.5rem);
+    border: 0;
+    transition: none;
+    & .header-nav {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 0 clamp(1rem, 2.2vw, 2rem);
+      max-inline-size: 92rem;
+    }
+    & .header-nav > a:first-child {
+      display: flex;
+      align-items: center;
+      margin-inline-end: auto;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      min-block-size: 44px;
+      font-size: 1.4375rem;
+      font-weight: 700;
+    }
+    & .header-nav .reader-jump:not([hidden]) {
+      display: inline-flex;
+      min-block-size: 44px;
+      min-inline-size: 44px;
+      justify-content: center;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.9375rem;
+      font-weight: 500;
+      color: var(--reader-link);
+    }
+    & .reader-jump svg {
+      width: 1.3125rem;
+      height: 1.3125rem;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      fill: none;
+    }
+    & .reader-jump:not([data-return]) .reader-back,
+    & .reader-jump[data-return] > :not(.reader-back) {
+      display: none;
+    }
+    & .reader-jump[data-return] > .reader-back {
+      display: inline;
+    }
+    & .site-search {
+      flex: 1 0 10rem;
+      min-inline-size: 0;
+      max-inline-size: 20rem;
+    }
+    & .site-search__field {
+      background: #f3f5f8;
+      border-radius: 0.375rem;
+      color: var(--reader-secondary);
+      font-size: 0.9375rem;
+    }
+    & .site-search__field input::placeholder {
+      color: var(--reader-secondary);
+    }
+    & .header-actions {
+      gap: 0;
+    }
+    & .header-action {
+      width: 44px;
+      height: 44px;
+      color: var(--reader-ink);
+    }
+  }
+  &
+    .article-workspace--reading
+    :is(.article-feedback, .article-reading-dates, .external-mentions) {
+    padding-inline: var(--reader-gutter);
+    overflow-wrap: anywhere;
+  }
+  & .article-feedback a {
+    display: inline-block;
+    min-block-size: 44px;
+    padding-block: 0.5rem;
+  }
+  & .diary-navigation {
+    max-inline-size: min(
+      var(--reader-measure),
+      100% -
+      2 *
+      var(--reader-gutter)
+    );
+    margin-inline: auto;
+    overflow-wrap: anywhere;
+  }
+  & :is(a, button, input, [tabindex]):focus-visible {
+    outline: 2px solid var(--reader-link);
+    outline-offset: 2px;
+  }
+  & [data-public-article] :is(a, button, input, [tabindex], [id]) {
+    scroll-margin-block-start: 5.5rem;
+  }
+}
+@media (max-width: 48rem) {
+  html[data-view="reading"]:has([data-public-article]) > body > .site-header {
+    padding: 8px 10px 8px min(var(--reader-gutter), 5vw);
+    & .header-nav {
+      gap: 0;
+    }
+    & .site-search {
+      flex: none;
+    }
+    & .header-nav > a:first-child {
+      font-size: 1.125rem;
+    }
+    & .header-nav .reader-jump:not([hidden]) {
+      gap: 0.375rem;
+      padding-inline: 0.375rem;
+      font-size: 0.875rem;
+    }
+    & .reader-jump > span:not(.reader-back) > span,
+    & .site-search__desktop {
+      display: none;
+    }
+    & .site-search__mobile-button {
+      display: grid;
+      position: static;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      color: var(--reader-ink);
+    }
+  }
+}
+@media (max-width: 22rem) {
+  html[data-view="reading"]:has([data-public-article])
+    > body
+    > .site-header
+    .header-nav
+    > a:first-child {
+    font-size: 1rem;
+  }
+  html[data-view="reading"]:has([data-public-article])
+    > body
+    > .site-header:has(.public-authoring-action) {
+    padding-inline: 8px;
+    & .header-nav > a:first-child {
+      font-size: 0.9375rem;
+    }
+  }
+  html[data-view="reading"] .site-header .reader-jump > span {
+    display: none;
+  }
+}
+@media (max-width: 63.99rem) {
+  html[data-view="reading"]
+    .site-header:has(.reader-jump[data-return])
+    .header-actions {
+    display: none;
+  }
+}
+@media (max-width: 25rem) {
+  html[data-view="reading"]
+    .site-header:has(.public-authoring-action)
+    .reader-jump
+    > span {
+    display: none;
+  }
+}
 
 .article-video {
   position: relative;

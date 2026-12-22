@@ -2,6 +2,39 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
+import { groupPublicImageText } from "./articleImageTextGroups";
+import { markOpeningPhoto } from "./articleReading";
+
+test("only a standalone opening photo from the first piece can duplicate the cover", () => {
+  const photo =
+    '<span class="article-image"><img src="/assets/park.webp" alt="公園"></span>';
+  const block = `<p>${photo}</p>`;
+  for (const [first, expected] of [
+    [`<p>散歩</p>${block}`, 1],
+    [`<p>写真 ${photo}</p>`, 0],
+    [block.replace("park.webp", "sky.webp") + block, 0],
+    ["<p>本文</p>", 0],
+  ] as const) {
+    const dom = new JSDOM(
+      '<header class="article-reading-header--covered"><img src="/assets/park.webp"></header>' +
+        '<div class="public-article-body"><section class="article-piece">' +
+        first +
+        '</section><hr><section class="article-piece">' +
+        block +
+        "</section></div>",
+      { url: "https://weblog.ason.as/article" },
+    );
+    const root = dom.window.document.body;
+    const count = root.querySelectorAll("img").length;
+    groupPublicImageText(root);
+    markOpeningPhoto(root);
+    assert.equal(
+      root.querySelectorAll("[data-opening-photo]").length,
+      expected,
+    );
+    assert.equal(root.querySelectorAll("img").length, count);
+  }
+});
 
 test("public reading keeps existing text and links while media load or fail", async () => {
   const dom = new JSDOM(
@@ -11,6 +44,7 @@ test("public reading keeps existing text and links while media load or fail", as
   Object.assign(globalThis, {
     window: dom.window,
     document: dom.window.document,
+    Element: dom.window.Element,
     HTMLElement: dom.window.HTMLElement,
     HTMLImageElement: dom.window.HTMLImageElement,
     HTMLVideoElement: dom.window.HTMLVideoElement,
@@ -67,6 +101,7 @@ test("article photos use source width and Escape collapses inline expansion", as
   Object.assign(globalThis, {
     window: dom.window,
     document: dom.window.document,
+    Element: dom.window.Element,
     HTMLElement: dom.window.HTMLElement,
     HTMLImageElement: dom.window.HTMLImageElement,
     HTMLVideoElement: dom.window.HTMLVideoElement,
@@ -164,6 +199,7 @@ test("only standalone portrait images wrap prose, including images loaded later"
   Object.assign(globalThis, {
     window: dom.window,
     document: dom.window.document,
+    Element: dom.window.Element,
     HTMLElement: dom.window.HTMLElement,
     HTMLImageElement: dom.window.HTMLImageElement,
     HTMLVideoElement: dom.window.HTMLVideoElement,
@@ -224,6 +260,7 @@ test("authenticated public reading restores the header edit action", async () =>
   Object.assign(globalThis, {
     window: dom.window,
     document: dom.window.document,
+    Element: dom.window.Element,
     HTMLElement: dom.window.HTMLElement,
   });
   try {
@@ -258,6 +295,7 @@ test("public Bluesky embeds follow the height sent by their own iframe", async (
   Object.assign(globalThis, {
     window: dom.window,
     document: dom.window.document,
+    Element: dom.window.Element,
     HTMLElement: dom.window.HTMLElement,
     HTMLImageElement: dom.window.HTMLImageElement,
     HTMLVideoElement: dom.window.HTMLVideoElement,
@@ -309,6 +347,7 @@ test("offscreen media keep their waiting state until they approach the viewport"
   Object.assign(globalThis, {
     window: dom.window,
     document: dom.window.document,
+    Element: dom.window.Element,
     HTMLElement: dom.window.HTMLElement,
     HTMLImageElement: dom.window.HTMLImageElement,
     HTMLVideoElement: dom.window.HTMLVideoElement,

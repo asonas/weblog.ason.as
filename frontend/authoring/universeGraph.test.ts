@@ -3,6 +3,12 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { act, type ComponentProps, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import {
+  connections,
+  dateText,
+  distanceLabel,
+  type RelatedPage,
+} from "./universeConnections";
 
 const dom = new JSDOM("<!doctype html><body></body>");
 Object.assign(globalThis, {
@@ -51,162 +57,210 @@ async function withGraph(
 }
 
 async function activate(container: HTMLElement, name: string) {
-  const node = [...container.querySelectorAll<SVGElement>(".ug-node")].find(
-    (node) => node.textContent === name,
+  const button = Array.from(container.querySelectorAll("button")).find(
+    (element) =>
+      element.getAttribute("aria-label") === name ||
+      element.textContent?.trim() === name,
   );
-  assert.ok(node);
-  await act(async () =>
-    node.dispatchEvent(
-      new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-    ),
-  );
-  return node;
+  assert.ok(button, `button for ${name}`);
+  await act(async () => button.click());
+  return button;
 }
 
-test("represents incoming articles and preserves connection size and age opacity", async () => {
-  const old = {
-    id: "old",
-    route: "old",
-    title: "Old",
-    excerpt: "",
-    created_at: "2020-01-01T00:00:00Z",
+function page(route: string, related_by: string[] = []): RelatedPage {
+  return {
+    id: route,
+    route,
+    title: route,
+    excerpt: `${route}の記事`,
+    related_by,
   };
-  const recent = {
-    id: "recent",
-    route: "recent",
-    title: "Recent",
-    excerpt: "",
-    created_at: "2026-01-01T00:00:00Z",
-  };
+}
+
+test("keeps outgoing topics, dates and incoming links separate and encodes routes", () => {
+  const previous = page("2026-09-18", ["金曜日", "公園"]);
+  const incoming = page("関連/記事", ["2026-09-25"]);
+  const model = connections(
+    "2026-09-25",
+    [
+      { kind: "wiki", name: "公園", pages: [previous] },
+      { kind: "wiki", name: "0925", pages: [] },
+      { kind: "wiki", name: "日記", pages: [] },
+      { kind: "wiki", name: "202609", pages: [previous] },
+      { kind: "wiki", name: "金曜日", pages: [previous] },
+    ],
+    [previous, incoming],
+  );
+  assert.deepEqual(
+    model.dates.map((group) => group.hub?.label),
+    ["金曜日", "2026年9月", "9月25日", "日記"],
+  );
+  assert.equal(model.topics[0].entries[0].href, model.dates[0].entries[0].href);
+  assert.notEqual(model.topics[0].entries[0].id, model.dates[0].entries[0].id);
+  assert.equal(
+    model.incoming.entries[0].href,
+    `/${encodeURIComponent("関連/記事")}`,
+  );
+  assert.equal(dateText("2026-09-25"), "2026年9月25日（金）");
+  assert.equal(dateText("2026-02-30"), "2026-02-30");
+  assert.equal(distanceLabel("2026-01-02", "2025-12-19"), "2週間前");
+  assert.equal(distanceLabel("2026-01-02", "2026-01-03"), "1日後");
+});
+
+test("shows an initial preview and never moves nodes or covers the map when selecting another", async () => {
+  const previous = page("first");
   const incoming = {
-    id: "backlink",
-    route: "writing",
-    title: "Writing",
-    excerpt: "",
-    related_by: ["article"],
-    image_url: "https://example.com/article-cover.png",
+    ...page("backlink", ["article"]),
+    image_url: "https://example.org/cover.png",
   };
   await withGraph(
     {
-      pages: [old, recent, incoming],
-      groups: [
-        { kind: "wiki", name: "Sunday", pages: [old, recent] },
-        { kind: "wiki", name: "Diary", pages: [old] },
-      ],
+      pages: [previous, incoming],
+      groups: [{ kind: "wiki", name: "Topic", pages: [previous] }],
     },
     async (container) => {
+      const positions = () =>
+        Array.from(container.querySelectorAll(".ug-node")).map((node) =>
+          node.getAttribute("style"),
+        );
+      const before = positions();
+      assert.equal(
+        container.querySelector(".ug-detail a")?.getAttribute("href"),
+        "/first",
+      );
+      assert.equal(container.querySelector(".ug-detail img"), null);
+      const active = await activate(container, "backlink");
+      assert.equal(active.getAttribute("aria-pressed"), "true");
+      assert.equal(
+        container.querySelectorAll(".ug-node[aria-pressed=true]").length,
+        1,
+      );
+      assert.deepEqual(positions(), before);
+      assert.equal(container.querySelector(".ug-map .ug-detail"), null);
       assert.match(
-        container
-          .querySelector('[data-node-id="wiki:writing"]')
-          ?.getAttribute("aria-label") || "",
+        container.querySelector(".ug-side")?.textContent ?? "",
         /この記事へのリンク元/,
       );
-      assert.equal(container.querySelectorAll(".ug-incoming").length, 1);
-      const oldDot = container.querySelector(
-        '[data-node-id="wiki:old"] circle:last-of-type',
-      );
-      const newDot = container.querySelector(
-        '[data-node-id="wiki:recent"] circle:last-of-type',
-      );
-      assert.equal(oldDot?.getAttribute("r"), "8.5");
-      assert.equal(newDot?.getAttribute("r"), "7");
-      assert.equal(oldDot?.getAttribute("fill-opacity"), "0.35");
-      assert.equal(newDot?.getAttribute("fill-opacity"), "1");
-      const trigger = await activate(container, "Writing");
       assert.equal(
-        document.querySelector(".ug-detail img")?.getAttribute("src"),
-        "https://example.com/article-cover.png",
+        container.querySelector(".ug-detail img")?.getAttribute("src"),
+        incoming.image_url,
       );
       assert.equal(
-        document.querySelector(".ug-detail a")?.getAttribute("href"),
-        "/writing",
+        container.querySelector(".ug-detail a")?.getAttribute("href"),
+        "/backlink",
       );
-      await act(async () =>
-        document.dispatchEvent(
-          new dom.window.KeyboardEvent("keydown", {
-            key: "Escape",
-            bubbles: true,
-          }),
-        ),
+      await activate(container, "一覧");
+      const hrefs = Array.from(container.querySelectorAll(".ug-list a")).map(
+        (link) => link.getAttribute("href"),
       );
-      assert.equal(document.querySelector(".ug-detail"), null);
-      assert.equal(document.activeElement, trigger);
+      assert.deepEqual(hrefs, ["/Topic", "/first", "/backlink"]);
+      await activate(container, "関係図");
+      assert.equal(
+        container.querySelector(".ug-detail a")?.getAttribute("href"),
+        "/backlink",
+      );
     },
   );
 });
 
-test("fetches OGP only on selection and keeps links usable after a failed preview", async () => {
+test("weekday filter prioritizes previous weeks and lists every member, including those outside the map", async () => {
+  const pages = ["2026-09-04", "2026-09-18", "2026-09-11"].map((day) =>
+    page(day),
+  );
+  const base = {
+    route: "2026-09-25",
+    pages,
+    groups: [{ kind: "wiki" as const, name: "金曜日", pages }],
+  };
+  const original = window.matchMedia;
+  window.matchMedia = (query) => ({
+    ...original(query),
+    matches: query.includes("63.99"),
+  });
+  try {
+    await withGraph(base, async (container) => {
+      await activate(container, "日付");
+      assert.equal(
+        container.querySelector(".ug-detail a")?.getAttribute("href"),
+        "/2026-09-18",
+      );
+      assert.match(
+        container.querySelector(".ug-detail")?.textContent ?? "",
+        /同じ金曜日.*1週間前/,
+      );
+      await activate(container, "2026年9月11日（金）");
+      assert.match(
+        container.querySelector(".ug-detail")?.textContent ?? "",
+        /2週間前/,
+      );
+      await activate(container, "一覧");
+      assert.equal(container.querySelectorAll(".ug-list li").length, 3);
+      assert.equal(
+        container
+          .querySelector(".ug-list a[data-selected=true]")
+          ?.getAttribute("href"),
+        "/2026-09-11",
+      );
+    });
+  } finally {
+    window.matchMedia = original;
+  }
+});
+
+test("only selected external pages request OGP, keep links usable after failure and reject invalid destinations", async () => {
   const originalFetch = globalThis.fetch;
   const requests: string[] = [];
   globalThis.fetch = async (input) => {
-    const url = String(input);
-    requests.push(url);
-    if (url.includes("broken"))
-      return new Response("unavailable", { status: 503 });
-    return new Response(
-      JSON.stringify({
-        title: "OGP title",
-        description: "OGP description",
-        image_url: "https://example.com/image.png",
-      }),
-    );
+    requests.push(String(input));
+    if (String(input).includes("broken"))
+      return new Response("", { status: 503 });
+    return Response.json({
+      title: "OGP title",
+      image_url: "https://example.org/image.png",
+    });
   };
   try {
     await withGraph(
       {
         groups: [
-          { kind: "url", name: "https://example.com/page", pages: [] },
-          { kind: "url", name: "https://example.com/broken", pages: [] },
-          { kind: "url", name: "javascript:alert(1)", pages: [] },
-        ],
+          "https://example.org/page",
+          "https://example.org/broken",
+          "javascript:alert(1)",
+          "https://user@example.com",
+        ].map((name) => ({ kind: "url", name, pages: [] })),
       },
       async (container) => {
         assert.equal(requests.length, 0);
-        assert.equal(container.querySelectorAll(".ug-node-direct").length, 2);
-        await activate(container, "example.com/page");
+        assert.equal(container.querySelectorAll(".ug-map button").length, 2);
+        await activate(container, "example.org/page");
         assert.equal(
-          document.querySelector(".ug-detail strong")?.textContent,
+          container.querySelector(".ug-detail h3")?.textContent,
           "OGP title",
         );
+        const image = container.querySelector(".ug-detail img");
         assert.equal(
-          document.querySelector(".ug-detail img")?.getAttribute("src"),
-          "https://example.com/image.png",
+          image?.getAttribute("src"),
+          "https://example.org/image.png",
         );
+        await act(async () => {
+          image?.dispatchEvent(new dom.window.Event("error"));
+        });
+        assert.equal(container.querySelector(".ug-detail img"), null);
         assert.equal(
-          document.querySelectorAll(".ug-detail-header svg").length,
-          2,
+          container.querySelector(".ug-detail a")?.getAttribute("href"),
+          "https://example.org/page",
         );
-        const image = document.querySelector(".ug-detail img");
-        assert.ok(image);
-        await act(async () =>
-          image.dispatchEvent(new dom.window.Event("error")),
-        );
-        assert.ok(
-          document.querySelector(
-            '.ug-detail button[aria-label="詳細を閉じる"]',
-          ),
-        );
-        assert.equal(
-          document.querySelector(".ug-ogp")?.getAttribute("href"),
-          "https://example.com/page",
-        );
-        await act(async () => document.body.click());
-        await activate(container, "example.com/page");
-        assert.equal(requests.length, 1);
-        await activate(container, "example.com/broken");
-        assert.ok(
-          document.querySelector(
-            '.ug-detail button[aria-label="詳細を閉じる"]',
-          ),
-        );
+        await activate(container, "example.org/broken");
         assert.match(
-          document.querySelector(".ug-detail")?.textContent || "",
+          container.querySelector(".ug-detail")?.textContent ?? "",
           /取得できません/,
         );
         assert.equal(
-          document.querySelector(".ug-ogp")?.getAttribute("href"),
-          "https://example.com/broken",
+          container.querySelector(".ug-detail a")?.getAttribute("href"),
+          "https://example.org/broken",
         );
+        await activate(container, "example.org/page");
+        assert.equal(requests.length, 2);
       },
     );
   } finally {
@@ -214,256 +268,51 @@ test("fetches OGP only on selection and keeps links usable after a failed previe
   }
 });
 
-test("mobile lanes expose incoming articles and linked pages without tiny tap targets", async () => {
-  const matchMedia = window.matchMedia;
-  window.matchMedia = () => ({ ...matchMedia(""), matches: true });
-  const related = {
-    id: "related",
-    route: "related",
-    title: "Related",
-    excerpt: "",
-    related_by: ["article"],
-  };
-  try {
-    await withGraph(
-      {
-        pages: [related],
-        groups: [
-          { kind: "wiki", name: "Topic", pages: [related] },
-          { kind: "wiki", name: "日曜日", pages: [] },
-        ],
-      },
-      async (container) => {
-        assert.equal(
-          container.querySelector('[data-node-id="wiki:日曜日"]'),
-          null,
-        );
-        await activate(container, "Topic");
-        assert.equal(
-          document.querySelector(".ug-detail-links a")?.getAttribute("href"),
-          "/related",
-        );
-        const incoming = [
-          ...container.querySelectorAll<HTMLButtonElement>(".ug-lanes button"),
-        ].find((button) => button.textContent === "リンク元");
-        assert.ok(incoming);
-        await act(async () => incoming.click());
-        assert.ok(
-          container.querySelector(
-            '[data-node-id="wiki:related"].ug-node-incoming',
-          ),
-        );
-        assert.equal(document.querySelector(".ug-detail"), null);
-      },
-    );
-  } finally {
-    window.matchMedia = matchMedia;
-  }
-});
-
-test("imageless details keep selection visible and offer an explicit close action", async () => {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  try {
-    await act(async () =>
-      root.render(
-        createElement(UniverseGraph, {
-          groups: [],
-          pages: [],
-          route: "article",
-          hasMore: false,
-          loading: false,
-          loadMore() {},
-        }),
-      ),
-    );
-    const node = container.querySelector('[data-node-id="root"]');
-    assert.ok(node);
-    await act(async () =>
-      node.dispatchEvent(
-        new dom.window.KeyboardEvent("keydown", {
-          key: "Enter",
-          bubbles: true,
-        }),
-      ),
-    );
-    const card = document.querySelector(".ug-detail");
-    assert.ok(card);
-    assert.equal(node.getAttribute("data-selected"), "true");
-    await act(async () =>
-      card.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })),
-    );
-    assert.equal(document.activeElement, card);
-    assert.ok(document.querySelector(".ug-detail"));
-    const close = card.querySelector<HTMLButtonElement>(
-      'button[aria-label="詳細を閉じる"]',
-    );
-    assert.ok(close);
-    await act(async () => close.click());
-    assert.equal(document.querySelector(".ug-detail"), null);
-    assert.equal(document.activeElement, node);
-  } finally {
-    await act(async () => root.unmount());
-    container.remove();
-  }
-});
-
-test("hit testing selects the visible node after screen scaling and does not close a newly opened card", async () => {
-  const originalPoint = globalThis.DOMPoint;
-  const originalMatrix = Object.getOwnPropertyDescriptor(
-    dom.window.SVGElement.prototype,
-    "getScreenCTM",
-  );
-  Object.assign(globalThis, {
-    DOMPoint: class {
-      constructor(
-        public x: number,
-        public y: number,
-      ) {}
-      matrixTransform(matrix: DOMMatrix) {
-        return {
-          x: this.x * matrix.a + matrix.e,
-          y: this.y * matrix.d + matrix.f,
-        };
-      }
+test("incomplete, failed, empty and loading states never promise the same result", async () => {
+  let calls = 0;
+  const base = {
+    hasMore: true,
+    initialView: { lane: "incoming" as const },
+    loadMore() {
+      calls++;
     },
+  };
+  await withGraph(base, async (container) => {
+    assert.match(
+      container.querySelector(".ug-empty")?.textContent ?? "",
+      /読み込んだ記事の中には/,
+    );
+    await activate(container, "続きを読み込む＋");
+    assert.equal(calls, 1);
   });
-  Object.defineProperty(dom.window.SVGElement.prototype, "getScreenCTM", {
-    configurable: true,
-    value: () => ({ a: 1.5, b: 0, c: 0, d: 1.5, e: 25, f: 50 }),
+  await withGraph({ ...base, error: "読み込み失敗" }, async (container) => {
+    assert.equal(container.querySelector(".ug-empty"), null);
+    assert.match(
+      container.querySelector(".ug-status")?.textContent ?? "",
+      /失敗/,
+    );
+    await activate(container, "もう一度読み込む＋");
+    assert.equal(calls, 2);
   });
-  const pages = Array.from({ length: 32 }, (_, index) => ({
-    id: `page-${index}`,
-    route: `page-${index}`,
-    title: `Page ${index}`,
-    excerpt: "",
-  }));
-  try {
-    await withGraph(
-      {
-        pages,
-        groups: [
-          { kind: "wiki", name: "日曜日", pages },
-          { kind: "wiki", name: "日記", pages: pages.slice(0, 4) },
-          { kind: "url", name: "https://jnbk.app/days/2026-09-04", pages: [] },
-        ],
-      },
-      async (container) => {
-        const canvas = container.querySelector(".ug-canvas");
-        assert.ok(canvas);
-        for (const node of container.querySelectorAll<SVGElement>(".ug-node")) {
-          const position = node
-            .getAttribute("transform")
-            ?.match(/translate\(([-\d.]+) ([-\d.]+)\)/);
-          assert.ok(position);
-          const point = {
-            bubbles: true,
-            clientX: Number(position[1]) * 1.5 + 25,
-            clientY: Number(position[2]) * 1.5 + 50,
-          };
-          await act(async () =>
-            canvas.dispatchEvent(
-              new dom.window.MouseEvent("pointermove", point),
-            ),
-          );
-          assert.equal(
-            canvas.getAttribute("data-hovered-node"),
-            node.dataset.nodeId,
-          );
-          if (node.dataset.nodeId === "wiki:日記") {
-            await act(async () =>
-              canvas.dispatchEvent(new dom.window.MouseEvent("click", point)),
-            );
-            assert.equal(
-              document.querySelector(".ug-detail")?.getAttribute("aria-label"),
-              "日記",
-            );
-            await act(async () => document.body.click());
-          }
-        }
-      },
-    );
-  } finally {
-    Object.assign(globalThis, { DOMPoint: originalPoint });
-    if (originalMatrix)
-      Object.defineProperty(
-        dom.window.SVGElement.prototype,
-        "getScreenCTM",
-        originalMatrix,
-      );
-    else
-      Reflect.deleteProperty(dom.window.SVGElement.prototype, "getScreenCTM");
-  }
-});
-
-test("an article with no links says so instead of leaving a blank canvas", async () => {
-  await withGraph({}, async (container) => {
-    assert.equal(
-      container.querySelector(".ug-intro h2")?.textContent,
-      "この記事のつながり",
-    );
-    assert.equal(
-      container.querySelector(".ug-empty")?.textContent,
-      "リンクはありません",
-    );
-    const viewBox = container
-      .querySelector(".ug-canvas")
-      ?.getAttribute("viewBox")
-      ?.split(" ");
-    assert.ok(
-      Number(viewBox?.[3]) < 400,
-      "the canvas shrinks to what it draws",
-    );
-  });
-  await withGraph({ hasMore: true, loading: true }, async (container) => {
+  await withGraph({ ...base, loading: true }, async (container) => {
     assert.equal(container.querySelector(".ug-empty"), null);
     assert.match(
       container.querySelector(".ug-status")?.textContent ?? "",
       /読み込んでいます/,
     );
   });
-});
-
-test("an empty mobile lane explains itself and a failed load offers to try again", async () => {
-  const matchMedia = window.matchMedia;
-  window.matchMedia = () => ({ ...matchMedia(""), matches: true });
-  try {
-    await withGraph(
-      {
-        hasMore: true,
-        error: "関連する記事を読み込めませんでした",
-        groups: [{ kind: "wiki", name: "Topic", pages: [] }],
-      },
-      async (container) => {
-        const lane = [
-          ...container.querySelectorAll<HTMLButtonElement>(".ug-lanes button"),
-        ].find((button) => button.textContent === "日付");
-        assert.ok(lane);
-        await act(async () => lane.click());
-        assert.equal(
-          container.querySelector(".ug-empty"),
-          null,
-          "a failed load does not claim the lane is empty",
-        );
-        assert.equal(
-          container.querySelector(".ug-footer button")?.textContent,
-          "もう一度読み込む",
-        );
-      },
+  await withGraph({ ...base, hasMore: false }, async (container) => {
+    assert.equal(
+      container.querySelector(".ug-empty")?.textContent,
+      "この記事にリンクしている記事はありません。",
     );
-    await withGraph({ hasMore: true, groups: [] }, async (container) => {
-      const lane = [
-        ...container.querySelectorAll<HTMLButtonElement>(".ug-lanes button"),
-      ].find((button) => button.textContent === "日付");
-      assert.ok(lane);
-      await act(async () => lane.click());
-      assert.equal(
-        container.querySelector(".ug-empty")?.textContent,
-        "日付や曜日へのリンクはありません",
-      );
-    });
-  } finally {
-    window.matchMedia = matchMedia;
-  }
+    assert.equal(container.querySelector(".ug-more"), null);
+  });
+  await withGraph({}, async (container) => {
+    assert.equal(
+      container.querySelector(".ug-empty")?.textContent,
+      "リンクはありません",
+    );
+    assert.equal(container.querySelector(".ug-map"), null);
+  });
 });
