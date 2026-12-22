@@ -1,0 +1,1242 @@
+import "docs/デザイン/ブロック/TrailControls.elyx" as c
+import "docs/デザイン/トークン/Reader.elyx" as ui
+import "docs/デザイン/ブロック/ReaderMobile.elyx" as mobile
+import "docs/デザイン/素材/dateIcon.svg" as calendar
+import "docs/デザイン/ブロック/TrailMaps.elyx" as maps
+import "docs/デザイン/素材/trails/link.svg" as chain
+import "docs/デザイン/素材/trails/aug27-thumb.jpg" as dog
+import "docs/デザイン/ブロック/TrailList.elyx" as rows
+import "docs/デザイン/素材/trails/other-narrow.svg" as compactEdges
+import "docs/デザイン/素材/trails/from-narrow.svg" as compactFirst
+import "docs/デザイン/素材/trails/via-narrow.svg" as compactSecond
+import "docs/デザイン/画面/LinkDates.elyx" as dates
+import "docs/デザイン/素材/trails/oct4.jpg" as tabby
+
+@variants(allRoutes, catSelected)
+export desktopMap = frame {
+  doc: "01  /  リンク先をたどる　1440\n10月1日と9月23日が、それぞれ「猫」に張ったリンクです。起点は黒い日付、矢印の先はリンク先。絞り込んでも図の枠と起点を固定します。",
+  meta: {
+    code: "frontend/authoring/UniverseGraph.tsx#UniverseGraph",
+    url: "https://weblog.ason.as/2026-10-01#universe"
+  },
+  left: 0px,
+  top: 0px,
+  width: 1440px,
+  min-height: 960px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, main],
+
+  bar = frame : c.bar {
+    width: 100%,
+
+    actions {
+      anchor {
+        meta: {action: "restore-reading-position"}
+      }
+    }
+  }
+
+  main = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 26px}},
+    padding: [36px, 120px, 56px],
+    children: [heading, body],
+
+    heading = frame : c.heading {
+      width: 100%,
+
+      tools {
+        filters {
+          date {
+            connections[0].target: dates.tagMap,
+            connections[0].label: "日付で探す・202610を選ぶ"
+          }
+
+          all {
+            connections[0].target: allRoutes,
+            connections[0].label: "すべて"
+          }
+        }
+      }
+
+      line {
+        view {
+          list {
+            connections[0].target: desktopList,
+            connections[0].label: "一覧"
+          }
+        }
+      }
+    }
+
+    body = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 48px}},
+      children: [graph, side],
+
+      graph = frame {
+        width: 752px,
+        layout: {stack: {direction: .column}},
+        children: [map, route],
+
+        map = frame : maps.field {
+          cat {
+            connections[0].target: catSelected,
+            connections[0].label: "リンク先の「猫」を選ぶ"
+          }
+        }
+
+        route = frame : c.route {
+          continueLink {
+            connections[0].target: desktopList,
+            connections[0].label: "選択を保って一覧で追加取得"
+          }
+        }
+      }
+
+      side = frame : c.side {}
+    }
+  }
+}
+
+@variants(smallMap)
+export phoneMap = frame {
+  doc: "03  /  片手でたどる　390\n点とラベルは一つのボタン。タップで青い経路・輪・下の抜粋だけが変わり、カード全体でページを開きます。「本文に戻る」で読んでいた位置に戻ります。",
+  meta: {
+    code: "frontend/authoring/UniverseGraph.tsx#UniverseGraph",
+    url: "https://weblog.ason.as/2026-10-01#universe"
+  },
+  left: 0px,
+  top: 1120px,
+  width: 390px,
+  min-height: 844px,
+  layout: {stack: {direction: .column, align-items: .center}},
+  fill: ui.color.paper,
+  children: [bar, heading, map, route, preview, more],
+
+  bar = frame : mobile.bar {
+    width: 100%,
+
+    actions {
+      anchor {
+        meta: {action: "restore-reading-position"}
+      }
+    }
+  }
+
+  heading = frame : c.compact {
+    width: 100%,
+
+    tools {
+      filters {
+        date {
+          connections[0].target: dates.weekdayMap,
+          connections[0].label: "日付・木曜日"
+        }
+      }
+    }
+
+    line {
+      view {
+        list {
+          connections[0].target: phoneList,
+          connections[0].label: "一覧"
+        }
+      }
+    }
+  }
+
+  map = frame : maps.pocket {}
+
+  route = frame : c.phoneRoute {}
+
+  preview = frame : c.phonePreview {
+    meta: {href: "/2026-09-23", via: "/猫"}
+  }
+
+  more = frame : c.phoneMore {
+    connections[0].label: "選択を保って一覧で追加取得",
+    connections[0].target: phoneList
+  }
+}
+
+@variants(allList, catList)
+export desktopList = frame {
+  doc: "02  /  経路ごとに読む　1440\n「猫」の下の9月23日だけが選択中。「Halo」にもリンクしたので、同じ日記がその下にも載ります。見出しはリンク先、行はそこへリンクした記事を開きます。",
+  meta: {
+    code: "frontend/authoring/UniverseDetails.tsx#UniverseList",
+    url: "https://weblog.ason.as/2026-10-01#universe"
+  },
+  left: 1800px,
+  top: 0px,
+  width: 1440px,
+  min-height: 960px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, main],
+
+  bar = frame : c.bar {
+    width: 100%
+  }
+
+  main = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 26px}},
+    padding: [36px, 120px, 56px],
+    children: [heading, body],
+
+    heading = frame : c.heading {
+      width: 100%,
+
+      tools {
+        filters {
+          date {
+            connections[0].target: dates.listOnly,
+            connections[0].label: "日付で探す・202610を選ぶ"
+          }
+
+          all {
+            connections[0].target: allList,
+            connections[0].label: "すべて"
+          }
+        }
+      }
+
+      line {
+        @with-variant(c.listMode)
+        view {
+          map {
+            connections[0].target: desktopMap,
+            connections[0].label: "関係図へ戻る"
+          }
+        }
+      }
+    }
+
+    body = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 48px}},
+      children: [items, side],
+
+      items = frame : rows.links {}
+
+      side = frame : c.side {}
+    }
+  }
+}
+
+@variants(smallList, expandedList)
+export phoneList = frame {
+  doc: "04  /  選んだ経路を保つ　390\n「一覧」は表示の切り替えだけ。「続きを一覧で見る」は切り替え後に追加取得します。記事から戻ると、表示・条件・選択した経路・スクロール位置を復元します。",
+  meta: {
+    code: "frontend/authoring/UniverseDetails.tsx#UniverseList",
+    url: "https://weblog.ason.as/2026-10-01#universe"
+  },
+  left: 735px,
+  top: 1120px,
+  width: 390px,
+  min-height: 844px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, heading, items],
+
+  bar = frame : mobile.bar {
+    width: 100%
+  }
+
+  heading = frame : c.compact {
+    width: 100%,
+
+    tools {
+      filters {
+        date {
+          connections[0].target: dates.weekdayList,
+          connections[0].label: "日付・木曜日"
+        }
+      }
+    }
+
+    line {
+      @with-variant(c.listMode)
+      view {
+        map {
+          connections[0].target: phoneMap,
+          connections[0].label: "関係図"
+        }
+      }
+    }
+  }
+
+  items = frame : rows.compactLinks {
+    width: 100%
+  }
+}
+
+smallList = frame : phoneList {
+  doc: "05  /  幅320pxは一覧から\n文字だけの切り替えで関係図にも移れます。行は高さを固定せず折り返し。選択状態は色に加え、輪と「選択中」で示します。",
+  left: 1470px,
+  top: 1120px,
+  width: 320px,
+
+  heading {
+    line {
+      view {
+        map {
+          connections[0].target: smallMap,
+          width: 64px,
+
+          mark {
+            display: .none
+          }
+        }
+
+        list {
+          width: 54px,
+
+          mark {
+            display: .none
+          }
+        }
+      }
+
+      title {
+        font-size: 20
+      }
+    }
+
+    tools {
+      conditions {
+        width: 288px
+      }
+    }
+
+    padding-top: 12px,
+    padding-left: 16px,
+    padding-right: 16px
+  }
+
+  items {
+    keyboard {
+      relation {
+        glyph {
+          display: .none
+        }
+      }
+
+      layout.grid.column-gap: 8px,
+
+      title {
+        font-size: 18
+      }
+    }
+
+    halo {
+      target {
+        relation {
+          glyph {
+            display: .none
+          }
+        }
+
+        layout.grid.column-gap: 8px
+      }
+    }
+
+    cat {
+      target {
+        relation {
+          glyph {
+            display: .none
+          }
+        }
+
+        layout.grid.column-gap: 8px
+      }
+
+      sources {
+        entries {
+          one {
+            copy {
+              title {
+                layout.stack.item-gap: 5px
+              }
+            }
+          }
+        }
+      }
+    }
+
+    padding-left: 16px,
+    padding-right: 16px
+  }
+
+  bar {
+    actions {
+      layout.stack.item-gap: 3px,
+
+      anchor {
+        label {
+          font-size: 13
+        }
+      }
+    }
+
+    brand {
+      font-size: 16
+    }
+
+    padding-left: 16px,
+    padding-right: 4px
+  }
+}
+
+expandedList = frame : phoneList {
+  doc: "06  /  文字を拡大したとき\n1rem が24px以上、または有効幅が22rem以下なら一覧を優先。切り替えを独立した段に移し、行とタグは折り返して全文を読めるようにします。",
+  left: 2120px,
+  top: 1120px,
+
+  heading {
+    line {
+      view {
+        width: 100%,
+
+        list {
+          width: 170px,
+          height: 52px,
+
+          label {
+            font-size: 21
+          }
+        }
+
+        map {
+          width: 170px,
+          height: 52px,
+
+          label {
+            font-size: 21
+          }
+        }
+      }
+
+      layout.stack.direction: .column,
+      layout.stack.item-gap: 14px,
+      layout.stack.justify-content: .start,
+      layout.stack.align-items: .start,
+
+      title {
+        font-size: 30
+      }
+    }
+
+    layout.stack.item-gap: 12px,
+
+    tools {
+      filters {
+        into {
+          label {
+            font-size: 22
+          }
+        }
+
+        date {
+          label {
+            font-size: 22
+          }
+        }
+
+        out {
+          label {
+            font-size: 22
+          }
+        }
+      }
+    }
+  }
+
+  items {
+    footer {
+      height: 60px,
+
+      label {
+        font-size: 21
+      }
+    }
+
+    cat {
+      sources {
+        entries {
+          one {
+            copy {
+              open {
+                height: 48px,
+
+                label {
+                  font-size: 22
+                }
+              }
+
+              excerpt {
+                font-size: 22
+              }
+
+              title {
+                state {
+                  word {
+                    font-size: 18
+                  }
+                }
+
+                label {
+                  font-size: 23
+                }
+              }
+            }
+          }
+        }
+
+        caption {
+          font-size: 20
+        }
+      }
+
+      target {
+        title {
+          font-size: 26
+        }
+
+        relation {
+          label {
+            font-size: 19
+          }
+        }
+      }
+    }
+
+    layout.stack.item-gap: 20px,
+
+    start {
+      layout.stack.wrap: .true,
+      layout.stack.line-gap: 8px,
+
+      day {
+        font-size: 21
+      }
+
+      role {
+        font-size: 18
+      }
+    }
+
+    halo {
+      sources {
+        entries {
+          one {
+            copy {
+              excerpt {
+                contents: "猫はかわいい　猫にHaloをやらせてみたい　これは新しい記事をつくってみる",
+                font-size: 22
+              }
+
+              title {
+                label {
+                  font-size: 23
+                }
+              }
+            }
+          }
+
+          two {
+            copy {
+              excerpt {
+                font-size: 22
+              }
+
+              title {
+                label {
+                  font-size: 23
+                }
+              }
+            }
+          }
+        }
+
+        caption {
+          font-size: 20
+        }
+      }
+
+      target {
+        title {
+          font-size: 26
+        }
+
+        relation {
+          label {
+            font-size: 19
+          }
+        }
+      }
+    }
+
+    keyboard {
+      title {
+        font-size: 24
+      }
+
+      relation {
+        label {
+          font-size: 19
+        }
+      }
+    }
+  }
+
+  bar {
+    height: 68px,
+
+    actions {
+      layout.stack.item-gap: 2px,
+
+      anchor {
+        label {
+          font-size: 18
+        }
+      }
+    }
+
+    brand {
+      font-size: 21
+    }
+  }
+}
+
+smallMap = frame : phoneMap {
+  doc: "07  /  幅320pxでも関係図へ\n同じ経路・同じ抜粋。幅が足りない場合は点を小さくせず、副経路を一覧に送ります。",
+  left: 2840px,
+  top: 1120px,
+  width: 320px,
+
+  more {
+    connections[0].target: smallList,
+    connections[0].label: "一覧で追加取得",
+    width: 288px
+  }
+
+  heading {
+    line {
+      view {
+        list {
+          connections[0].target: smallList,
+          connections[0].label: "一覧に戻る",
+          width: 54px,
+
+          mark {
+            display: .none
+          }
+        }
+
+        map {
+          width: 64px,
+
+          mark {
+            display: .none
+          }
+        }
+      }
+
+      title {
+        font-size: 20
+      }
+    }
+
+    tools {
+      conditions {
+        width: 288px
+      }
+    }
+
+    padding-top: 12px,
+    padding-left: 16px,
+    padding-right: 16px
+  }
+
+  map {
+    halo {
+      left: 164px
+    }
+
+    keyboard {
+      left: 42px
+    }
+
+    source {
+      left: 220px,
+      width: 100px,
+
+      portrait {
+        width: 50px,
+        height: 50px
+      }
+    }
+
+    cat {
+      left: 115px,
+      width: 90px,
+
+      disc {
+        width: 32px,
+        height: 32px
+      }
+    }
+
+    origin {
+      left: 0px,
+      width: 100px,
+
+      portrait {
+        width: 54px,
+        height: 54px
+      }
+    }
+
+    width: 320px,
+
+    second {
+      contents: compactSecond
+    }
+
+    first {
+      contents: compactFirst
+    }
+
+    others {
+      contents: compactEdges
+    }
+  }
+
+  preview {
+    width: 320px,
+
+    copy {
+      title {
+        font-size: 21
+      }
+    }
+
+    padding-top: 20px,
+    padding-left: 16px,
+    padding-bottom: 12px,
+    padding-right: 16px
+  }
+
+  route {
+    width: 320px,
+
+    steps {
+      layout.stack.item-gap: 8px
+    }
+  }
+
+  bar {
+    actions {
+      layout.stack.item-gap: 3px,
+
+      anchor {
+        label {
+          font-size: 13
+        }
+      }
+    }
+
+    brand {
+      font-size: 16
+    }
+
+    padding-left: 16px,
+    padding-right: 4px
+  }
+}
+
+allRoutes = frame : desktopMap {
+  doc: "08  /  すべて　交差は接続ではない\n実線は本文、破線はタグ。交点では奥の線を切り、点のある場所だけで線をつなぎます。猫 → Halo も猫 → 202610 も「猫」の本文にあるリンクです。",
+  left: 0px,
+  top: 2660px,
+
+  main {
+    body {
+      graph {
+        overrides: [insert(key, after = desktopMap.main.body.graph.route)],
+
+        route {
+          continueLink {
+            connections[0].target: allList,
+            connections[0].label: "続きを一覧で見る"
+          }
+        }
+
+        @with-variant(maps.full)
+        map {}
+      }
+    }
+
+    heading {
+      tools {
+        filters {
+          @with-variant(c.tab)
+          out {
+            connections[0].target: desktopMap,
+            connections[0].label: "本文のリンク先に絞る"
+          }
+
+          @with-variant(c.currentTab)
+          all {}
+        }
+      }
+
+      line {
+        view {
+          list {
+            connections[0].target: allList,
+            connections[0].label: "すべての一覧"
+          }
+        }
+      }
+    }
+  }
+
+  key = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 28px}},
+    padding: [18px, 0px],
+    children: [links, calendarKey],
+
+    links = frame {
+      layout: {stack: {align-items: .center, item-gap: 7px}},
+      children: [symbol, name],
+
+      symbol = asset {
+        width: 17px,
+        height: 17px,
+        fill: ui.color.topic,
+        contents: chain
+      }
+
+      name = text {
+        fill: ui.color.secondary,
+        contents: "実線は本文のリンク",
+        font-size: 14
+      }
+    }
+
+    calendarKey = frame {
+      layout: {stack: {align-items: .center, item-gap: 7px}},
+      children: [symbol, name],
+
+      symbol = asset {
+        width: 17px,
+        height: 17px,
+        fill: ui.color.calendar,
+        contents: calendar
+      }
+
+      name = text {
+        fill: ui.color.secondary,
+        contents: "破線は日付・曜日のタグ",
+        font-size: 14
+      }
+    }
+  }
+}
+
+catSelected = frame : desktopMap {
+  doc: "09  /  「猫」を選んだ後\n位置はそのまま、青い矢印は10月1日 → 猫の1本に。9月23日の輪を外し、抜粋とリンク先も「猫」に切り替えます。",
+  left: 1800px,
+  top: 2660px,
+
+  main {
+    body {
+      graph {
+        route {
+          continueLink {
+            connections[0].target: catList,
+            connections[0].label: "続きを一覧で見る"
+          }
+
+          steps {
+            target {
+              fill[0].color: ui.color.selected
+            }
+
+            via {
+              display: .none
+            }
+
+            back {
+              display: .none
+            }
+          }
+        }
+
+        map {
+          @with-variant(maps.diary)
+          source {
+            connections[0].target: desktopMap,
+            connections[0].label: "9月23日を選ぶ"
+          }
+
+          @with-variant(maps.marked)
+          cat {
+            top: 30px
+          }
+
+          second {
+            fill[0].color: ui.color.topic,
+            opacity: 0.56
+          }
+        }
+      }
+
+      side {
+        selection {
+          meta: {href: "/猫", via: "/2026-10-01"},
+
+          copy {
+            excerpt {
+              contents: "猫はかわいい\n猫にHaloをやらせてみたい\nこれは新しい記事をつくってみる"
+            }
+
+            title {
+              contents: "猫"
+            }
+
+            reason {
+              label {
+                contents: "本文のリンク先"
+              }
+            }
+          }
+        }
+      }
+    }
+
+    heading {
+      line {
+        view {
+          list {
+            connections[0].target: catList,
+            connections[0].label: "「猫」を選んだまま一覧へ"
+          }
+        }
+      }
+    }
+  }
+}
+
+allList = frame : desktopList {
+  doc: "10  /  すべての一覧\n日付・曜日もリンク先ごとにまとめます。1つのURLは図では1つの点、一覧では経路ごとの行になります。",
+  left: 0px,
+  top: 3780px,
+
+  main {
+    body {
+      items {
+        overrides: [
+          insert(weekday, after = rows.links.keyboard),
+          insert(month, after = weekday)
+        ]
+      }
+    }
+
+    heading {
+      tools {
+        filters {
+          @with-variant(c.tab)
+          out {
+            connections[0].target: desktopList,
+            connections[0].label: "リンク先"
+          }
+
+          @with-variant(c.currentTab)
+          all {}
+        }
+      }
+
+      line {
+        view {
+          map {
+            connections[0].target: allRoutes,
+            connections[0].label: "関係図"
+          }
+        }
+      }
+    }
+  }
+
+  weekday = frame : rows.cluster {
+    width: 100%,
+    border[0].color: ui.color.divider,
+    border[0].sides: .top,
+
+    sources {
+      entries {
+        one {
+          thumb {
+            fill[0].image.ref: dog,
+            fill[0].image.sizing: .fill,
+            display: .visible
+          }
+
+          meta: {href: "/2026-08-27", via: "木曜日"},
+          layout.grid.columns: [76px, 1fr, 18px],
+
+          copy {
+            excerpt {
+              contents: "日記を書いてみる。画像を貼ってみるね"
+            }
+
+            title {
+              label {
+                contents: "2026年8月27日（木）"
+              }
+            }
+          }
+        }
+
+        two {
+          meta: {href: "/2026-08-13", via: "木曜日"},
+
+          copy {
+            excerpt {
+              contents: "過去につくった音源とかサンプリングの音声を整頓している。"
+            }
+
+            title {
+              label {
+                contents: "2026年8月13日（木）"
+              }
+            }
+          }
+
+          display: .visible
+        }
+      }
+
+      caption {
+        contents: "同じ木曜日の日記"
+      }
+    }
+
+    target {
+      title {
+        fill[0].color: ui.color.calendar,
+        contents: "木曜日",
+        font-size: 18
+      }
+
+      relation {
+        label {
+          fill[0].color: ui.color.calendar,
+          contents: "日付タグ"
+        }
+
+        glyph {
+          fill[0].color: ui.color.calendar,
+          contents: calendar
+        }
+
+        toward {
+          display: .none
+        }
+      }
+
+      meta: {href: "/木曜日"}
+    }
+  }
+
+  month = frame : rows.cluster {
+    width: 100%,
+    border[0].color: ui.color.divider,
+    border[0].sides: .top,
+
+    sources {
+      entries {
+        overrides: [insert(seven, after = .nil), insert(four, after = seven)],
+
+        one {
+          meta: {href: "/猫", via: "202610"},
+
+          copy {
+            excerpt {
+              contents: "猫はかわいい　猫にHaloをやらせてみたい　これは新しい記事をつくってみる"
+            }
+
+            title {
+              label {
+                contents: "猫"
+              }
+            }
+          }
+        }
+      }
+
+      caption {
+        contents: "「202610」へのリンク元"
+      }
+    }
+
+    target {
+      title {
+        fill[0].color: ui.color.calendar,
+        contents: "202610",
+        font-size: 18
+      }
+
+      relation {
+        label {
+          fill[0].color: ui.color.calendar,
+          contents: "日付タグ"
+        }
+
+        glyph {
+          fill[0].color: ui.color.calendar,
+          contents: calendar
+        }
+
+        toward {
+          display: .none
+        }
+      }
+
+      meta: {href: "/202610"}
+    }
+  }
+
+  seven = frame : rows.row {
+    meta: {href: "/2026-10-07", via: "202610"},
+    width: 100%,
+
+    copy {
+      excerpt {
+        contents: "新しいエディタで動画をアップロードしてみる。"
+      }
+
+      title {
+        label {
+          contents: "2026年10月7日（水）"
+        }
+      }
+    }
+  }
+
+  four = frame : rows.row {
+    meta: {href: "/2026-10-04", via: "202610"},
+    width: 100%,
+    layout.grid.columns: [76px, 1fr, 18px],
+
+    thumb {
+      fill[0].image.ref: tabby,
+      fill[0].image.sizing: .fill,
+      display: .visible
+    }
+
+    copy {
+      excerpt {
+        contents: "ねこ　日曜日 202610 1004 日記"
+      }
+
+      title {
+        label {
+          contents: "2026年10月4日（日）"
+        }
+      }
+    }
+  }
+}
+
+catList = frame : desktopList {
+  doc: "11  /  リンク先そのものを選択\n「猫」の見出しと右の抜粋は同じページを開きます。9月23日の行や別の経路の「猫」には選択を付けません。",
+  left: 1800px,
+  top: 3780px,
+
+  main {
+    body {
+      side {
+        selection {
+          meta: {href: "/猫", via: "/2026-10-01"},
+
+          copy {
+            excerpt {
+              contents: "猫はかわいい\n猫にHaloをやらせてみたい\nこれは新しい記事をつくってみる"
+            }
+
+            title {
+              contents: "猫"
+            }
+
+            reason {
+              label {
+                contents: "本文のリンク先"
+              }
+            }
+          }
+        }
+      }
+
+      items {
+        cat {
+          sources {
+            entries {
+              @with-variant(rows.row)
+              one {}
+            }
+          }
+
+          target {
+            border[0].color: ui.color.selected,
+            fill[0].color: ui.color.soft,
+
+            title {
+              fill[0].color: ui.color.selected,
+              subrange[0].range: [3, 6],
+              subrange[0].font-size: 13,
+              contents: "猫　 選択中"
+            }
+
+            relation {
+              toward {
+                fill[0].color: ui.color.selected
+              }
+
+              label {
+                fill[0].color: ui.color.selected
+              }
+
+              glyph {
+                fill[0].color: ui.color.selected
+              }
+            }
+
+            border[0].width: 3px,
+            border[0].sides: .left,
+            corner-radius: 8px,
+            padding-left: 16px,
+            padding-right: 16px
+          }
+        }
+      }
+    }
+
+    heading {
+      line {
+        view {
+          map {
+            connections[0].target: catSelected,
+            connections[0].label: "「猫」を保って関係図へ"
+          }
+        }
+      }
+    }
+  }
+}

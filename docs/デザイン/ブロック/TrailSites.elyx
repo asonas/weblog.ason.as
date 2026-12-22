@@ -1,0 +1,884 @@
+import "docs/デザイン/ブロック/TrailControls.elyx" as c
+import "docs/デザイン/トークン/Reader.elyx" as ui
+import "docs/デザイン/ブロック/TrailMaps.elyx" as maps
+import "docs/デザイン/素材/trails/page.svg" as page
+import "docs/デザイン/素材/trails/link.svg" as chain
+import "docs/デザイン/素材/trails/paper.svg" as grid
+import "docs/デザイン/素材/trails/paper-small.svg" as gridSmall
+import "docs/デザイン/ブロック/TrailList.elyx" as rows
+import "docs/デザイン/素材/trails/web-out.svg" as webLine
+import "docs/デザイン/素材/trails/web-more.svg" as webOthers
+import "docs/デザイン/素材/trails/web-in.svg" as incoming
+import "docs/デザイン/素材/trails/web-in-more.svg" as otherSource
+import "docs/デザイン/素材/trails/web-out-small.svg" as phoneWeb
+import "docs/デザイン/素材/trails/web-more-small.svg" as phoneOthers
+import "docs/デザイン/素材/trails/web-in-small.svg" as phoneIn
+import "docs/デザイン/素材/trails/web-in-more-small.svg" as phoneOther
+import "docs/デザイン/素材/trails/world.svg" as world
+import "docs/デザイン/素材/outbound.svg" as external
+import "docs/デザイン/素材/trails/jnbk.png" as ogp
+
+@variants(phoneOrigin)
+export origin = frame : maps.here {
+  meta: {
+    url: "https://weblog.ason.as/まじめにソーシャル・ネットワーキングをやりなおす2026"
+  },
+  left: 0px,
+  top: 0px,
+  width: 220px,
+  overrides: [insert(title, after = maps.here.name)],
+
+  name {
+    label {
+      contents: "weblog.ason.as"
+    }
+  }
+
+  portrait {
+    overrides: [insert(symbol, after = .nil)],
+    fill[0].color: ui.color.ink,
+    layout.stack.justify-content: .center,
+    layout.stack.align-items: .center
+  }
+
+  title = text {
+    width: 100%,
+    fill: ui.color.body,
+    contents: "まじめにソーシャル・\nネットワーキングを…",
+    font-size: 14,
+    font-style: "Medium",
+    line-height: 1.45,
+    align: .center
+  }
+
+  symbol = asset {
+    width: 40px,
+    height: 40px,
+    fill: ui.color.paper,
+    contents: page
+  }
+}
+
+export destination = frame : maps.marked {
+  meta: {
+    host: "jnbk.app",
+    href: "https://jnbk.app/topics/まじめにソーシャル・ネットワーキングをやりなおす2026"
+  },
+  left: 310px,
+  top: 0px,
+  width: 252px,
+  overrides: [insert(slug, after = maps.hub.disc)],
+
+  disc {
+    fill[0].color: ui.color.paper,
+
+    glyph {
+      fill[0].color: ui.color.topic,
+      width: 29px,
+      height: 29px,
+      contents: world
+    }
+  }
+
+  role {
+    fill[0].color: ui.color.selected,
+    contents: "外部リンク"
+  }
+
+  name {
+    contents: "jnbk.app ↗",
+    font-size: 21
+  }
+
+  slug = text {
+    width: 100%,
+    fill: ui.color.body,
+    contents: "まじめにソーシャル・\nネットワーキングをやりなおす…",
+    font-size: 15,
+    font-style: "Medium",
+    line-height: 1.5,
+    align: .center
+  }
+}
+
+@variants(sitePhone)
+export siteMap = frame {
+  left: 0px,
+  top: 312px,
+  width: 752px,
+  height: 464px,
+  fill: ui.color.map,
+  corner-radius: [12px, 12px, 0px, 0px],
+  overflow: .clip,
+  children: [paper, other, line, here, web, hatena, book, july],
+
+  paper = asset {
+    width: 100%,
+    height: 100%,
+    opacity: 0.13,
+    fill: ui.color.link,
+    contents: grid
+  }
+
+  other = asset {
+    width: 100%,
+    height: 100%,
+    opacity: 0.63,
+    fill: ui.color.topic,
+    contents: webOthers
+  }
+
+  line = asset {
+    width: 100%,
+    height: 100%,
+    fill: ui.color.selected,
+    contents: webLine
+  }
+
+  here = frame : origin {
+    left: 12px,
+    top: 116px
+  }
+
+  web = frame : destination {
+    left: 386px,
+    top: 45px,
+    layout.stack.item-gap: 8px
+  }
+
+  hatena = frame {
+    meta: {href: "https://ylgbk.hatenablog.com/entry/good_by_x"},
+    left: 140px,
+    top: 363px,
+    width: 244px,
+    layout: {stack: {direction: .column, align-items: .center, item-gap: 4px}},
+    children: [disc, host, slug],
+
+    disc = shape {
+      width: 26px,
+      height: 26px,
+      fill: ui.color.paper,
+      border: {color: ui.color.topic, width: 2.5px},
+      type: .ellipse
+    }
+
+    host = text {
+      fill: ui.color.topic,
+      contents: "ylgbk.hatenablog.com ↗",
+      font-size: 15,
+      font-style: "Bold"
+    }
+
+    slug = text {
+      fill: ui.color.secondary,
+      contents: "/entry/good_by_x",
+      font-size: 13
+    }
+  }
+
+  book = frame : maps.dot {
+    left: 383px,
+    top: 302px,
+    width: 190px,
+
+    name {
+      width: 100%,
+      contents: "クリエイト・フォー・\nパーソナリティ",
+      font-size: 15,
+      line-height: 1.5,
+      align: .center
+    }
+  }
+
+  july = frame : maps.diary {
+    meta: {href: "/2026-07-11"},
+    left: 588px,
+    top: 280px,
+    width: 136px,
+
+    portrait {
+      width: 60px,
+      height: 60px
+    }
+
+    role {
+      display: .none
+    }
+
+    name {
+      contents: "2026-07-11",
+      font-size: 14
+    }
+  }
+}
+
+@variants(backlinkPhone)
+export backlinkMap = frame {
+  left: 920px,
+  top: 312px,
+  width: 752px,
+  height: 464px,
+  fill: ui.color.map,
+  corner-radius: [12px, 12px, 0px, 0px],
+  overflow: .clip,
+  children: [paper, other, line, here, aug15, aug13],
+
+  paper = asset {
+    width: 100%,
+    height: 100%,
+    opacity: 0.13,
+    fill: ui.color.link,
+    contents: grid
+  }
+
+  other = asset {
+    width: 100%,
+    height: 100%,
+    opacity: 0.63,
+    fill: ui.color.topic,
+    contents: otherSource
+  }
+
+  line = asset {
+    width: 100%,
+    height: 100%,
+    fill: ui.color.selected,
+    contents: incoming
+  }
+
+  here = frame : origin {
+    left: 12px,
+    top: 116px
+  }
+
+  aug15 = frame : maps.chosen {
+    meta: {href: "/2026-08-15"},
+    left: 540px,
+    top: 126px,
+
+    role {
+      contents: "この記事へのリンク元"
+    }
+
+    name {
+      contents: "2026-08-15"
+    }
+  }
+
+  aug13 = frame : maps.diary {
+    meta: {href: "/2026-08-13"},
+    left: 400px,
+    top: 304px,
+
+    portrait {
+      width: 64px,
+      height: 64px
+    }
+
+    role {
+      display: .none
+    }
+
+    name {
+      contents: "2026-08-13"
+    }
+  }
+}
+
+export phoneOrigin = frame : origin {
+  left: 700px,
+  top: 0px,
+  width: 116px,
+  layout.stack.item-gap: 7px,
+
+  portrait {
+    width: 60px,
+
+    symbol {
+      width: 28px,
+      height: 28px
+    }
+
+    height: 60px
+  }
+
+  role {
+    height: 17px,
+    font-size: 12
+  }
+
+  title {
+    display: .none
+  }
+
+  name {
+    label {
+      font-size: 12
+    }
+
+    padding-top: 4px,
+    padding-left: 6px,
+    padding-bottom: 4px,
+    padding-right: 6px
+  }
+}
+
+export sitePhone = frame : siteMap {
+  left: 0px,
+  top: 860px,
+  width: 390px,
+  height: 268px,
+  corner-radius: 0px,
+
+  book {
+    left: 198px,
+    top: 174px,
+    width: 174px,
+
+    disc {
+      width: 20px,
+      height: 20px
+    }
+
+    name {
+      font-size: 13
+    }
+  }
+
+  hatena {
+    left: 6px,
+    top: 191px,
+    width: 196px,
+
+    disc {
+      width: 20px,
+      height: 20px
+    }
+
+    slug {
+      font-size: 12
+    }
+
+    host {
+      font-size: 13
+    }
+  }
+
+  web {
+    left: 173px,
+    top: 6px,
+    width: 190px,
+
+    disc {
+      width: 40px,
+
+      glyph {
+        width: 22px,
+        height: 22px
+      }
+
+      height: 40px
+    }
+
+    name {
+      height: 25px,
+      font-size: 18
+    }
+
+    role {
+      height: 16px,
+      font-size: 12
+    }
+
+    layout.stack.item-gap: 4px,
+
+    slug {
+      contents: "まじめにソーシャル・\nネットワーキングを…",
+      font-size: 13,
+      line-height: 1.4
+    }
+  }
+
+  july {
+    display: .none
+  }
+
+  @with-variant(phoneOrigin)
+  here {
+    left: 2px,
+    top: 52px
+  }
+
+  line {
+    contents: phoneWeb
+  }
+
+  other {
+    contents: phoneOthers
+  }
+
+  paper {
+    contents: gridSmall
+  }
+}
+
+export backlinkPhone = frame : backlinkMap {
+  left: 520px,
+  top: 860px,
+  width: 390px,
+  height: 268px,
+  corner-radius: 0px,
+
+  aug13 {
+    left: 185px,
+    top: 168px,
+    width: 132px,
+
+    portrait {
+      width: 50px,
+
+      glyph {
+        width: 22px,
+        height: 22px
+      }
+
+      height: 50px
+    }
+
+    layout.stack.item-gap: 5px,
+
+    name {
+      contents: "08/13（木）",
+      font-size: 14
+    }
+  }
+
+  aug15 {
+    left: 221px,
+    top: 26px,
+
+    portrait {
+      badge {
+        right: -5px,
+        bottom: -5px,
+        width: 22px,
+
+        mark {
+          width: 15px,
+          height: 15px
+        }
+
+        height: 22px
+      }
+
+      width: 54px,
+
+      glyph {
+        width: 24px,
+        height: 24px
+      }
+
+      height: 54px
+    }
+
+    width: 146px,
+
+    role {
+      height: 17px,
+      font-size: 12
+    }
+
+    layout.stack.item-gap: 7px,
+
+    name {
+      contents: "08/15（土）",
+      font-size: 14
+    }
+  }
+
+  @with-variant(phoneOrigin)
+  here {
+    left: 2px,
+    top: 52px
+  }
+
+  line {
+    contents: phoneIn
+  }
+
+  other {
+    contents: phoneOther
+  }
+
+  paper {
+    contents: gridSmall
+  }
+}
+
+@variants(compactArticle, fallback)
+export article = frame : c.preview {
+  meta: {
+    href: "https://jnbk.app/topics/まじめにソーシャル・ネットワーキングをやりなおす2026",
+    rel: "noreferrer",
+    target: "_blank"
+  },
+  left: 0px,
+  top: 1220px,
+  layout.stack.item-gap: 20px,
+
+  photo {
+    fill[0].image.ref: ogp,
+    fill[0].image.sizing: .fill,
+    height: 178px,
+    display: .visible
+  }
+
+  copy {
+    open {
+      glyph {
+        contents: external
+      }
+
+      label {
+        contents: "リンク先を開く"
+      }
+    }
+
+    excerpt {
+      contents: "Project N26としてつくったこのjnbk.appで、2026-06-17の分から日記を書いている。2019-08-23から2026-06-16まではCosense(Scrapbox)で書いていたので、約7年間お世話になった場所を離れたことになる。",
+      font-size: 16,
+      line-height: 1.8
+    }
+
+    title {
+      contents: "まじめにソーシャル・\nネットワーキングをやりなおす2026",
+      font-size: 23
+    }
+
+    reason {
+      label {
+        contents: "外部リンク　/　jnbk.app"
+      }
+    }
+  }
+}
+
+export compactArticle = frame : article {
+  left: 500px,
+  top: 1220px,
+  width: 390px,
+  padding-top: 16px,
+  padding-left: 20px,
+  padding-bottom: 12px,
+  padding-right: 20px,
+  layout.stack.item-gap: 14px,
+
+  photo {
+    fill[1].image.ref: ogp,
+    fill[0].color: rgb(100%, 55.6863%, 77.6471%),
+    fill[1].image.sizing: .fit,
+    height: 102px
+  }
+
+  copy {
+    layout.stack.item-gap: 8px,
+
+    excerpt {
+      contents: "Project N26としてつくったこのjnbk.appで、2026-06-17の分から日記を書いている。…",
+      line-height: 1.65
+    }
+
+    title {
+      font-size: 20
+    }
+
+    reason {
+      label {
+        font-size: 14
+      }
+    }
+  }
+}
+
+export fallback = frame : article {
+  left: 1000px,
+  top: 1220px,
+
+  copy {
+    excerpt {
+      fill[0].color: ui.color.secondary,
+      contents: "プレビューを取得できませんでした。\nリンク先は開けます。"
+    }
+
+    title {
+      contents: "jnbk.app",
+      font-size: 24
+    }
+
+    reason {
+      label {
+        contents: "本文のリンク先　/　外部サイト"
+      }
+    }
+  }
+
+  photo {
+    display: .none
+  }
+}
+
+export incomingArticle = frame : c.preview {
+  meta: {href: "/2026-08-15"},
+  left: 1000px,
+  top: 1560px,
+
+  copy {
+    reason {
+      label {
+        contents: "この記事へのリンク元"
+      }
+    }
+
+    title {
+      contents: "2026年8月15日（土）"
+    }
+
+    excerpt {
+      contents: "連続して日記が書けているけど、曜日の感覚が抜け落ちていて普通に今日が平日で子どもを学童に連れて行く日かと思っていた。昨日の通院でもらった新しい薬を飲み始めてからかなり調子が良くて…"
+    }
+  }
+}
+
+export book = frame : rows.cluster {
+  left: 0px,
+  top: 1950px,
+  width: 752px,
+
+  sources {
+    entries {
+      one {
+        meta: {href: "/2026-07-11"},
+
+        copy {
+          title {
+            label {
+              contents: "2026年7月11日（土）"
+            }
+          }
+
+          excerpt {
+            contents: "自分の自意識との向き合い方を考えるようになった。クリエイト・フォー・パーソナリティという本…"
+          }
+        }
+      }
+    }
+
+    caption {
+      contents: "このページへのリンク元"
+    }
+  }
+
+  target {
+    relation {
+      label {
+        contents: "本文のリンク先"
+      }
+    }
+
+    title {
+      contents: "クリエイト・フォー・パーソナリティ",
+      font-size: 17
+    }
+  }
+}
+
+export lead = frame {
+  left: 940px,
+  top: 1950px,
+  width: 390px,
+  layout: {stack: {direction: .column, item-gap: 6px}},
+  fill: ui.color.map,
+  corner-radius: 8px,
+  padding: 14px,
+  children: [role, title],
+
+  role = text {
+    fill: ui.color.secondary,
+    contents: "いまの記事　/　weblog.ason.as",
+    font-size: 13,
+    font-style: "Medium"
+  }
+
+  title = text {
+    width: 100%,
+    fill: ui.color.ink,
+    contents: "まじめにソーシャル・ネットワーキングをやりなおす2026",
+    font-size: 16,
+    font-style: "Bold",
+    line-height: 1.5
+  }
+}
+
+export sites = frame {
+  left: 0px,
+  top: 2300px,
+  width: 752px,
+  layout: {stack: {direction: .column, item-gap: 14px}},
+  fill: ui.color.paper,
+  children: [start, externalHeading, jnbk, hatena, local],
+
+  start = frame : lead {
+    width: 100%
+  }
+
+  externalHeading = frame {
+    layout: {stack: {align-items: .center, item-gap: 7px}},
+    padding-top: 8px,
+    children: [globe, description],
+
+    globe = asset {
+      width: 18px,
+      height: 18px,
+      fill: ui.color.topic,
+      contents: world
+    }
+
+    description = text {
+      fill: ui.color.topic,
+      contents: "本文のリンク先　/　外部サイト",
+      font-size: 14,
+      font-style: "Bold"
+    }
+  }
+
+  jnbk = frame : rows.picked {
+    meta: {
+      href: "https://jnbk.app/topics/まじめにソーシャル・ネットワーキングをやりなおす2026",
+      rel: "noreferrer",
+      target: "_blank"
+    },
+    width: 100%,
+
+    go {
+      contents: external
+    }
+
+    copy {
+      title {
+        label {
+          contents: "jnbk.app",
+          font-size: 18
+        }
+      }
+
+      excerpt {
+        contents: "まじめにソーシャル・ネットワーキングをやりなおす2026",
+        font-size: 16
+      }
+    }
+  }
+
+  hatena = frame : rows.row {
+    meta: {
+      href: "https://ylgbk.hatenablog.com/entry/good_by_x",
+      rel: "noreferrer",
+      target: "_blank"
+    },
+    width: 100%,
+    border[0].color: ui.color.paper,
+    border[0].sides: .nil,
+
+    copy {
+      title {
+        label {
+          fill[0].color: ui.color.topic,
+          contents: "ylgbk.hatenablog.com"
+        }
+      }
+
+      excerpt {
+        contents: "/entry/good_by_x"
+      }
+    }
+
+    go {
+      contents: external
+    }
+  }
+
+  local = frame : book {
+    width: 100%,
+    padding-top: 6px,
+    border[0].color: ui.color.divider,
+    border[0].sides: .top
+  }
+}
+
+export backlinks = frame {
+  left: 940px,
+  top: 2300px,
+  width: 752px,
+  layout: {stack: {direction: .column, item-gap: 14px}},
+  fill: ui.color.paper,
+  children: [start, caption, first, second],
+
+  start = frame : lead {
+    width: 100%
+  }
+
+  caption = frame {
+    layout: {stack: {align-items: .center, item-gap: 7px}},
+    padding-top: 8px,
+    children: [glyph, label],
+
+    glyph = asset {
+      width: 18px,
+      height: 18px,
+      fill: ui.color.topic,
+      contents: chain
+    }
+
+    label = text {
+      fill: ui.color.topic,
+      contents: "この記事へのリンク元",
+      font-size: 15,
+      font-style: "Bold"
+    }
+  }
+
+  first = frame : rows.picked {
+    meta: {href: "/2026-08-15"},
+    width: 100%,
+
+    copy {
+      title {
+        label {
+          contents: "2026年8月15日（土）"
+        }
+      }
+
+      excerpt {
+        contents: "連続して日記が書けているけど、曜日の感覚が抜け落ちていて普通に今日が平日で子どもを学童に連れて行く日かと思っていた。…"
+      }
+    }
+  }
+
+  second = frame : rows.row {
+    meta: {href: "/2026-08-13"},
+    width: 100%,
+    border[0].color: ui.color.paper,
+    border[0].sides: .nil,
+
+    copy {
+      excerpt {
+        contents: "過去につくった音源とかサンプリングの音声を整頓している。実家に子どもを預けに…"
+      }
+
+      title {
+        label {
+          contents: "2026年8月13日（木）"
+        }
+      }
+    }
+  }
+}

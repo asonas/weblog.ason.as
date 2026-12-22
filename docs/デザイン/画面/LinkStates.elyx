@@ -1,0 +1,557 @@
+import "docs/デザイン/ブロック/TrailControls.elyx" as c
+import "docs/デザイン/素材/infoCircle.svg" as info
+import "docs/デザイン/トークン/Reader.elyx" as ui
+import "docs/デザイン/ブロック/TrailMaps.elyx" as maps
+import "docs/デザイン/素材/trails/link.svg" as chain
+import "docs/デザイン/素材/trails/check.svg" as check
+import "docs/デザイン/ブロック/TrailSites.elyx" as site
+import "docs/デザイン/素材/trails/retry.svg" as retry
+
+export interaction = frame {
+  doc: "11–15　/　操作と読み上げ\nTab では移動だけ。点は「9月23日の日記、猫へのリンク元」のように読み上げます。選択は aria-pressed、抜粋の更新は aria-live=polite。図の線と記号は読み上げません。",
+  left: 0px,
+  top: 0px,
+  width: 1248px,
+  layout: {stack: {direction: .column, item-gap: 34px}},
+  fill: ui.color.paper,
+  padding: [48px, 64px],
+  children: [heading, states, keys, links, cards],
+
+  heading = frame {
+    width: 100%,
+    layout: {stack: {justify-content: .space-between, align-items: .center}},
+    children: [title, caption],
+
+    title = text {
+      fill: ui.color.ink,
+      contents: "点と写真の操作",
+      font-size: 28,
+      font-style: "Bold"
+    }
+
+    caption = text {
+      fill: ui.color.secondary,
+      contents: "丸とラベルで 1 つのボタン　/　最小 44 × 44 CSS px",
+      font-size: 15,
+      font-style: "Medium"
+    }
+  }
+
+  states = frame {
+    width: 100%,
+    layout: {stack: {justify-content: .space-between}},
+    children: [down, selected, focus, both],
+
+    down = frame : maps.sample {}
+
+    selected = frame : maps.sample {
+      demo {
+        picture {
+          name {
+            fill[0].color: ui.color.selected,
+            font-style: "Bold"
+          }
+
+          portrait {
+            rim {
+              border[1].color: ui.color.paper,
+              border[0].color: ui.color.selected,
+              border[1].width: 3px,
+              border[0].width: 6px,
+              border[1].position: .outside
+            }
+
+            badge {
+              display: .visible
+            }
+          }
+        }
+
+        @with-variant(maps.selectedDot)
+        point {}
+      }
+
+      title {
+        contents: "選択中"
+      }
+    }
+
+    focus = frame : maps.sample {
+      demo {
+        picture {
+          portrait {
+            rim {
+              border[1].color: ui.color.paper,
+              border[0].color: ui.color.ink,
+              border[1].width: 3px,
+              border[0].width: 6px,
+              border[1].position: .outside
+            }
+          }
+        }
+
+        @with-variant(maps.focusedDot)
+        point {}
+      }
+
+      title {
+        contents: "フォーカス"
+      }
+    }
+
+    both = frame : maps.sample {
+      demo {
+        picture {
+          name {
+            fill[0].color: ui.color.selected,
+            font-style: "Bold"
+          }
+
+          portrait {
+            rim {
+              border[3].color: ui.color.paper,
+              border[2].color: ui.color.selected,
+              border[1].color: ui.color.paper,
+              border[0].color: ui.color.ink,
+              border[3].width: 3px,
+              border[2].width: 6px,
+              border[1].width: 9px,
+              border[0].width: 12px,
+              border[3].position: .outside,
+              border[2].position: .outside,
+              border[1].position: .outside
+            }
+
+            badge {
+              display: .visible
+            }
+          }
+        }
+
+        @with-variant(maps.dualDot)
+        point {}
+      }
+
+      title {
+        contents: "選択中 ＋ フォーカス"
+      }
+    }
+  }
+
+  keys = frame {
+    width: 100%,
+    layout: {stack: {justify-content: .space-between, align-items: .center}},
+    children: [move, select, open],
+
+    move = frame {
+      layout: {stack: {align-items: .center, item-gap: 8px}},
+      children: [key, description],
+
+      key = frame : c.key {}
+
+      description = text {
+        fill: ui.color.body,
+        contents: "次の操作へ移動",
+        font-size: 15
+      }
+    }
+
+    select = frame {
+      layout: {stack: {align-items: .center, item-gap: 8px}},
+      children: [enter, divider, space, description],
+
+      enter = frame : c.key {
+        label {
+          contents: "Enter"
+        }
+      }
+
+      divider = text {
+        fill: ui.color.secondary,
+        contents: "/",
+        font-size: 14
+      }
+
+      space = frame : c.key {
+        label {
+          contents: "Space"
+        }
+      }
+
+      description = text {
+        fill: ui.color.body,
+        contents: "経路・選択の輪・抜粋を更新",
+        font-size: 15
+      }
+    }
+
+    open = frame {
+      layout: {stack: {align-items: .center, item-gap: 8px}},
+      children: [key, description],
+
+      key = frame : c.key {
+        label {
+          contents: "Enter"
+        }
+      }
+
+      description = text {
+        fill: ui.color.body,
+        contents: "カードからページを開く",
+        font-size: 15
+      }
+    }
+  }
+
+  links = frame {
+    width: 100%,
+    layout: {stack: {justify-content: .space-between, align-items: .center}},
+    border: {color: ui.color.divider, sides: .top},
+    padding-top: 32px,
+    children: [title, hint],
+
+    title = text {
+      fill: ui.color.ink,
+      contents: "抜粋からページへ",
+      font-size: 26,
+      font-style: "Bold"
+    }
+
+    hint = text {
+      fill: ui.color.secondary,
+      contents: "カード全体が 1 つのリンク。ホバーの下線は末尾の文言だけ。",
+      font-size: 15
+    }
+  }
+
+  cards = frame {
+    width: 100%,
+    layout: {stack: {justify-content: .space-between}},
+    children: [target, article, failure],
+
+    target = frame {
+      width: 338px,
+      layout: {stack: {direction: .column, item-gap: 22px}},
+      children: [label, card],
+
+      label = text {
+        fill: ui.color.secondary,
+        contents: "リンク先にホバー",
+        font-size: 15,
+        font-style: "Bold"
+      }
+
+      card = frame : c.preview {
+        meta: {href: "/sub"},
+        width: 100%,
+
+        copy {
+          reason {
+            label {
+              fill[0].color: ui.color.topic,
+              contents: "本文のリンク先"
+            }
+
+            badge {
+              fill[0].color: ui.color.topic,
+
+              glyph {
+                contents: chain
+              }
+            }
+          }
+
+          excerpt {
+            display: .none
+          }
+
+          open {
+            label {
+              contents: "関連する記事を見る",
+              underline: .single
+            }
+          }
+
+          title {
+            contents: "sub",
+            font-size: 23
+          }
+        }
+      }
+    }
+
+    article = frame {
+      width: 356px,
+      layout: {stack: {direction: .column, item-gap: 22px}},
+      children: [label, card],
+
+      label = text {
+        fill: ui.color.secondary,
+        contents: "記事にホバー",
+        font-size: 15,
+        font-style: "Bold"
+      }
+
+      card = frame : c.preview {
+        meta: {href: "/2024-06-26", via: "sub"},
+        width: 100%,
+
+        copy {
+          excerpt {
+            contents: "兼務状態の中でひとつ区切りがあった日\n会社でインタビューを受けてその記事の添削とかしたり、自分のテックブログの記事を…",
+            font-size: 16,
+            line-height: 1.7
+          }
+
+          title {
+            contents: "2024年6月26日（水）",
+            font-size: 23
+          }
+
+          reason {
+            label {
+              contents: "「sub」へのリンク元"
+            }
+          }
+
+          open {
+            label {
+              underline: .single
+            }
+          }
+        }
+      }
+    }
+
+    failure = frame {
+      width: 338px,
+      layout: {stack: {direction: .column, item-gap: 22px}},
+      children: [label, card],
+
+      label = text {
+        fill: ui.color.secondary,
+        contents: "外部プレビューの取得失敗",
+        font-size: 15,
+        font-style: "Bold"
+      }
+
+      card = frame : site.fallback {
+        width: 100%,
+
+        copy {
+          excerpt {
+            font-size: 16,
+            line-height: 1.7
+          }
+        }
+      }
+    }
+  }
+}
+
+export feedback = frame {
+  doc: "取得結果の伝え方\n一覧への切り替えだけでは取得しません。続きの取得中は既存の行と選択を保ち、更新は role=status で一度通知。失敗は0件とせず、同じ条件で再試行できます。",
+  left: 1570px,
+  top: 0px,
+  width: 1248px,
+  layout: {stack: {direction: .column, item-gap: 28px}},
+  fill: ui.color.paper,
+  padding: [48px, 64px],
+  children: [heading, rows, note],
+
+  heading = frame {
+    width: 100%,
+    layout: {stack: {justify-content: .space-between, align-items: .center}},
+    children: [title, description],
+
+    title = text {
+      fill: ui.color.ink,
+      contents: "続きを読み込む",
+      font-size: 28,
+      font-style: "Bold"
+    }
+
+    description = text {
+      fill: ui.color.secondary,
+      contents: "日付タグ「202610」　/　選択中：猫　/　読み込み済み 3件",
+      font-size: 15,
+      font-style: "Medium"
+    }
+  }
+
+  rows = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    children: [loading, added, excluded, last, failed, empty],
+
+    loading = frame : c.status {
+      result {
+        button {
+          label {
+            fill[0].color: ui.color.secondary,
+            contents: "読み込み中…"
+          }
+        }
+      }
+    }
+
+    added = frame : c.status {
+      result {
+        message {
+          glyph {
+            fill[0].color: ui.color.topic,
+            contents: check
+          }
+
+          copy {
+            contents: "9件のうち2件を追加しました。\n「202610」の記事を5件表示中です。"
+          }
+        }
+      }
+
+      behavior {
+        contents: "別の経路に同じ記事があっても、追加件数には一度だけ数えます。"
+      }
+
+      state {
+        contents: "追加あり"
+      }
+    }
+
+    excluded = frame : c.status {
+      result {
+        message {
+          glyph {
+            contents: info
+          }
+
+          copy {
+            contents: "新たに読み込んだ9件に\n「202610」の記事はありませんでした。"
+          }
+        }
+      }
+
+      behavior {
+        contents: "すでに表示している3件と「続きを読み込む」を残します。"
+      }
+
+      state {
+        contents: "条件外・続きあり"
+      }
+    }
+
+    last = frame : c.status {
+      result {
+        button {
+          fill[0].color: ui.color.paper,
+
+          label {
+            fill[0].color: ui.color.ink,
+            contents: "全3件"
+          }
+        }
+
+        message {
+          glyph {
+            contents: info
+          }
+
+          copy {
+            contents: "新たに読み込んだ9件に\n「202610」の記事はありませんでした。"
+          }
+        }
+      }
+
+      behavior {
+        contents: "最後まで確認できたら見出しに総数を出し、追加ボタンを外します。"
+      }
+
+      state {
+        contents: "条件外・最後の分"
+      }
+    }
+
+    failed = frame : c.status {
+      result {
+        button {
+          connections[0].target: loading,
+          connections[0].label: "再試行",
+
+          glyph {
+            contents: retry,
+            display: .visible
+          }
+
+          label {
+            contents: "もう一度読み込む"
+          }
+        }
+
+        message {
+          glyph {
+            fill[0].color: ui.color.calendar,
+            contents: info
+          }
+
+          copy {
+            contents: "続きを読み込めませんでした。"
+          }
+        }
+      }
+
+      behavior {
+        contents: "失敗した分だけ再取得します。絞り込みと選択は変えません。"
+      }
+
+      state {
+        contents: "取得に失敗"
+      }
+    }
+
+    empty = frame : c.status {
+      result {
+        message {
+          glyph {
+            contents: info
+          }
+
+          copy {
+            contents: "読み込んだ範囲では、この記事へのリンク元は見つかりませんでした。"
+          }
+        }
+      }
+
+      state {
+        contents: "リンク元が未発見"
+      }
+
+      behavior {
+        contents: "続きがある間は「0件」と断定せず、ほかのリンク先にも移れます。"
+      }
+    }
+  }
+
+  note = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: ui.color.map,
+    corner-radius: 10px,
+    padding: [20px, 24px],
+    children: [title, body],
+
+    title = text {
+      fill: ui.color.ink,
+      contents: "通知を置く位置",
+      font-size: 16,
+      font-style: "Bold"
+    }
+
+    body = text {
+      width: 100%,
+      fill: ui.color.secondary,
+      contents: "図から移った直後は一覧の先頭、一覧の続きを読んだときは追加ボタンのすぐ上に表示。読み込み後も、いま見ている行を動かしません。",
+      font-size: 15,
+      line-height: 1.7
+    }
+  }
+}

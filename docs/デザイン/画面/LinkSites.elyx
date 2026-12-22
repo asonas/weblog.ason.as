@@ -1,0 +1,572 @@
+import "docs/デザイン/ブロック/TrailControls.elyx" as c
+import "docs/デザイン/トークン/Reader.elyx" as ui
+import "docs/デザイン/ブロック/ReaderMobile.elyx" as mobile
+import "docs/デザイン/ブロック/TrailSites.elyx" as site
+
+export outbound = frame {
+  doc: "外へ渡る　/　PC\n同じ表題でも、出発点は weblog.ason.as、リンク先は jnbk.app。ホスト名と ↗ を先に表示し、省略するのは後ろの表題やパスだけ。カード全体で元の URL を新しいタブに開きます。",
+  left: 0px,
+  top: 0px,
+  width: 1440px,
+  min-height: 960px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, main],
+
+  bar = frame : c.bar {}
+
+  main = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 26px}},
+    padding: [36px, 120px, 56px],
+    children: [heading, body],
+
+    heading = frame : c.heading {
+      tools {
+        filters {
+          into {
+            connections[0].target: incoming,
+            connections[0].label: "この記事へのリンク元"
+          }
+        }
+      }
+
+      line {
+        view {
+          list {
+            connections[0].target: outboundList,
+            connections[0].label: "一覧"
+          }
+        }
+      }
+    }
+
+    body = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 48px}},
+      children: [graph, preview],
+
+      graph = frame {
+        width: 752px,
+        layout: {stack: {direction: .column}},
+        children: [map, route],
+
+        map = frame : site.siteMap {}
+
+        route = frame : c.route {
+          continueLink {
+            connections[0].target: outboundList,
+            connections[0].label: "一覧で見る",
+
+            label {
+              contents: "一覧で見る"
+            }
+          }
+
+          steps {
+            target {
+              fill[0].color: ui.color.selected,
+              contents: "jnbk.app ↗"
+            }
+
+            via {
+              display: .none
+            }
+
+            back {
+              display: .none
+            }
+
+            from {
+              contents: "weblog.ason.as"
+            }
+          }
+        }
+      }
+
+      preview = frame : site.article {}
+    }
+  }
+}
+
+export outboundList = frame {
+  doc: "外部リンクの一覧　/　PC\nホスト名を見出しに、ページの表題かパスをその下に。全文やパスは行で折り返せます。右の抜粋も、選択した行も同じページを開きます。",
+  left: 1800px,
+  top: 0px,
+  width: 1440px,
+  min-height: 960px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, main],
+
+  bar = frame : c.bar {}
+
+  main = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 26px}},
+    padding: [36px, 120px, 56px],
+    children: [heading, body],
+
+    heading = frame : c.heading {
+      tools {
+        filters {
+          into {
+            connections[0].target: incomingList,
+            connections[0].label: "リンク元"
+          }
+        }
+      }
+
+      line {
+        @with-variant(c.listMode)
+        view {
+          map {
+            connections[0].target: outbound,
+            connections[0].label: "関係図"
+          }
+        }
+      }
+    }
+
+    body = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 48px}},
+      children: [items, preview],
+
+      items = frame : site.sites {}
+
+      preview = frame : site.article {}
+    }
+  }
+}
+
+export toWeb = frame {
+  doc: "外部リンク　/　390\n選択してから外部情報を取得。ホスト名と行き先は即座に表示します。長いURLではドメインを分断せず、表題だけを2行に。取得できない時も元のURLを開けます。",
+  left: 0px,
+  top: 1120px,
+  width: 390px,
+  min-height: 844px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, heading, map, route, preview],
+
+  bar = frame : mobile.bar {}
+
+  heading = frame : c.compact {
+    tools {
+      filters {
+        into {
+          connections[0].target: fromDiary,
+          connections[0].label: "リンク元"
+        }
+      }
+    }
+
+    line {
+      view {
+        list {
+          connections[0].target: sites,
+          connections[0].label: "一覧"
+        }
+      }
+    }
+  }
+
+  map = frame : site.sitePhone {}
+
+  route = frame : c.phoneRoute {
+    steps {
+      target {
+        fill[0].color: ui.color.selected,
+        contents: "jnbk.app ↗"
+      }
+
+      via {
+        display: .none
+      }
+
+      back {
+        display: .none
+      }
+
+      caption {
+        display: .none
+      }
+
+      from {
+        contents: "weblog.ason.as"
+      }
+    }
+  }
+
+  preview = frame : site.compactArticle {}
+}
+
+export sites = frame {
+  doc: "一覧　/　390\n「関係図」で位置と選択を復元。リンク先が長い場合にも、現在の記事と受け手のサイトを別々に示します。",
+  left: 740px,
+  top: 1120px,
+  width: 390px,
+  min-height: 844px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, heading, items],
+
+  bar = frame : mobile.bar {}
+
+  heading = frame : c.compact {
+    tools {
+      filters {
+        into {
+          connections[0].target: diaries,
+          connections[0].label: "リンク元"
+        }
+      }
+    }
+
+    line {
+      @with-variant(c.listMode)
+      view {
+        map {
+          connections[0].target: toWeb,
+          connections[0].label: "関係図"
+        }
+      }
+    }
+  }
+
+  items = frame : site.sites {
+    width: 100%,
+    padding-top: 18px,
+    padding-left: 20px,
+    padding-bottom: 20px,
+    padding-right: 20px,
+    layout.stack.item-gap: 10px,
+
+    local {
+      target {
+        relation {
+          display: .none
+        }
+
+        layout.grid.columns: [1fr, 18px]
+      }
+    }
+
+    start {
+      title {
+        contents: "まじめにソーシャル・\nネットワーキングをやりなおす2026"
+      }
+    }
+
+    jnbk {
+      copy {
+        excerpt {
+          font-size: 15
+        }
+      }
+    }
+  }
+}
+
+export fromDiary = frame {
+  doc: "リンク元　/　390\n8月15日からいまの記事へ入る矢印。カードが開く先は矢印の出発点、8月15日です。「本文に戻る」はユニバースに来る前の読書位置へ。",
+  left: 1480px,
+  top: 1120px,
+  width: 390px,
+  min-height: 844px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, heading, map, route, preview],
+
+  bar = frame : mobile.bar {}
+
+  heading = frame : c.compact {
+    tools {
+      filters {
+        @with-variant(c.currentTab)
+        into {}
+
+        @with-variant(c.tab)
+        out {
+          connections[0].target: toWeb,
+          connections[0].label: "リンク先"
+        }
+      }
+    }
+
+    line {
+      view {
+        list {
+          connections[0].target: diaries,
+          connections[0].label: "一覧"
+        }
+      }
+    }
+  }
+
+  map = frame : site.backlinkPhone {}
+
+  route = frame : c.phoneRoute {
+    steps {
+      target {
+        fill[0].color: ui.color.ink,
+        contents: "いまの記事"
+      }
+
+      from {
+        fill[0].color: ui.color.selected,
+        contents: "08/15"
+      }
+
+      via {
+        display: .none
+      }
+
+      back {
+        display: .none
+      }
+    }
+  }
+
+  preview = frame : site.incomingArticle {
+    width: 100%,
+    padding-top: 22px,
+    padding-left: 20px,
+    padding-bottom: 22px,
+    padding-right: 20px,
+
+    copy {
+      title {
+        font-size: 22
+      }
+
+      reason {
+        label {
+          font-size: 14
+        }
+      }
+
+      excerpt {
+        font-size: 16,
+        line-height: 1.75
+      }
+    }
+  }
+}
+
+export diaries = frame {
+  doc: "リンク元の一覧　/　390\nここに並ぶのは、いまの記事を直接参照した記事だけです。",
+  left: 2220px,
+  top: 1120px,
+  width: 390px,
+  min-height: 844px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, heading, items],
+
+  bar = frame : mobile.bar {}
+
+  heading = frame : c.compact {
+    tools {
+      filters {
+        @with-variant(c.currentTab)
+        into {}
+
+        @with-variant(c.tab)
+        out {
+          connections[0].target: sites,
+          connections[0].label: "リンク先"
+        }
+      }
+    }
+
+    line {
+      @with-variant(c.listMode)
+      view {
+        map {
+          connections[0].target: fromDiary,
+          connections[0].label: "関係図"
+        }
+      }
+    }
+  }
+
+  items = frame : site.backlinks {
+    width: 100%,
+    padding-top: 18px,
+    padding-left: 20px,
+    padding-bottom: 20px,
+    padding-right: 20px,
+
+    first {
+      go {
+        display: .none
+      }
+
+      layout.grid.columns: 1fr,
+
+      copy {
+        open {
+          display: .visible
+        }
+      }
+    }
+
+    start {
+      title {
+        contents: "まじめにソーシャル・\nネットワーキングをやりなおす2026"
+      }
+    }
+  }
+}
+
+export incoming = frame {
+  doc: "いまの記事へのリンク元　/　PC\nリンク先のフィルタと同じ座標に起点を残して、青い矢印が入る向きだけを変えます。2本目の矢印も同じ起点に入ります。",
+  left: 0px,
+  top: 2150px,
+  width: 1440px,
+  min-height: 960px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, main],
+
+  bar = frame : c.bar {}
+
+  main = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 26px}},
+    padding: [36px, 120px, 56px],
+    children: [heading, body],
+
+    heading = frame : c.heading {
+      tools {
+        filters {
+          @with-variant(c.currentTab)
+          into {}
+
+          @with-variant(c.tab)
+          out {
+            connections[0].target: outbound,
+            connections[0].label: "リンク先"
+          }
+        }
+      }
+
+      line {
+        view {
+          list {
+            connections[0].target: incomingList,
+            connections[0].label: "一覧"
+          }
+        }
+      }
+    }
+
+    body = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 48px}},
+      children: [graph, preview],
+
+      graph = frame {
+        width: 752px,
+        layout: {stack: {direction: .column}},
+        children: [map, route],
+
+        map = frame : site.backlinkMap {}
+
+        route = frame : c.route {
+          continueLink {
+            connections[0].target: incomingList,
+            connections[0].label: "一覧で見る",
+
+            label {
+              contents: "一覧で見る"
+            }
+          }
+
+          steps {
+            target {
+              fill[0].color: ui.color.ink,
+              contents: "いまの記事"
+            }
+
+            from {
+              fill[0].color: ui.color.selected,
+              contents: "2026-08-15"
+            }
+
+            via {
+              display: .none
+            }
+
+            back {
+              display: .none
+            }
+          }
+        }
+      }
+
+      preview = frame : site.incomingArticle {
+        padding-top: 8px
+      }
+    }
+  }
+}
+
+export incomingList = frame {
+  doc: "リンク元の一覧　/　PC\nどの記事を開くかは青い行と右のカードで共通。本文に戻ったときもフィルタと選択を復元します。",
+  left: 1800px,
+  top: 2150px,
+  width: 1440px,
+  min-height: 960px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, main],
+
+  bar = frame : c.bar {}
+
+  main = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 26px}},
+    padding: [36px, 120px, 56px],
+    children: [heading, body],
+
+    heading = frame : c.heading {
+      tools {
+        filters {
+          @with-variant(c.currentTab)
+          into {}
+
+          @with-variant(c.tab)
+          out {
+            connections[0].target: outboundList,
+            connections[0].label: "リンク先"
+          }
+        }
+      }
+
+      line {
+        @with-variant(c.listMode)
+        view {
+          map {
+            connections[0].target: incoming,
+            connections[0].label: "関係図"
+          }
+        }
+      }
+    }
+
+    body = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 48px}},
+      children: [items, preview],
+
+      items = frame : site.backlinks {}
+
+      preview = frame : site.incomingArticle {
+        padding-top: 8px
+      }
+    }
+  }
+}

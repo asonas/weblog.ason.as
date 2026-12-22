@@ -1,0 +1,458 @@
+import "docs/デザイン/ブロック/TrailControls.elyx" as c
+import "docs/デザイン/トークン/Reader.elyx" as ui
+import "docs/デザイン/素材/arrow.svg" as arrow
+import "docs/デザイン/素材/next.svg" as next
+import "docs/デザイン/ブロック/TrailMaps.elyx" as maps
+import "docs/デザイン/素材/trails/oct1.jpg" as photo
+import "docs/デザイン/素材/trails/link.svg" as chain
+
+export origin = frame {
+  left: 0px,
+  top: 0px,
+  width: 752px,
+  layout: {stack: {align-items: .center, item-gap: 10px}},
+  fill: ui.color.map,
+  corner-radius: 8px,
+  padding: [10px, 16px],
+  children: [cover, role, day],
+
+  cover = shape {
+    width: 34px,
+    height: 34px,
+    fill: {image: {ref: photo}},
+    type: .ellipse
+  }
+
+  role = text {
+    fill: ui.color.secondary,
+    contents: "いまの記事",
+    font-size: 14,
+    font-style: "Medium"
+  }
+
+  day = text {
+    fill: ui.color.ink,
+    contents: "2026年10月1日（木）",
+    font-size: 15,
+    font-style: "Bold"
+  }
+}
+
+export destination = frame {
+  left: 0px,
+  top: 130px,
+  width: 752px,
+  layout: {
+    grid: {columns: [.auto, 1fr, 18px], column-gap: 12px, align-items: .center}
+  },
+  padding: [12px, 0px],
+  children: [relation, title, go],
+
+  relation = frame {
+    layout: {stack: {align-items: .center, item-gap: 7px}},
+    children: [glyph, label, toward],
+
+    glyph = asset {
+      width: 18px,
+      height: 18px,
+      fill: ui.color.topic,
+      contents: chain
+    }
+
+    label = text {
+      fill: ui.color.topic,
+      contents: "本文のリンク先",
+      font-size: 14,
+      font-style: "Medium"
+    }
+
+    toward = asset {
+      width: 18px,
+      height: 18px,
+      fill: ui.color.topic,
+      contents: arrow
+    }
+  }
+
+  title = text {
+    width: 100%,
+    fill: ui.color.topic,
+    contents: "猫",
+    font-size: 20,
+    font-style: "Bold",
+    line-height: 1.4
+  }
+
+  go = asset {
+    width: 18px,
+    height: 18px,
+    fill: ui.color.link,
+    contents: next
+  }
+}
+
+@variants(picked)
+export row = frame {
+  left: 0px,
+  top: 268px,
+  width: 752px,
+  layout: {grid: {columns: [1fr, 18px], column-gap: 8px, align-items: .center}},
+  border: {color: ui.color.divider, sides: .top},
+  padding: [14px, 12px, 14px, 16px],
+  children: [thumb, copy, go],
+
+  thumb = frame {
+    width: 72px,
+    height: 56px,
+    display: .none,
+    fill: ui.color.divider,
+    corner-radius: 6px
+  }
+
+  copy = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 5px}},
+    children: [title, excerpt, open],
+
+    title = frame {
+      width: 100%,
+      layout: {
+        stack: {
+          align-items: .center,
+          item-gap: 12px,
+          wrap: .true,
+          line-gap: 4px
+        }
+      },
+      children: [label, state],
+
+      label = text {
+        fill: ui.color.ink,
+        contents: "2026年9月23日（水）",
+        font-size: 16,
+        font-style: "Bold"
+      }
+
+      state = frame {
+        display: .none,
+        layout: {stack: {align-items: .center, item-gap: 5px}},
+        children: [badge, word],
+
+        badge = frame : maps.check {
+          width: 16px,
+          height: 16px,
+          border[0].color: ui.color.selected,
+          border[0].width: 1,
+
+          mark {
+            width: 13px,
+            height: 13px
+          }
+        }
+
+        word = text {
+          fill: ui.color.selected,
+          contents: "選択中",
+          font-size: 12,
+          font-style: "Bold"
+        }
+      }
+    }
+
+    excerpt = text {
+      width: 100%,
+      fill: ui.color.secondary,
+      contents: "猫について言及をしてみよう　今度はHaloについて言及をしてみる",
+      font-size: 14,
+      line-height: 1.6
+    }
+
+    open = frame : c.action {
+      height: 30px,
+      display: .none,
+
+      glyph {
+        width: 18px,
+        height: 18px
+      }
+
+      label {
+        font-size: 15
+      }
+    }
+  }
+
+  go = asset {
+    width: 18px,
+    height: 18px,
+    fill: ui.color.link,
+    contents: next
+  }
+}
+
+export picked = frame : row {
+  left: 0px,
+  top: 432px,
+  corner-radius: 8px,
+  border[0].color: ui.color.selected,
+  border[0].sides: .left,
+  border[0].width: 3px,
+  fill[0].color: ui.color.soft,
+
+  copy {
+    excerpt {
+      fill[0].color: ui.color.body
+    }
+
+    title {
+      label {
+        fill[0].color: ui.color.selected
+      }
+
+      state {
+        display: .visible
+      }
+    }
+  }
+}
+
+export cluster = frame {
+  left: 0px,
+  top: 596px,
+  width: 752px,
+  layout: {stack: {direction: .column, item-gap: 4px}},
+  children: [target, sources],
+
+  target = frame : destination {
+    width: 100%
+  }
+
+  sources = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    children: [caption, entries],
+
+    caption = text {
+      fill: ui.color.secondary,
+      contents: "「猫」へのリンク元",
+      font-size: 14,
+      font-style: "Medium"
+    }
+
+    entries = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      children: [one, two],
+
+      one = frame : row {
+        width: 100%
+      }
+
+      two = frame : row {
+        width: 100%,
+        display: .none
+      }
+    }
+  }
+}
+
+export load = frame : c.action {
+  left: 0px,
+  top: 890px,
+  width: 350px,
+  height: 48px,
+  corner-radius: 8px,
+  fill[0].color: ui.color.map,
+  layout.stack.justify-content: .center,
+
+  glyph {
+    display: .none
+  }
+
+  label {
+    contents: "続きを読み込む",
+    font-size: 15
+  }
+}
+
+@variants(compactLinks)
+export links = frame {
+  meta: {code: "frontend/authoring/UniverseDetails.tsx#UniverseList"},
+  left: 930px,
+  top: 0px,
+  width: 752px,
+  layout: {stack: {direction: .column, align-items: .center, item-gap: 6px}},
+  fill: ui.color.paper,
+  children: [start, cat, halo, keyboard, footer],
+
+  start = frame : origin {
+    width: 100%
+  }
+
+  cat = frame : cluster {
+    width: 100%,
+
+    sources {
+      entries {
+        @with-variant(picked)
+        one {
+          meta: {href: "/2026-09-23", via: "/猫"}
+        }
+      }
+    }
+
+    target {
+      meta: {href: "/猫"}
+    }
+  }
+
+  halo = frame : cluster {
+    width: 100%,
+
+    target {
+      meta: {href: "/Halo"},
+
+      title {
+        contents: "Halo"
+      }
+    }
+
+    sources {
+      entries {
+        one {
+          meta: {href: "/猫", via: "/Halo"},
+
+          copy {
+            title {
+              label {
+                contents: "猫"
+              }
+            }
+
+            excerpt {
+              contents: "猫はかわいい　猫にHaloをやらせてみたい　これは新しい記事をつくってみる"
+            }
+          }
+        }
+
+        two {
+          meta: {href: "/2026-09-23", via: "/Halo"},
+          display: .visible
+        }
+      }
+
+      caption {
+        contents: "「Halo」へのリンク元"
+      }
+    }
+  }
+
+  keyboard = frame : destination {
+    meta: {href: "/キーボード"},
+    width: 100%,
+    border[0].color: ui.color.divider,
+    border[0].sides: .top,
+
+    title {
+      contents: "キーボード"
+    }
+  }
+
+  footer = frame : load {
+    width: 100%
+  }
+}
+
+export compactLinks = frame : links {
+  left: 1860px,
+  top: 0px,
+  width: 390px,
+  padding-top: 12px,
+  padding-left: 20px,
+  padding-bottom: 18px,
+  padding-right: 20px,
+
+  start {
+    cover {
+      width: 30px,
+      height: 30px
+    }
+
+    day {
+      font-size: 14
+    }
+
+    role {
+      font-size: 13
+    }
+
+    padding-top: 8px,
+    padding-left: 10px,
+    padding-bottom: 8px,
+    padding-right: 10px
+  }
+
+  cat {
+    sources {
+      entries {
+        one {
+          go {
+            display: .none
+          }
+
+          layout.grid.columns: 1fr,
+
+          copy {
+            excerpt {
+              contents: "猫について言及をしてみよう\n今度はHaloについて言及をしてみる"
+            }
+
+            open {
+              display: .visible
+            }
+          }
+
+          padding-top: 10px,
+          padding-bottom: 10px
+        }
+      }
+    }
+
+    target {
+      padding-top: 8px,
+      padding-bottom: 8px
+    }
+  }
+
+  halo {
+    sources {
+      entries {
+        one {
+          copy {
+            excerpt {
+              contents: "猫はかわいい　猫にHaloをやらせてみたい。これは新しい記事を…"
+            }
+          }
+
+          padding-top: 10px,
+          padding-bottom: 10px
+        }
+
+        two {
+          padding-top: 10px,
+          padding-bottom: 10px
+        }
+      }
+    }
+
+    target {
+      padding-top: 8px,
+      padding-bottom: 8px
+    }
+  }
+
+  keyboard {
+    padding-top: 8px,
+    padding-bottom: 8px
+  }
+}

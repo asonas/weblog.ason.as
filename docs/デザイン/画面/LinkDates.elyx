@@ -1,0 +1,829 @@
+import "docs/デザイン/ブロック/TrailControls.elyx" as c
+import "docs/デザイン/素材/infoCircle.svg" as info
+import "docs/デザイン/トークン/Reader.elyx" as ui
+import "docs/デザイン/ブロック/ReaderMobile.elyx" as mobile
+import "docs/デザイン/素材/dateIcon.svg" as calendar
+import "docs/デザイン/ブロック/TrailMaps.elyx" as maps
+import "docs/デザイン/素材/trails/aug27-thumb.jpg" as dog
+import "docs/デザイン/ブロック/TrailList.elyx" as rows
+import "docs/デザイン/素材/trails/october.svg" as october
+import "docs/デザイン/素材/trails/oct4.jpg" as tabby
+import "docs/デザイン/素材/trails/aug27.jpg" as dogWide
+import "docs/デザイン/素材/trails/five-weeks.svg" as five
+import "docs/デザイン/素材/trails/seven-weeks.svg" as sevenWeeks
+
+export tagMap = frame {
+  doc: "日付で探す　/　PC\nタブと同じ高さに条件を置きます。「202610」「1001」「0925」は数字に変換しないタグです。茶色の点を共有する記事を、日記どうしの直接リンクとして描きません。",
+  meta: {
+    code: "frontend/authoring/UniverseGraph.tsx#UniverseGraph",
+    url: "https://weblog.ason.as/2026-10-01#universe"
+  },
+  left: 0px,
+  top: 0px,
+  width: 1440px,
+  min-height: 960px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, main],
+
+  bar = frame : c.bar {
+    width: 100%
+  }
+
+  main = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 26px}},
+    padding: [36px, 120px, 56px],
+    children: [heading, body],
+
+    heading = frame : c.heading {
+      width: 100%,
+
+      tools {
+        conditions {
+          display: .visible
+        }
+
+        filters {
+          @with-variant(c.currentTab)
+          date {}
+
+          @with-variant(c.tab)
+          out {}
+        }
+      }
+
+      line {
+        view {
+          list {
+            connections[0].target: listOnly,
+            connections[0].label: "取得せずに一覧へ"
+          }
+        }
+      }
+    }
+
+    body = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 48px}},
+      children: [graph, side],
+
+      graph = frame {
+        width: 752px,
+        layout: {stack: {direction: .column}},
+        children: [map, route],
+
+        map = frame : maps.field {
+          overrides: [
+            insert(seven, after = maps.field.halo),
+            insert(four, after = seven)
+          ],
+
+          cat {
+            disc {
+              fill[0].color: ui.color.calendar,
+
+              glyph {
+                contents: calendar
+              }
+            }
+
+            name {
+              fill[0].color: ui.color.calendar,
+              contents: "202610"
+            }
+
+            role {
+              fill[0].color: ui.color.calendar,
+              contents: "日付タグ"
+            }
+
+            meta: {href: "/202610"}
+          }
+
+          others {
+            fill[0].color: ui.color.calendar,
+            opacity: 0.72,
+            contents: october
+          }
+
+          source {
+            meta: {href: "/猫", via: "202610"},
+
+            name {
+              contents: "猫",
+              font-size: 18
+            }
+
+            role {
+              contents: "「202610」へのリンク元"
+            }
+          }
+
+          second {
+            meta: {from: "/猫", to: "/202610"}
+          }
+
+          first {
+            meta: {from: "/2026-10-01", to: "/202610"}
+          }
+
+          halo {
+            display: .none
+          }
+
+          keyboard {
+            display: .none
+          }
+        }
+
+        route = frame : c.route {
+          continueLink {
+            connections[0].target: tagList,
+            connections[0].label: "一覧に移動し、次の9件を取得"
+          }
+
+          steps {
+            target {
+              fill[0].color: ui.color.calendar,
+              contents: "202610"
+            }
+
+            via {
+              contents: "猫"
+            }
+          }
+        }
+      }
+
+      side = frame : c.side {
+        selection {
+          meta: {href: "/猫", via: "202610"},
+
+          copy {
+            reason {
+              label {
+                contents: "「202610」へのリンク元"
+              }
+            }
+
+            title {
+              contents: "猫"
+            }
+
+            excerpt {
+              contents: "猫はかわいい\n猫にHaloをやらせてみたい\nこれは新しい記事をつくってみる"
+            }
+          }
+        }
+      }
+    }
+  }
+
+  seven = frame : maps.diary {
+    meta: {href: "/2026-10-07", via: "202610"},
+    left: 178px,
+    top: 310px,
+
+    portrait {
+      width: 62px,
+      height: 62px
+    }
+
+    role {
+      display: .none
+    }
+
+    name {
+      contents: "2026-10-07"
+    }
+  }
+
+  four = frame : maps.diary {
+    meta: {href: "/2026-10-04", via: "202610"},
+    left: 394px,
+    top: 310px,
+
+    portrait {
+      fill[0].image.ref: tabby,
+      fill[0].image.sizing: .fill,
+      width: 62px,
+      height: 62px,
+
+      glyph {
+        display: .none
+      }
+    }
+
+    role {
+      display: .none
+    }
+
+    name {
+      contents: "2026-10-04"
+    }
+  }
+}
+
+@variants(listOnly)
+export tagList = frame {
+  doc: "追加した9件がすべて条件外　/　PC\nタグ・「猫」の選択はそのまま。次の分を読み込んだ結果と全件数を分けて表示します。最後まで調べた時だけ「全3件」とし、続きのボタンを外します。",
+  left: 1800px,
+  top: 0px,
+  width: 1440px,
+  min-height: 960px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, main],
+
+  bar = frame : c.bar {
+    width: 100%
+  }
+
+  main = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 26px}},
+    padding: [36px, 120px, 56px],
+    children: [heading, body],
+
+    heading = frame : c.heading {
+      width: 100%,
+
+      tools {
+        conditions {
+          display: .visible
+        }
+
+        filters {
+          @with-variant(c.currentTab)
+          date {}
+
+          @with-variant(c.tab)
+          out {}
+        }
+      }
+
+      line {
+        @with-variant(c.listMode)
+        view {
+          map {
+            connections[0].target: tagMap,
+            connections[0].label: "同じタグで関係図へ"
+          }
+        }
+      }
+    }
+
+    body = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 48px}},
+      children: [list, side],
+
+      list = frame {
+        width: 752px,
+        layout: {stack: {direction: .column, item-gap: 16px}},
+        children: [notice, origin, items],
+
+        notice = frame {
+          meta: {role: "status"},
+          width: 100%,
+          layout: {stack: {align-items: .center, item-gap: 10px}},
+          fill: ui.color.soft,
+          corner-radius: 8px,
+          padding: [15px, 16px],
+          children: [mark, message],
+
+          mark = asset {
+            width: 20px,
+            height: 20px,
+            fill: ui.color.link,
+            contents: info
+          }
+
+          message = text {
+            fill: ui.color.body,
+            contents: "新たに読み込んだ9件に「202610」の記事はありませんでした。",
+            font-size: 16,
+            font-style: "Medium"
+          }
+        }
+
+        origin = frame : rows.origin {
+          width: 100%,
+          padding-top: 2px,
+          padding-left: 0px,
+          padding-bottom: 2px,
+          padding-right: 0px,
+          fill[0].color: ui.color.paper
+        }
+
+        items = frame {
+          width: 100%,
+          layout: {stack: {direction: .column}},
+          children: [title, first, second, selected],
+
+          title = frame : rows.destination {
+            meta: {href: "/202610"},
+            width: 100%,
+
+            title {
+              fill[0].color: ui.color.calendar,
+              subrange[0].range: [8, 11],
+              subrange[0].fill[0].color: ui.color.secondary,
+              subrange[0].font-size: 15,
+              subrange[0].font-style: "Medium",
+              contents: "202610　 全3件"
+            }
+
+            relation {
+              label {
+                fill[0].color: ui.color.calendar,
+                contents: "日付タグ"
+              }
+
+              glyph {
+                fill[0].color: ui.color.calendar,
+                contents: calendar
+              }
+
+              toward {
+                display: .none
+              }
+            }
+          }
+
+          first = frame : rows.row {
+            meta: {href: "/2026-10-07", via: "202610"},
+            width: 100%,
+            padding-top: 20px,
+            padding-left: 16px,
+            padding-bottom: 20px,
+            padding-right: 12px,
+
+            copy {
+              title {
+                label {
+                  contents: "2026年10月7日（水）"
+                }
+              }
+
+              excerpt {
+                contents: "新しいエディタで動画をアップロードしてみる。"
+              }
+            }
+          }
+
+          second = frame : rows.row {
+            meta: {href: "/2026-10-04", via: "202610"},
+            width: 100%,
+            padding-top: 20px,
+            padding-bottom: 20px,
+            layout.grid.column-gap: 16px,
+            layout.grid.columns: [80px, 1fr, 18px],
+
+            thumb {
+              fill[0].image.ref: tabby,
+              fill[0].image.sizing: .fill,
+              width: 80px,
+              height: 62px,
+              display: .visible
+            }
+
+            copy {
+              excerpt {
+                contents: "ねこ　日曜日 202610 1004 日記"
+              }
+
+              title {
+                label {
+                  contents: "2026年10月4日（日）"
+                }
+              }
+            }
+          }
+
+          selected = frame : rows.picked {
+            meta: {href: "/猫", via: "202610"},
+            width: 100%,
+            padding-top: 20px,
+            padding-left: 16px,
+            padding-bottom: 20px,
+            padding-right: 12px,
+
+            copy {
+              title {
+                label {
+                  contents: "猫"
+                }
+              }
+
+              excerpt {
+                contents: "猫はかわいい　猫にHaloをやらせてみたい　これは新しい記事をつくってみる"
+              }
+            }
+          }
+        }
+      }
+
+      side = frame : c.side {
+        selection {
+          meta: {href: "/猫", via: "202610"},
+
+          copy {
+            reason {
+              label {
+                contents: "「202610」へのリンク元"
+              }
+            }
+
+            title {
+              contents: "猫"
+            }
+
+            excerpt {
+              contents: "猫はかわいい\n猫にHaloをやらせてみたい\nこれは新しい記事をつくってみる"
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+export weekdayMap = frame {
+  doc: "木曜日　/　390\n条件は図の下。タグを省いて日記を結ぶ曲線には矢印を付けません。選択した木曜日の日記には青い輪とチェック。",
+  left: 0px,
+  top: 1120px,
+  width: 390px,
+  min-height: 844px,
+  layout: {stack: {direction: .column, align-items: .center}},
+  fill: ui.color.paper,
+  padding-bottom: 6px,
+  children: [bar, heading, map, tags, selection, more],
+
+  bar = frame : mobile.bar {}
+
+  heading = frame : c.compact {
+    tools {
+      filters {
+        @with-variant(c.currentTab)
+        date {}
+
+        @with-variant(c.tab)
+        out {}
+      }
+    }
+
+    line {
+      view {
+        list {
+          connections[0].target: weekdayList,
+          connections[0].label: "同じ条件で一覧へ"
+        }
+      }
+    }
+  }
+
+  map = frame : maps.pocket {
+    overrides: [insert(earlier, after = maps.field.halo)],
+
+    source {
+      portrait {
+        fill[0].image.ref: dog,
+        fill[0].image.sizing: .fill,
+        width: 60px,
+        height: 60px,
+
+        glyph {
+          display: .none
+        }
+      }
+
+      meta: {href: "/2026-08-27", via: "木曜日"},
+      left: 144px,
+      top: 22px,
+
+      name {
+        contents: "08/27（木）"
+      }
+
+      role {
+        contents: "5週間前",
+        font-size: 13
+      }
+    }
+
+    halo {
+      display: .none
+    }
+
+    keyboard {
+      display: .none
+    }
+
+    second {
+      fill[0].color: ui.color.calendar,
+      meta: {direct: .false, tag: "木曜日"},
+      opacity: 0.7,
+      contents: sevenWeeks
+    }
+
+    first {
+      meta: {direct: .false, tag: "木曜日"},
+      contents: five
+    }
+
+    cat {
+      display: .none
+    }
+
+    others {
+      display: .none
+    }
+  }
+
+  tags = frame : c.weekly {
+    border[0].sides: [.top, .bottom]
+  }
+
+  selection = frame : c.phonePreview {
+    meta: {href: "/2026-08-27", via: "木曜日"},
+    padding-top: 16px,
+    padding-bottom: 12px,
+    layout.stack.item-gap: 12px,
+
+    photo {
+      fill[0].image.ref: dogWide,
+      fill[0].image.sizing: .fill,
+      height: 94px,
+      display: .visible
+    }
+
+    copy {
+      excerpt {
+        contents: "日記を書いてみる。画像を貼ってみるね"
+      }
+
+      title {
+        contents: "2026年8月27日（木）"
+      }
+
+      reason {
+        label {
+          contents: "同じ木曜日　/　5週間前"
+        }
+      }
+    }
+  }
+
+  more = frame : c.phoneMore {
+    connections[0].label: "続きを一覧で見る",
+    connections[0].target: weekdayList
+  }
+
+  earlier = frame : maps.diary {
+    meta: {href: "/2026-08-13", via: "木曜日"},
+    left: 270px,
+    top: 92px,
+    width: 114px,
+    layout.stack.item-gap: 6px,
+
+    role {
+      fill[0].color: ui.color.calendar,
+      contents: "7週間前",
+      font-size: 13
+    }
+
+    portrait {
+      width: 54px,
+
+      glyph {
+        width: 23px,
+        height: 23px
+      }
+
+      height: 54px
+    }
+
+    name {
+      contents: "08/13（木）",
+      font-size: 14
+    }
+  }
+}
+
+export weekdayList = frame {
+  doc: "木曜日　/　一覧\n8月27日を選んだまま、図で省いた記事も日付順に表示。見出しはタグのページ、各行はその日の日記を開きます。",
+  left: 765px,
+  top: 1120px,
+  width: 390px,
+  min-height: 844px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, heading, tags, list],
+
+  bar = frame : mobile.bar {}
+
+  heading = frame : c.compact {
+    tools {
+      filters {
+        @with-variant(c.currentTab)
+        date {}
+
+        @with-variant(c.tab)
+        out {}
+      }
+    }
+
+    line {
+      @with-variant(c.listMode)
+      view {
+        map {
+          connections[0].target: weekdayMap,
+          connections[0].label: "関係図"
+        }
+      }
+    }
+  }
+
+  tags = frame : c.weekly {}
+
+  list = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    padding: [8px, 20px, 20px],
+    children: [heading, selected, earlier, six, july, july23, more],
+
+    heading = frame : rows.destination {
+      width: 100%,
+
+      title {
+        fill[0].color: ui.color.calendar,
+        contents: "木曜日",
+        font-size: 18
+      }
+
+      relation {
+        label {
+          fill[0].color: ui.color.calendar,
+          contents: "日付タグ"
+        }
+
+        glyph {
+          fill[0].color: ui.color.calendar,
+          contents: calendar
+        }
+
+        toward {
+          display: .none
+        }
+      }
+    }
+
+    selected = frame : rows.picked {
+      meta: {href: "/2026-08-27", via: "木曜日"},
+      width: 100%,
+      padding-top: 12px,
+      padding-left: 12px,
+      padding-bottom: 12px,
+      padding-right: 10px,
+      layout.grid.columns: [64px, 1fr, 16px],
+
+      thumb {
+        fill[0].image.ref: dog,
+        fill[0].image.sizing: .fill,
+        width: 62px,
+        height: 58px,
+        display: .visible
+      }
+
+      copy {
+        excerpt {
+          contents: "日記を書いてみる。画像を貼ってみるね テストの行…"
+        }
+
+        title {
+          label {
+            contents: "8月27日（木）"
+          }
+        }
+      }
+    }
+
+    earlier = frame : rows.row {
+      width: 100%,
+      padding-left: 8px,
+      padding-right: 8px,
+      border[0].color: ui.color.paper,
+      border[0].sides: .nil,
+
+      copy {
+        excerpt {
+          contents: "過去につくった音源とかサンプリングの音声を整頓している。実家に子どもを…"
+        }
+
+        title {
+          label {
+            contents: "8月13日（木）"
+          }
+        }
+      }
+    }
+
+    six = frame : rows.row {
+      width: 100%,
+      padding-top: 14px,
+      padding-left: 8px,
+      padding-bottom: 14px,
+      padding-right: 8px,
+
+      copy {
+        title {
+          label {
+            contents: "8月6日（木）"
+          }
+        }
+
+        excerpt {
+          contents: "火曜日から水曜日に岡山へと赴き上の子を実家に連れて行った。"
+        }
+      }
+    }
+
+    july = frame : rows.row {
+      width: 100%,
+      padding-top: 14px,
+      padding-left: 8px,
+      padding-bottom: 14px,
+      padding-right: 8px,
+
+      copy {
+        title {
+          label {
+            contents: "7月30日（木）"
+          }
+        }
+
+        excerpt {
+          contents: "慢性的にディスク容量が足りてなくて最近はWindowsや…"
+        }
+      }
+    }
+
+    more = frame : rows.load {
+      width: 100%
+    }
+  }
+
+  july23 = frame : rows.row {
+    width: 100%,
+    padding-left: 8px,
+    padding-right: 8px,
+
+    copy {
+      excerpt {
+        contents: "髪を切った。2013年ぐらいは秋葉原の美…"
+      }
+
+      title {
+        label {
+          contents: "7月23日（木）"
+        }
+      }
+    }
+  }
+}
+
+listOnly = frame : tagList {
+  doc: "切り替えだけなら取得しない\n表示切り替えの「一覧」を押した場合。読み込んだ範囲の件数だけを表示し、続きを自分で読み込めます。",
+  left: 1800px,
+  top: 1120px,
+
+  main {
+    body {
+      list {
+        overrides: [insert(load, after = tagList.main.body.list.items)],
+
+        items {
+          title {
+            title {
+              subrange[0].range: [8, 17],
+              subrange[0].font-size: 14,
+              contents: "202610　 読み込み済み 3件"
+            }
+          }
+        }
+
+        notice {
+          display: .none
+        }
+      }
+    }
+  }
+
+  load = frame : rows.load {
+    width: 100%,
+    connections[0].label: "9件を確認・該当する追加はなし",
+    connections[0].target: tagList
+  }
+}

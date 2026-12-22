@@ -1,0 +1,722 @@
+import "docs/デザイン/トークン/Reader.elyx" as ui
+import "docs/デザイン/素材/trails/oct1.jpg" as catDesk
+import "docs/デザイン/素材/trails/page.svg" as page
+import "docs/デザイン/素材/trails/link.svg" as chain
+import "docs/デザイン/素材/trails/check.svg" as tick
+import "docs/デザイン/素材/trails/paper.svg" as grid
+import "docs/デザイン/素材/trails/from.svg" as toCat
+import "docs/デザイン/素材/trails/via.svg" as viaCat
+import "docs/デザイン/素材/trails/other.svg" as moreEdges
+import "docs/デザイン/素材/trails/paper-small.svg" as gridSmall
+import "docs/デザイン/素材/trails/from-small.svg" as toSmall
+import "docs/デザイン/素材/trails/via-small.svg" as viaSmall
+import "docs/デザイン/素材/trails/other-small.svg" as edgesSmall
+import "docs/デザイン/素材/trails/aug27-thumb.jpg" as dog
+import "docs/デザイン/素材/trails/ground.svg" as bottomEdges
+import "docs/デザイン/素材/trails/bridges.svg" as bridges
+import "docs/デザイン/素材/trails/dates.svg" as dates
+
+export check = frame {
+  left: 0px,
+  top: 0px,
+  width: 26px,
+  height: 26px,
+  layout: {stack: {justify-content: .center, align-items: .center}},
+  fill: ui.color.selected,
+  border: {color: ui.color.paper, width: 2px},
+  corner-radius: 20px,
+  children: mark,
+
+  mark = asset {
+    width: 17px,
+    height: 17px,
+    fill: ui.color.paper,
+    contents: tick
+  }
+}
+
+export here = frame {
+  left: 90px,
+  top: 0px,
+  width: 160px,
+  layout: {stack: {direction: .column, align-items: .center, item-gap: 10px}},
+  children: [role, portrait, name],
+
+  role = text {
+    height: 20px,
+    fill: ui.color.ink,
+    contents: "いまの記事",
+    font-size: 14,
+    font-style: "Bold",
+    vertical-align: .center
+  }
+
+  portrait = frame {
+    width: 92px,
+    height: 92px,
+    fill: {image: {ref: catDesk}},
+    border: {color: ui.color.paper, width: 4px, position: .outside},
+    corner-radius: 60px
+  }
+
+  name = frame {
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    fill: ui.color.ink,
+    corner-radius: 5px,
+    padding: [5px, 11px],
+    children: label,
+
+    label = text {
+      fill: ui.color.paper,
+      contents: "2026-10-01",
+      font-size: 16,
+      font-style: "Bold",
+      align: .center
+    }
+  }
+}
+
+@variants(chosen)
+export diary = frame {
+  left: 320px,
+  top: 0px,
+  width: 180px,
+  layout: {stack: {direction: .column, align-items: .center, item-gap: 10px}},
+  children: [role, portrait, name],
+
+  role = text {
+    height: 20px,
+    fill: ui.color.secondary,
+    contents: "「猫」へのリンク元",
+    font-size: 14,
+    font-style: "Medium",
+    vertical-align: .center
+  }
+
+  portrait = frame {
+    width: 72px,
+    height: 72px,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    fill: ui.color.divider,
+    corner-radius: 60px,
+    children: [rim, glyph, badge],
+
+    glyph = asset {
+      width: 30px,
+      height: 30px,
+      fill: ui.color.secondary,
+      contents: page
+    }
+
+    badge = frame : check {
+      right: -6px,
+      bottom: -6px,
+      display: .none,
+      ignore-stack: .true
+    }
+  }
+
+  name = text {
+    height: 26px,
+    fill: ui.color.body,
+    contents: "2026-09-23",
+    font-size: 16,
+    font-style: "Medium",
+    align: .center,
+    vertical-align: .center
+  }
+
+  rim = frame {
+    left: 0px,
+    top: 0px,
+    width: 100%,
+    height: 100%,
+    ignore-stack: .true,
+    border: {color: ui.color.paper, width: 4px, position: .outside},
+    corner-radius: 60px
+  }
+}
+
+export chosen = frame : diary {
+  left: 560px,
+  top: 0px,
+
+  name {
+    fill[0].color: ui.color.selected,
+    font-style: "Bold"
+  }
+
+  portrait {
+    fill[0].color: ui.color.soft,
+
+    rim {
+      border[1].color: ui.color.selected,
+      border[1].width: 3px,
+      border[0].width: 3px,
+      border[1].position: .outside,
+      border[0].position: .inside
+    }
+
+    glyph {
+      fill[0].color: ui.color.selected
+    }
+
+    badge {
+      display: .visible
+    }
+  }
+
+  role {
+    fill[0].color: ui.color.selected,
+    font-style: "Bold"
+  }
+}
+
+@variants(marked)
+export hub = frame {
+  left: 800px,
+  top: 0px,
+  width: 172px,
+  layout: {stack: {direction: .column, align-items: .center, item-gap: 5px}},
+  children: [role, name, disc],
+
+  role = text {
+    height: 18px,
+    fill: ui.color.topic,
+    contents: "本文のリンク先",
+    font-size: 14,
+    font-style: "Medium",
+    vertical-align: .center
+  }
+
+  name = text {
+    height: 32px,
+    fill: ui.color.topic,
+    contents: "猫",
+    font-size: 22,
+    font-style: "Bold",
+    align: .center,
+    vertical-align: .center
+  }
+
+  disc = frame {
+    width: 44px,
+    height: 44px,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    fill: ui.color.topic,
+    border: {color: ui.color.paper, width: 3px, position: .outside},
+    corner-radius: 40px,
+    children: glyph,
+
+    glyph = asset {
+      width: 24px,
+      height: 24px,
+      fill: ui.color.paper,
+      contents: chain
+    }
+  }
+}
+
+export marked = frame : hub {
+  left: 1040px,
+  top: 0px,
+
+  disc {
+    border[1].color: ui.color.selected,
+    border[1].width: 3px,
+    border[1].position: .outside,
+    width: 50px,
+    height: 50px,
+    border[0].position: .inside
+  }
+
+  name {
+    fill[0].color: ui.color.selected
+  }
+}
+
+@variants(tag, pressedDot, selectedDot, focusedDot, dualDot)
+export dot = frame {
+  left: 1280px,
+  top: 0px,
+  width: 128px,
+  layout: {stack: {direction: .column, align-items: .center, item-gap: 6px}},
+  padding: [12px, 0px, 6px],
+  children: [disc, name],
+
+  disc = shape {
+    width: 22px,
+    height: 22px,
+    fill: ui.color.topic,
+    border: {color: ui.color.paper, width: 3px, position: .outside},
+    type: .ellipse
+  }
+
+  name = text {
+    fill: ui.color.topic,
+    contents: "Halo",
+    font-size: 16,
+    font-style: "Bold"
+  }
+}
+
+@variants(pocket, full)
+export field = frame {
+  meta: {code: "frontend/authoring/UniverseMap.tsx#UniverseMap"},
+  left: 0px,
+  top: 260px,
+  width: 752px,
+  height: 464px,
+  fill: ui.color.map,
+  corner-radius: [12px, 12px, 0px, 0px],
+  overflow: .clip,
+  children: [paper, others, first, second, origin, cat, source, keyboard, halo],
+
+  paper = asset {
+    width: 100%,
+    height: 100%,
+    opacity: 0.13,
+    fill: ui.color.link,
+    contents: grid
+  }
+
+  others = asset {
+    width: 100%,
+    height: 100%,
+    opacity: 0.7,
+    fill: ui.color.topic,
+    contents: moreEdges
+  }
+
+  first = asset {
+    meta: {from: "/2026-10-01", to: "/猫"},
+    width: 100%,
+    height: 100%,
+    fill: ui.color.selected,
+    contents: toCat
+  }
+
+  second = asset {
+    meta: {from: "/2026-09-23", to: "/猫"},
+    width: 100%,
+    height: 100%,
+    fill: ui.color.selected,
+    contents: viaCat
+  }
+
+  origin = frame : here {
+    left: 42px,
+    top: 116px
+  }
+
+  cat = frame : hub {
+    meta: {href: "/猫"},
+    left: 290px,
+    top: 33px
+  }
+
+  source = frame : chosen {
+    meta: {href: "/2026-09-23", via: "/猫"},
+    left: 540px,
+    top: 126px
+  }
+
+  keyboard = frame : dot {
+    meta: {href: "/キーボード"},
+    left: 144px,
+    top: 360px,
+
+    name {
+      contents: "キーボード"
+    }
+  }
+
+  halo = frame : dot {
+    meta: {href: "/Halo"},
+    left: 382px,
+    top: 360px
+  }
+}
+
+export pocket = frame : field {
+  left: 950px,
+  top: 260px,
+  width: 390px,
+  height: 268px,
+  corner-radius: 0px,
+  border[0].color: ui.color.divider,
+  border[0].sides: .top,
+
+  origin {
+    portrait {
+      border[0].width: 3px,
+      width: 60px,
+      height: 60px
+    }
+
+    left: 5px,
+    top: 52px,
+    width: 110px,
+
+    role {
+      height: 17px,
+      font-size: 12
+    }
+
+    layout.stack.item-gap: 7px,
+
+    name {
+      label {
+        contents: "10/01（木）",
+        font-size: 13
+      }
+
+      padding-top: 4px,
+      padding-left: 8px,
+      padding-bottom: 4px,
+      padding-right: 8px
+    }
+  }
+
+  halo {
+    left: 204px,
+    top: 191px,
+    width: 92px,
+
+    disc {
+      width: 20px,
+      height: 20px
+    }
+
+    name {
+      font-size: 15
+    }
+  }
+
+  keyboard {
+    left: 61px,
+    top: 191px,
+
+    disc {
+      width: 20px,
+      height: 20px
+    }
+
+    name {
+      font-size: 14
+    }
+  }
+
+  source {
+    left: 275px,
+    top: 55px,
+
+    portrait {
+      badge {
+        right: -5px,
+        bottom: -5px,
+        width: 22px,
+
+        mark {
+          width: 15px,
+          height: 15px
+        }
+
+        height: 22px
+      }
+
+      width: 54px,
+
+      glyph {
+        width: 24px,
+        height: 24px
+      }
+
+      height: 54px
+    }
+
+    width: 110px,
+
+    role {
+      height: 17px,
+      contents: "リンク元",
+      font-size: 12
+    }
+
+    layout.stack.item-gap: 7px,
+
+    name {
+      contents: "09/23（水）",
+      font-size: 14
+    }
+  }
+
+  cat {
+    left: 145px,
+    top: 10px,
+    width: 100px,
+
+    disc {
+      width: 36px,
+
+      glyph {
+        width: 21px,
+        height: 21px
+      }
+
+      height: 36px
+    }
+
+    name {
+      height: 26px,
+      font-size: 19
+    }
+
+    role {
+      height: 16px,
+      contents: "リンク先",
+      font-size: 12
+    }
+
+    layout.stack.item-gap: 3px
+  }
+
+  others {
+    opacity: 0.72,
+    contents: edgesSmall
+  }
+
+  second {
+    contents: viaSmall
+  }
+
+  first {
+    contents: toSmall
+  }
+
+  paper {
+    contents: gridSmall
+  }
+}
+
+export tag = frame : dot {
+  left: 1480px,
+  top: 0px,
+
+  name {
+    fill[0].color: ui.color.calendar,
+    contents: "202610"
+  }
+
+  disc {
+    fill[0].color: ui.color.calendar
+  }
+}
+
+export full = frame : field {
+  left: 0px,
+  top: 820px,
+  overrides: [
+    insert(calendar, after = field.paper),
+    insert(gaps, after = calendar),
+    insert(month, after = field.halo),
+    insert(weekday, after = month),
+    insert(august, after = weekday)
+  ],
+
+  halo {
+    left: 276px,
+    top: 275px
+  }
+
+  keyboard {
+    left: 52px,
+    top: 302px
+  }
+
+  others {
+    contents: bottomEdges
+  }
+
+  calendar = asset {
+    width: 100%,
+    height: 100%,
+    opacity: 0.78,
+    fill: ui.color.calendar,
+    contents: dates
+  }
+
+  gaps = asset {
+    width: 100%,
+    height: 100%,
+    fill: ui.color.map,
+    contents: bridges
+  }
+
+  month = frame : tag {
+    left: 206px,
+    top: 367px
+  }
+
+  weekday = frame : tag {
+    left: 431px,
+    top: 367px,
+
+    name {
+      contents: "木曜日"
+    }
+  }
+
+  august = frame : diary {
+    left: 584px,
+    top: 282px,
+    width: 142px,
+
+    portrait {
+      fill[0].image.ref: dog,
+      fill[0].image.sizing: .fill,
+      width: 66px,
+      height: 66px,
+
+      glyph {
+        display: .none
+      }
+    }
+
+    name {
+      contents: "2026-08-27",
+      font-size: 14
+    }
+
+    role {
+      display: .none
+    }
+  }
+}
+
+export pressedDot = frame : dot {
+  left: 930px,
+  top: 670px,
+  layout.stack.item-gap: 16px,
+
+  disc {
+    border[0].color: opacity(ui.color.selected, 24%),
+    border[0].width: 7px
+  }
+}
+
+export selectedDot = frame : dot {
+  left: 1130px,
+  top: 670px,
+  layout.stack.item-gap: 16px,
+
+  name {
+    fill[0].color: ui.color.selected
+  }
+
+  disc {
+    border[1].color: ui.color.paper,
+    border[0].color: ui.color.selected,
+    border[1].width: 4px,
+    border[0].width: 7px,
+    border[1].position: .outside
+  }
+}
+
+export focusedDot = frame : dot {
+  left: 1330px,
+  top: 670px,
+  layout.stack.item-gap: 16px,
+
+  disc {
+    border[1].color: ui.color.paper,
+    border[0].color: ui.color.ink,
+    border[1].width: 5px,
+    border[0].width: 8px,
+    border[1].position: .outside
+  }
+}
+
+export dualDot = frame : dot {
+  left: 1530px,
+  top: 670px,
+  layout.stack.item-gap: 16px,
+
+  name {
+    fill[0].color: ui.color.selected
+  }
+
+  disc {
+    border[3].color: ui.color.paper,
+    border[1].color: ui.color.paper,
+    border[0].color: ui.color.ink,
+    border[2].color: ui.color.selected,
+    border[3].width: 4px,
+    border[1].width: 10px,
+    border[0].width: 13px,
+    border[2].width: 7px,
+    border[3].position: .outside,
+    border[1].position: .outside,
+    border[2].position: .outside
+  }
+}
+
+export sample = frame {
+  left: 930px,
+  top: 840px,
+  width: 260px,
+  layout: {stack: {direction: .column, align-items: .center, item-gap: 16px}},
+  fill: ui.color.paper,
+  children: [title, demo],
+
+  title = text {
+    fill: ui.color.ink,
+    contents: "押している間",
+    font-size: 16,
+    font-style: "Bold"
+  }
+
+  demo = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, align-items: .center, item-gap: 26px}},
+    fill: ui.color.map,
+    corner-radius: 10px,
+    padding: [22px, 0px],
+    children: [point, picture],
+
+    point = frame : pressedDot {
+      name {
+        contents: "sub"
+      }
+    }
+
+    picture = frame : diary {
+      layout.stack.item-gap: 14px,
+
+      portrait {
+        fill[0].image.ref: dog,
+        fill[0].image.sizing: .fill,
+        width: 62px,
+        height: 62px,
+
+        rim {
+          border[0].color: opacity(ui.color.selected, 24%),
+          border[0].width: 7px
+        }
+
+        glyph {
+          display: .none
+        }
+      }
+
+      name {
+        contents: "08/27（木）",
+        font-size: 14
+      }
+
+      role {
+        display: .none
+      }
+    }
+  }
+}
