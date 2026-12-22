@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   type Cluster,
   type Connection,
@@ -22,11 +22,19 @@ type Point = Position & {
 function layout(clusters: Cluster[], mobile: boolean, lane: Lane) {
   const points: Point[] = [];
   const primary = clusters[0];
-  const topics = clusters.filter(
-    (cluster) => cluster.hub && cluster.hub.kind !== "date",
-  );
-  const dates = clusters.filter((cluster) => cluster.hub?.kind === "date");
+  const topics = clusters
+    .filter((cluster) => cluster.hub && cluster.hub.kind !== "date")
+    .slice(0, 3);
+  const dates = clusters
+    .filter((cluster) => cluster.hub?.kind === "date")
+    .slice(0, 2);
   const incoming = clusters.find((cluster) => !cluster.hub)?.entries ?? [];
+  // A destination can itself link to another destination. Reuse its dot
+  // for both links instead of drawing a second copy as a photo.
+  const destinations = new Set(
+    [...topics, ...dates].map((group) => group.hub?.href),
+  );
+  const separatePage = (item: Connection) => !destinations.has(item.href);
   const addHub = (
     cluster: Cluster | undefined,
     x: number,
@@ -45,16 +53,17 @@ function layout(clusters: Cluster[], mobile: boolean, lane: Lane) {
     if (item) points.push({ x, y, item, parent });
   };
   if (mobile) {
+    const root = { x: 16, y: 43 };
     if (lane === "topics") {
       addHub(primary, 50, 32, true);
-      addPage(primary.entries[0], 84, 43, primary.hub);
+      addPage(primary.entries.find(separatePage), 84, 43, primary.hub);
       addHub(topics[1], 39, 76);
       addHub(topics[2], 73, 76);
-      return { root: { x: 16, y: 43 }, points };
+    } else {
+      addPage(primary.entries[0] ?? primary.hub, 50, 30);
+      addPage(primary.entries[1], 84, 51);
     }
-    addPage(primary.entries[0] ?? primary.hub, 50, 30);
-    addPage(primary.entries[1], 84, 51);
-    return { root: { x: 16, y: 46 }, points };
+    return { root, points };
   }
 
   const primaryTopic = topics[0];
@@ -64,8 +73,8 @@ function layout(clusters: Cluster[], mobile: boolean, lane: Lane) {
   addHub(topics[2], 48, 14, true);
   addHub(primaryDate, 68, 32);
   addHub(dates[1], 71, 74);
-  // Fill the three available photo positions once per route. A photo can
-  // still have several paths when it also shares a weekday or a topic.
+  // Only place sources whose destinations are on the map. Falling back to
+  // the center for an omitted destination would invent a direct link.
   const slots = [
     [14, 52],
     [84, 15],
@@ -75,7 +84,7 @@ function layout(clusters: Cluster[], mobile: boolean, lane: Lane) {
   function place(entries: Connection[], parent?: Connection) {
     for (const item of entries) {
       if (shown.size === slots.length) break;
-      if (shown.has(item.href)) continue;
+      if (!separatePage(item) || shown.has(item.href)) continue;
       const [x, y] = slots[shown.size];
       addPage(item, x, y, parent);
       shown.add(item.href);
@@ -91,7 +100,11 @@ function layout(clusters: Cluster[], mobile: boolean, lane: Lane) {
 function curve(start: Position, end: Position, bend: number) {
   const x = (start.x + end.x) / 2;
   const y = (start.y + end.y) / 2 + bend;
-  return `M${start.x} ${start.y} Q${x} ${y} ${end.x} ${end.y}`;
+  // Split the quadratic at its midpoint for a direction marker. Markers
+  // at the endpoints would be hidden under the photos.
+  const controlX = (start.x + x) / 2;
+  const controlY = (start.y + y) / 2;
+  return `M${start.x} ${start.y} Q${controlX} ${controlY} ${x} ${y - bend / 2} T${end.x} ${end.y}`;
 }
 
 // Small spokes stand for actual related pages omitted from the photo slots.
@@ -182,8 +195,15 @@ export function UniverseMap({
   selected?: Connection;
   select: (item: Connection) => void;
 }) {
+  const arrow = useId();
+  const direction = `url(#${arrow})`;
   const { root, points } = layout(clusters, mobile, lane);
-  const selectedPoint = points.find((point) => point.item.id === selected?.id);
+  const selectedPoint =
+    points.find((point) => point.item.id === selected?.id) ??
+    points.find((point) => point.item.href === selected?.href);
+  const selectedHub = points.find((point) =>
+    point.members?.some((entry) => entry.id === selected?.id),
+  );
   const shown = new Set(points.map((point) => point.item.href));
   return (
     <fieldset className="ug-map" data-lane={lane} aria-label="記事の関係図">
@@ -193,6 +213,26 @@ export function UniverseMap({
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
       >
+        <defs>
+          <marker
+            id={arrow}
+            viewBox="0 0 10 10"
+            markerWidth={mobile ? 4 : 2.5}
+            markerHeight={mobile ? 4 : 2.5}
+            markerUnits="userSpaceOnUse"
+            refX="5"
+            refY="5"
+            orient="auto"
+          >
+            <path
+              d="M2 1 7 5 2 9"
+              stroke="context-stroke"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </marker>
+        </defs>
         {points.map(
           (point) =>
             point.members && (
@@ -206,8 +246,13 @@ export function UniverseMap({
             ),
         )}
         {points.map((point, index) => {
-          const start =
-            points.find((other) => other.item === point.parent) ?? root;
+          const parent = points.find((other) => other.item === point.parent);
+          const target = parent ?? root;
+          const pointsBack = !!parent || point.item.kind === "incoming";
+          // Mobile date paths omit the tag between diaries. The 日記 group
+          // is based on article type. Neither establishes a direct link.
+          const indirect =
+            (!parent && point.item.via) || point.item.via === "日記";
           const bend = mobile
             ? lane === "topics"
               ? 0
@@ -223,9 +268,15 @@ export function UniverseMap({
               className="ug-edge"
               data-kind={point.item.kind}
               data-active={
-                point === selectedPoint || selectedPoint?.parent === point.item
+                point === selectedHub ||
+                (point === selectedPoint && parent === selectedHub)
               }
-              d={curve(start, point, bend)}
+              markerMid={indirect ? undefined : direction}
+              d={
+                pointsBack
+                  ? curve(point, target, bend)
+                  : curve(root, point, bend)
+              }
             />
           );
         })}
@@ -241,7 +292,9 @@ export function UniverseMap({
                 key={hub.item.id + point.item.id}
                 className="ug-edge"
                 data-kind={hub.item.kind}
-                d={curve(hub, point, 22)}
+                data-active={hub === selectedHub && point === selectedPoint}
+                markerMid={hub.item.label === "日記" ? undefined : direction}
+                d={curve(point, hub, 22)}
               />
             )),
         )}
@@ -272,7 +325,7 @@ export function UniverseMap({
             data-above={above}
             data-hub={!photo}
             style={{ left: `${x}%`, top: `${y}%` }}
-            aria-pressed={item.id === selected?.id}
+            aria-pressed={item === selectedPoint?.item}
             aria-label={label}
             title={label}
             onClick={() => select(item)}

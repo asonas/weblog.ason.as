@@ -160,7 +160,7 @@ async function verifyMap(width) {
   const detail = page.getByRole("region", { name: "選択したつながり" });
   const preview = detail.getByRole("link");
   assert.equal(await preview.getAttribute("href"), "/2026-09-26");
-  assert.match(await detail.textContent(), /同じ話題.*公園/);
+  assert.match(await detail.textContent(), /「公園」へのリンク元/);
   const area = await map.boundingBox();
   const side = await detail.boundingBox();
   assert.ok(width > 1000 ? area.x + area.width <= side.x : area.y + area.height <= side.y);
@@ -233,6 +233,87 @@ async function verifyMap(width) {
   await page.close();
 }
 
+async function verifyLinkControls(width) {
+  const { page, responses, shot } = await newReader(width);
+  await openUniverse(page);
+  const views = page.getByRole("group", { name: "つながりの表示形式" });
+  const map = page.getByRole("group", { name: "記事の関係図" });
+  const preview = page.getByRole("region", { name: "選択したつながり" }).getByRole("link");
+  const screens = async list => {
+    assert.equal(await button(views, "関係図").getAttribute("aria-pressed"), String(!list));
+    assert.equal(await button(views, "一覧").getAttribute("aria-pressed"), String(list));
+    assert.equal(await map.isVisible(), !list);
+    assert.equal(await page.locator(".ug-list").isVisible(), list);
+  };
+  await screens(false);
+  await button(views, "関係図").click();
+  await screens(false);
+  await button(page, "リンク先").click();
+  const bounds = async () => [await map.boundingBox(), await map.locator(".ug-current").boundingBox()];
+  const initial = await bounds();
+  if (width > 1000) {
+    const checkAction = async text => {
+      await preview.getByRole("heading").hover();
+      const underlined = await preview.evaluate(a => [a, ...a.querySelectorAll("*")]
+        .filter(el => getComputedStyle(el).textDecorationLine.includes("underline"))
+        .map(el => el.textContent));
+      assert.deepEqual(underlined, [text]);
+    };
+    await checkAction("この記事を読む");
+    const park = button(map, "公園");
+    await park.hover();
+    await page.mouse.down();
+    assert.equal(await park.evaluate(el => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)");
+    await page.mouse.up();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    assert.deepEqual(await park.evaluate(el => [
+      el.matches(":focus-visible"), getComputedStyle(el).outlineStyle,
+      getComputedStyle(el.querySelector(".ug-dot"), "::after").borderStyle,
+    ]), [true, "none", "solid"]);
+    await checkAction("関連する記事を見る");
+    await shot("map-action-" + width);
+  }
+  await button(page, width > 1000 ? "日付で探す" : "日付").click();
+  const filters = page.getByRole("navigation", { name: "日付の絞り込み" });
+  assert.deepEqual(await bounds(), initial, "changing the lane keeps the map and current article in place");
+  await button(filters, "202609").click();
+  assert.equal(await button(filters, "0925").isVisible(), true);
+  assert.deepEqual(await bounds(), initial);
+  assert.match(await preview.textContent(), /202609/);
+  await button(page, "続きを一覧で見る").click();
+  await page.locator('.ug-root[aria-busy="false"]').waitFor();
+  await screens(true);
+  assert.deepEqual(responses.offsets, [0, first.length]);
+  assert.equal(await button(filters, "202609").getAttribute("aria-pressed"), "true");
+  assert.equal(await page.getByRole("heading", { name: "202609" }).isVisible(), true);
+  assert.equal(await page.locator(".ug-list li").count(), 4);
+  assert.match(await page.locator(".ug-status").textContent(), /全4件/);
+  await button(views, "関係図").click();
+  await screens(false);
+  await button(page, "リンク元").click();
+  assert.equal(await preview.getAttribute("href"), "/2026-10-02");
+  await page.close();
+}
+
+async function verifyMoreFromMap() {
+  const { page, responses } = await newReader(1024);
+  await openUniverse(page);
+  responses.fail = true;
+  await button(page, "続きを一覧で見る").click();
+  const retry = button(page, "もう一度読み込む");
+  await retry.waitFor();
+  assert.ok((await retry.boundingBox()).y < 500, "retry is next to the error above the list");
+  responses.fail = false;
+  await retry.click();
+  await page.getByText("1件の記事を追加しました。").waitFor();
+  // One new article is listed under both 日記 and この記事へのリンク元.
+  assert.equal(await page.locator('.ug-list a[href="/2026-10-02"]').count(), 2);
+  assert.deepEqual(responses.offsets, [0, first.length, first.length]);
+  assert.equal(await button(page, "もう一度読み込む").count(), 0);
+  await page.close();
+}
+
 async function verifyList(width, large) {
   const { page, shot, responses } = await newReader(width, "titled", false, large);
   responses.end = true;
@@ -250,11 +331,11 @@ async function verifyList(width, large) {
   await button(page, "関係図").click();
   await shot("map-narrow-" + width + (large ? "-large" : ""));
   await checkTargets(page);
-  await button(page, width > 1000 ? "話題で探す" : "話題").click();
+  await button(page, "リンク先").click();
   await checkTargets(page);
   await button(page, "一覧").click();
   await button(page, width > 1000 ? "日付で探す" : "日付").click();
-  await button(page, "9月").click();
+  await button(page, "202609").click();
   const link = page.locator(".ug-list a[href='/2026-09-04']");
   await link.scrollIntoViewIfNeeded();
   const position = await page.evaluate(() => scrollY);
@@ -262,7 +343,7 @@ async function verifyList(width, large) {
   await page.waitForURL(origin + "/2026-09-04");
   await page.goBack();
   await link.waitFor();
-  assert.equal(await button(page, "9月").getAttribute("aria-pressed"), "true");
+  assert.equal(await button(page, "202609").getAttribute("aria-pressed"), "true");
   await page.waitForFunction(before => Math.abs(scrollY - before) <= 3, position);
   if (width < 1000) {
     await button(page, "リンク元").click();
@@ -285,6 +366,10 @@ try {
   console.log("PASS: side-by-side map and preview, keyboard selection and Back");
   await verifyMap(390);
   console.log("PASS: fixed mobile nodes, partial/failed/loaded backlinks and history");
+  await verifyMoreFromMap();
+  await verifyLinkControls(1440);
+  await verifyLinkControls(390);
+  console.log("PASS: stable link map, card hover, focus ring, literal tags and list continuation");
   await verifyList(320, false);
   await verifyList(390, true);
   await verifyList(320, true);

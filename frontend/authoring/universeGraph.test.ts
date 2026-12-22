@@ -93,7 +93,7 @@ test("keeps outgoing topics, dates and incoming links separate and encodes route
   );
   assert.deepEqual(
     model.dates.map((group) => group.hub?.label),
-    ["金曜日", "2026年9月", "9月25日", "日記"],
+    ["金曜日", "202609", "0925", "日記"],
   );
   assert.equal(model.topics[0].entries[0].href, model.dates[0].entries[0].href);
   assert.notEqual(model.topics[0].entries[0].id, model.dates[0].entries[0].id);
@@ -158,6 +158,66 @@ test("shows an initial preview and never moves nodes or covers the map when sele
       assert.equal(
         container.querySelector(".ug-detail a")?.getAttribute("href"),
         "/backlink",
+      );
+    },
+  );
+});
+
+test("draws a linked page once when it is also the source of another link", async () => {
+  const cat = page("猫", ["Halo"]);
+  const other = page("another", ["猫"]);
+  await withGraph(
+    {
+      groups: [
+        { kind: "wiki", name: "猫", pages: [other] },
+        { kind: "wiki", name: "Halo", pages: [cat] },
+      ],
+      pages: [cat, other],
+    },
+    async (container) => {
+      await activate(container, "リンク先");
+      const map = container.querySelector(".ug-map");
+      assert.ok(map);
+      assert.equal(map.querySelectorAll('button[aria-label="猫"]').length, 1);
+      assert.equal(map.querySelectorAll(".ug-edge[marker-mid]").length, 4);
+      assert.equal(
+        container.querySelector(".ug-detail .ug-reason")?.textContent,
+        "「猫」へのリンク元",
+      );
+      await activate(container, "猫");
+      assert.equal(
+        container.querySelector(".ug-detail .ug-reason")?.textContent,
+        "本文のリンク先",
+      );
+      await activate(container, "一覧");
+      assert.equal(
+        container.querySelectorAll('.ug-list a[href="/%E7%8C%AB"]').length,
+        2,
+      );
+    },
+  );
+});
+
+test("keeps upload labels and prose readable in both previews and lists", async () => {
+  const entry = {
+    ...page("journey", ["park"]),
+    excerpt:
+      "公園にて。![花](/assets/uploads/2026/09/abc.webp)と[動画](https://weblog.ason.as/assets/movie.mp4)を撮影。",
+  };
+  await withGraph(
+    {
+      groups: [{ kind: "wiki", name: "park", pages: [entry] }],
+      pages: [entry],
+    },
+    async (container) => {
+      assert.equal(
+        container.querySelector(".ug-detail .ug-excerpt")?.textContent,
+        "公園にて。花と動画を撮影。",
+      );
+      await activate(container, "一覧");
+      assert.equal(
+        container.querySelector(".ug-list .ug-excerpt")?.textContent,
+        "公園にて。花と動画を撮影。",
       );
     },
   );

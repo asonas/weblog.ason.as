@@ -130,6 +130,11 @@ export function UniverseGraph({
   onViewChange,
 }: Props) {
   const heading = useId();
+  const listButton = useRef<HTMLButtonElement>(null);
+  const [request, setRequest] = useState<{
+    count: number;
+    fromMap: boolean;
+  } | null>(null);
   const { mobile, preferList, measure } = useReaderSize();
   const [view, setView] = useState<UniverseView>(initialView ?? {});
   const { topics, dates, incoming } = useMemo(
@@ -156,43 +161,57 @@ export function UniverseGraph({
     incoming: backlinks,
   }[lane];
   const items = choices(clusters);
+  const sources = items.filter((item) => item.via || item.kind === "incoming");
   const selected =
-    items.find((item) => item.id === view.selection) ??
-    items.find((item) => item.via || item.kind === "incoming") ??
-    items[0];
+    items.find((item) => item.id === view.selection) ?? sources[0] ?? items[0];
   const external =
     !list && selected?.kind === "external" && selected.id === view.selection
       ? selected.href
       : undefined;
   const embed = useExternalPreview(external);
-  const lanes: [Lane, string][] = mobile
-    ? [
-        ["topics", "話題"],
-        ["dates", "日付"],
-        ["incoming", "リンク元"],
-      ]
-    : [
-        ["all", "すべて"],
-        ["topics", "話題で探す"],
-        ["dates", "日付で探す"],
-      ];
-  if (!mobile && (lane === "incoming" || incoming.entries.length))
-    lanes.push(["incoming", "リンク元"]);
+  const lanes: [Lane, string][] = [
+    ["topics", "リンク先"],
+    ["dates", mobile ? "日付" : "日付で探す"],
+    ["incoming", "リンク元"],
+  ];
+  if (!mobile) lanes.unshift(["all", "すべて"]);
 
   function change(next: Partial<UniverseView>) {
+    if (next.lane || next.date || next.list !== undefined) setRequest(null);
     const updated = { ...view, ...next };
     setView(updated);
     onViewChange?.(updated);
   }
-  const toggle = () => change({ list: !list });
   const missing = !items.length;
   const noSources = missing && lane === "incoming";
-  const status = loading ? "関連する記事を読み込んでいます…" : "";
+  const count = new Set(sources.map((item) => item.href)).size;
+  const added = request ? count - request.count : 0;
+  const status = loading
+    ? "関連する記事を読み込んでいます…"
+    : !request || missing
+      ? ""
+      : added > 0
+        ? `${added}件の記事を追加しました。`
+        : hasMore
+          ? "今回はこの条件に合う記事がありませんでした。"
+          : `この条件に合う記事は全${count}件です。`;
+  const openList = !list && !missing && !error;
+  const retryAtTop = !!request?.fromMap && !!error;
+
+  function showMore() {
+    if (openList) {
+      change({ list: true });
+      listButton.current?.focus({ preventScroll: true });
+      listButton.current?.scrollIntoView?.({ block: "start" });
+    }
+    setRequest({ count, fromMap: openList || retryAtTop });
+    loadMore();
+  }
   const empty = {
     all: hasMore
       ? "読み込んだ範囲に関連する記事はありません。"
       : "リンクはありません",
-    topics: "本文に話題や外部サイトへのリンクはありません。",
+    topics: "日付・曜日以外のリンク先はありません。",
     dates: "日付や曜日へのリンクはありません",
     incoming: hasMore
       ? "読み込んだ記事の中には、この記事へのリンク元がありません。"
@@ -203,17 +222,32 @@ export function UniverseGraph({
       type="button"
       className="ug-more"
       disabled={loading}
-      onClick={loadMore}
+      onClick={showMore}
     >
       {error
         ? "もう一度読み込む"
-        : noSources
-          ? "続きを読み込む"
-          : list && lane === "dates"
-            ? "さらに日記を表示"
-            : "さらに表示"}
-      <span aria-hidden="true">＋</span>
+        : openList
+          ? "続きを一覧で見る"
+          : "続きを読み込む"}
+      <span aria-hidden="true">{openList ? "→" : "＋"}</span>
     </button>
+  );
+  const filters = lane === "dates" && dates.length > 0 && (
+    <nav className="ug-filters" aria-label="日付の絞り込み">
+      {dates.map((group) => (
+        <button
+          type="button"
+          key={group.key}
+          aria-pressed={date === group}
+          onClick={() => {
+            if (date !== group)
+              change({ date: group.key, selection: undefined });
+          }}
+        >
+          <span>{group.key}</span>
+        </button>
+      ))}
+    </nav>
   );
   return (
     <section
@@ -224,19 +258,42 @@ export function UniverseGraph({
     >
       <span className="ug-measure" ref={measure} aria-hidden="true" />
       <div className="ug-intro">
-        <div>
-          <h2 id={heading} tabIndex={-1}>
-            この記事のつながり
-          </h2>
-          {!mobile && (
-            <p>
-              {list
-                ? "タイトルや抜粋から記事を開けます。"
-                : "写真を選ぶと記事の一部を読めます。話題や日付からもたどれます。"}
-            </p>
-          )}
-        </div>
-        <nav className="ug-lanes" aria-label="つながりの領域">
+        <h2 id={heading} tabIndex={-1}>
+          リンクをたどる
+        </h2>
+        <fieldset className="ug-views" aria-label="つながりの表示形式">
+          <button
+            type="button"
+            aria-pressed={!list}
+            onClick={() => {
+              if (list) change({ list: false });
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="4" cy="6" r="2.5" />
+              <circle cx="19" cy="7" r="2.5" />
+              <circle cx="11" cy="17" r="3" />
+              <path d="m5 8 4 6m4 1 5-6" />
+            </svg>
+            関係図
+          </button>
+          <button
+            type="button"
+            ref={listButton}
+            aria-pressed={list}
+            onClick={() => {
+              if (!list) change({ list: true });
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5" />
+            </svg>
+            一覧
+          </button>
+        </fieldset>
+      </div>
+      <div className="ug-tools">
+        <nav className="ug-lanes" aria-label="リンクの種類">
           {lanes.map(([key, label]) => (
             <button
               type="button"
@@ -250,39 +307,8 @@ export function UniverseGraph({
             </button>
           ))}
         </nav>
-        <button type="button" className="ug-toggle" onClick={toggle}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            {list ? (
-              <>
-                <circle cx="4" cy="6" r="2.5" />
-                <circle cx="19" cy="7" r="2.5" />
-                <circle cx="11" cy="17" r="3" />
-                <path d="m5 8 4 6m4 1 5-6" />
-              </>
-            ) : (
-              <path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5" />
-            )}
-          </svg>
-          {list ? "関係図" : "一覧"}
-        </button>
+        {(!mobile || list) && filters}
       </div>
-      {lane === "dates" && dates.length > 0 && (
-        <nav className="ug-filters" aria-label="日付の絞り込み">
-          {dates.map((group) => (
-            <button
-              type="button"
-              key={group.key}
-              aria-pressed={date === group}
-              onClick={() => {
-                if (date !== group)
-                  change({ date: group.key, selection: undefined });
-              }}
-            >
-              <span>{group.hub?.label.replace(/^\d{4}年/, "")}</span>
-            </button>
-          ))}
-        </nav>
-      )}
       {missing ? (
         <>
           <div className="ug-empty-panel">
@@ -300,7 +326,19 @@ export function UniverseGraph({
       ) : (
         <div className={list ? "ug-list-layout" : "ug-discovery"}>
           {list ? (
-            <UniverseList groups={clusters} selected={selected} route={route} />
+            <>
+              {request?.fromMap && (
+                <p className="ug-status" role="status">
+                  {error || status}
+                </p>
+              )}
+              {retryAtTop && more}
+              <UniverseList
+                groups={clusters}
+                selected={selected}
+                route={route}
+              />
+            </>
           ) : (
             <>
               <UniverseMap
@@ -312,6 +350,7 @@ export function UniverseGraph({
                 selected={selected}
                 select={(item) => change({ selection: item.id })}
               />
+              {mobile && filters}
               <div className="ug-side">
                 {selected && (
                   <UniversePreview
@@ -335,15 +374,17 @@ export function UniverseGraph({
           <div className="ug-footer">
             {!list && !mobile && (
               <div className="ug-key" aria-hidden="true">
-                <span>共通の話題</span>
+                <span>本文のリンク先</span>
                 <span>日付・曜日</span>
-                <span>選択中の記事</span>
+                <span>選択中</span>
               </div>
             )}
-            <p className="ug-status" role="status">
-              {error || status}
-            </p>
-            {more}
+            {!request?.fromMap && (
+              <p className="ug-status" role="status">
+                {error || status}
+              </p>
+            )}
+            {!retryAtTop && more}
           </div>
         </div>
       )}

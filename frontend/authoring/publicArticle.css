@@ -107,6 +107,10 @@ html[data-view="reading"]:has([data-public-article]) {
     outline: 2px solid var(--reader-link);
     outline-offset: 2px;
   }
+  /* The map draws its focus ring on the visible dot or photo. */
+  & .ug-map button:focus-visible {
+    outline: none;
+  }
   & [data-public-article] :is(a, button, input, [tabindex], [id]) {
     scroll-margin-block-start: 5.5rem;
   }

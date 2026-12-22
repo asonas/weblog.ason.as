@@ -88,6 +88,18 @@ function title(item: Connection, year?: string) {
     : date;
 }
 
+// The related API returns plain excerpts that can still contain upload URLs.
+// Keep the caption or link text without spending the preview on a file path.
+function Excerpt({ text }: { text?: string }) {
+  const content = text
+    ?.replace(
+      /!?\[([^\]\n]*)\]\((?:https?:\/\/[^/\s)]+)?\/assets\/[^\s)]+\)/g,
+      "$1",
+    )
+    .trim();
+  return content ? <span className="ug-excerpt">{content}</span> : null;
+}
+
 function externalProps(item: Connection) {
   return item.kind === "external"
     ? { target: "_blank", rel: "noreferrer" }
@@ -130,14 +142,14 @@ export function UniversePreview({
           {connectionReason(item, route)}
         </Reason>
         <h3>{name}</h3>
-        {excerpt && <p className="ug-excerpt">{excerpt}</p>}
+        <Excerpt text={excerpt} />
         {external && <p className="ug-origin">{new URL(item.href).hostname}</p>}
         {requested && embed === undefined && <p>プレビューを読み込み中…</p>}
         {requested && embed === null && (
           <p>プレビューを取得できませんでした。リンク先は開けます。</p>
         )}
         <span className="ug-open">
-          {action}
+          <span>{action}</span>
           <span aria-hidden="true">{external ? "↗" : "→"}</span>
         </span>
       </a>
@@ -169,9 +181,7 @@ export function UniverseRows({
             <UniversePhoto src={entry.page?.image_url} />
             <span>
               <strong>{title(entry, year)}</strong>
-              {entry.page?.excerpt && (
-                <span className="ug-excerpt">{entry.page.excerpt}</span>
-              )}
+              <Excerpt text={entry.page?.excerpt} />
             </span>
             <span aria-hidden="true" className="ug-chevron">
               ›
@@ -201,9 +211,7 @@ export function UniverseList({
           ? "この記事へのリンク元"
           : external
             ? "外部リンク"
-            : entries.length
-              ? "同じ話題"
-              : "ほかの話題";
+            : "本文のリンク先";
         const year =
           calendar &&
           key.endsWith("曜日") &&
@@ -239,6 +247,9 @@ export function UniverseList({
                   </span>
                 </a>
               </h3>
+            )}
+            {hub && !calendar && entries.length > 0 && (
+              <p className="ug-sources">このリンク先を参照している記事</p>
             )}
             <UniverseRows
               year={year}

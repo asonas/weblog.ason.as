@@ -33,16 +33,16 @@ export type Cluster = {
 };
 
 const weekday = /^[日月火水木金土]曜日$/;
-const month = /^(\d{4})(0[1-9]|1[0-2])$/;
-const monthDay = /^(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/;
+const month = /^\d{4}(?:0[1-9]|1[0-2])$/;
+const monthDay = /^(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/;
 
-export function dateFilterName(name: string) {
-  if (name === "日記" || weekday.test(name)) return name;
-  const yearMonth = month.exec(name);
-  if (yearMonth) return `${yearMonth[1]}年${Number(yearMonth[2])}月`;
-  const day = monthDay.exec(name);
-  if (day) return `${Number(day[1])}月${Number(day[2])}日`;
-  return null;
+function isCalendarTag(name: string) {
+  return (
+    name === "日記" ||
+    weekday.test(name) ||
+    month.test(name) ||
+    monthDay.test(name)
+  );
 }
 
 export function diaryDate(route: string) {
@@ -92,7 +92,7 @@ export function connectionReason(item: Connection, route: string) {
       .filter(Boolean)
       .join(" / ");
   }
-  return item.via ? `同じ話題 / ${item.via}` : "本文のリンク先";
+  return item.via ? `「${item.via}」へのリンク元` : "本文のリンク先";
 }
 
 export function httpUrl(value: unknown): string | null {
@@ -138,7 +138,7 @@ function calendarOrder(key: string) {
   return key === "日記" ? 3 : 2;
 }
 
-// The same article can be reached through several topics. Its route is
+// The same article can link to several destinations. Its route is
 // stable, but the selected edge (and the explanation) belongs to a cluster.
 export function connections(
   route: string,
@@ -163,14 +163,13 @@ export function connections(
       external &&
       (new URL(external).hostname === "weblog.ason.as" ||
         new URL(external).origin === window.location.origin);
-    const calendar = dateFilterName(name);
+    const calendar = isCalendarTag(name);
     const hub: Connection = {
       id: `${group.kind}:${name}`,
       href: external ?? href(name),
-      label:
-        calendar ||
-        group.label ||
-        (external ? external.replace(/^https?:\/\//, "") : name),
+      label: external
+        ? group.label || external.replace(/^https?:\/\//, "")
+        : name,
       kind: external && !internal ? "external" : calendar ? "date" : "topic",
       page: external ? undefined : byRoute.get(name),
     };
