@@ -146,9 +146,9 @@ export toWeb = frame {
   top: 1120px,
   width: 390px,
   min-height: 844px,
-  layout: {stack: {direction: .column}},
+  layout: {stack: {direction: .column, align-items: .center}},
   fill: ui.color.paper,
-  children: [bar, heading, map, route, preview],
+  children: [bar, heading, map, route, preview, more],
 
   bar = frame : mobile.bar {}
 
@@ -199,7 +199,24 @@ export toWeb = frame {
     }
   }
 
-  preview = frame : site.compactArticle {}
+  preview = frame : site.compactArticle {
+    padding-top: 12px,
+    padding-bottom: 8px,
+    layout.stack.item-gap: 10px,
+
+    photo {
+      height: 56px
+    }
+  }
+
+  more = frame : c.phoneMore {
+    connections[0].label: "追加取得せず、図から省いた記事を一覧で見る",
+    connections[0].target: sites,
+
+    label {
+      contents: "ほか1件を一覧で見る"
+    }
+  }
 }
 
 export sites = frame {

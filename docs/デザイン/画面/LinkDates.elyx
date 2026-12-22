@@ -3,8 +3,8 @@ import "docs/デザイン/素材/infoCircle.svg" as info
 import "docs/デザイン/トークン/Reader.elyx" as ui
 import "docs/デザイン/ブロック/ReaderMobile.elyx" as mobile
 import "docs/デザイン/素材/dateIcon.svg" as calendar
-import "docs/デザイン/ブロック/TrailMaps.elyx" as maps
 import "docs/デザイン/素材/trails/aug27-thumb.jpg" as dog
+import "docs/デザイン/ブロック/TrailMaps.elyx" as maps
 import "docs/デザイン/ブロック/TrailList.elyx" as rows
 import "docs/デザイン/素材/trails/october.svg" as october
 import "docs/デザイン/素材/trails/oct4.jpg" as tabby
@@ -12,6 +12,7 @@ import "docs/デザイン/素材/trails/aug27.jpg" as dogWide
 import "docs/デザイン/素材/trails/five-weeks.svg" as five
 import "docs/デザイン/素材/trails/seven-weeks.svg" as sevenWeeks
 
+@variants(completedMap)
 export tagMap = frame {
   doc: "日付で探す　/　PC\nタブと同じ高さに条件を置きます。「202610」「1001」「0925」は数字に変換しないタグです。茶色の点を共有する記事を、日記どうしの直接リンクとして描きません。",
   meta: {
@@ -225,7 +226,7 @@ export tagMap = frame {
   }
 }
 
-@variants(listOnly)
+@variants(listOnly, appendedList, completedList)
 export tagList = frame {
   doc: "追加した9件がすべて条件外　/　PC\nタグ・「猫」の選択はそのまま。次の分を読み込んだ結果と全件数を分けて表示します。最後まで調べた時だけ「全3件」とし、続きのボタンを外します。",
   left: 1800px,
@@ -267,8 +268,8 @@ export tagList = frame {
         @with-variant(c.listMode)
         view {
           map {
-            connections[0].target: tagMap,
-            connections[0].label: "同じタグで関係図へ"
+            connections[0].target: completedMap,
+            connections[0].label: "全3件のまま関係図へ"
           }
         }
       }
@@ -453,7 +454,7 @@ export tagList = frame {
 export weekdayMap = frame {
   doc: "木曜日　/　390\n条件は図の下。タグを省いて日記を結ぶ曲線には矢印を付けません。選択した木曜日の日記には青い輪とチェック。",
   left: 0px,
-  top: 1120px,
+  top: 2400px,
   width: 390px,
   min-height: 844px,
   layout: {stack: {direction: .column, align-items: .center}},
@@ -478,7 +479,7 @@ export weekdayMap = frame {
       view {
         list {
           connections[0].target: weekdayList,
-          connections[0].label: "同じ条件で一覧へ"
+          connections[0].label: "取得せずに一覧へ"
         }
       }
     }
@@ -513,14 +514,6 @@ export weekdayMap = frame {
       }
     }
 
-    halo {
-      display: .none
-    }
-
-    keyboard {
-      display: .none
-    }
-
     second {
       fill[0].color: ui.color.calendar,
       meta: {direct: .false, tag: "木曜日"},
@@ -531,6 +524,14 @@ export weekdayMap = frame {
     first {
       meta: {direct: .false, tag: "木曜日"},
       contents: five
+    }
+
+    halo {
+      display: .none
+    }
+
+    keyboard {
+      display: .none
     }
 
     cat {
@@ -577,8 +578,8 @@ export weekdayMap = frame {
   }
 
   more = frame : c.phoneMore {
-    connections[0].label: "続きを一覧で見る",
-    connections[0].target: weekdayList
+    connections[0].label: "一覧に移動し、次の9件を取得",
+    connections[0].target: weekdayAfterLoad
   }
 
   earlier = frame : maps.diary {
@@ -612,10 +613,11 @@ export weekdayMap = frame {
   }
 }
 
+@variants(weekdayAfterLoad)
 export weekdayList = frame {
   doc: "木曜日　/　一覧\n8月27日を選んだまま、図で省いた記事も日付順に表示。見出しはタグのページ、各行はその日の日記を開きます。",
   left: 765px,
-  top: 1120px,
+  top: 2400px,
   width: 390px,
   min-height: 844px,
   layout: {stack: {direction: .column}},
@@ -659,7 +661,11 @@ export weekdayList = frame {
 
       title {
         fill[0].color: ui.color.calendar,
-        contents: "木曜日",
+        subrange[0].range: [5, 14],
+        subrange[0].fill[0].color: ui.color.secondary,
+        subrange[0].font-size: 14,
+        subrange[0].font-style: "Medium",
+        contents: "木曜日　 読み込み済み 5件",
         font-size: 18
       }
 
@@ -771,7 +777,9 @@ export weekdayList = frame {
     }
 
     more = frame : rows.load {
-      width: 100%
+      width: 100%,
+      connections[0].label: "一覧の末尾で次の9件を確認",
+      connections[0].target: weekdayAfterAppend
     }
   }
 
@@ -796,10 +804,21 @@ export weekdayList = frame {
 
 listOnly = frame : tagList {
   doc: "切り替えだけなら取得しない\n表示切り替えの「一覧」を押した場合。読み込んだ範囲の件数だけを表示し、続きを自分で読み込めます。",
-  left: 1800px,
-  top: 1120px,
+  left: 0px,
+  top: 1200px,
 
   main {
+    heading {
+      line {
+        view {
+          map {
+            connections[0].target: tagMap,
+            connections[0].label: "同じタグで関係図へ"
+          }
+        }
+      }
+    }
+
     body {
       list {
         overrides: [insert(load, after = tagList.main.body.list.items)],
@@ -824,6 +843,111 @@ listOnly = frame : tagList {
   load = frame : rows.load {
     width: 100%,
     connections[0].label: "9件を確認・該当する追加はなし",
-    connections[0].target: tagList
+    connections[0].target: appendedList
+  }
+}
+
+appendedList = frame : tagList {
+  doc: "一覧で最後まで読み込んだとき\n該当する追加がないため、最後の行の下にあったボタンを通知に置き換えます。",
+  left: 1800px,
+  top: 1200px,
+
+  main {
+    body {
+      list {
+        overrides: [
+          move(
+            tagList.main.body.list.notice,
+            after = tagList.main.body.list.items
+          )
+        ]
+      }
+    }
+  }
+}
+
+completedMap = frame : tagMap {
+  doc: "全件を読み込んだ後の関係図\n「猫」の選択を保ち、「続きを一覧で見る」は表示しません。",
+  left: 3600px,
+  top: 0px,
+
+  main {
+    heading {
+      line {
+        view {
+          list {
+            connections[0].target: completedList,
+            connections[0].label: "全3件のまま一覧へ"
+          }
+        }
+      }
+    }
+
+    body {
+      graph {
+        route {
+          continueLink {
+            display: .none
+          }
+        }
+      }
+    }
+  }
+}
+
+completedList = frame : tagList {
+  doc: "全件を読み込んだ後の一覧\n表示を切り替えても取得結果を保ち、通知は繰り返しません。",
+  left: 3600px,
+  top: 1200px,
+
+  main {
+    body {
+      list {
+        notice {
+          display: .none
+        }
+      }
+    }
+  }
+}
+
+@variants(weekdayAfterAppend)
+weekdayAfterLoad = frame : weekdayList {
+  doc: "図から続きを読んだとき\n追加の9件に木曜日の日記がなかった例です。読み込み済みの5件と選択を保ち、一覧の先頭で結果を知らせます。",
+  left: 1530px,
+  top: 2400px,
+
+  list {
+    overrides: [insert(notice, after = .nil)]
+  }
+
+  notice = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    padding-bottom: 8px,
+    children: status,
+
+    status = frame : tagList.main.body.list.notice {
+      width: 100%,
+
+      message {
+        contents: "新たに読み込んだ9件に\n「木曜日」の記事はありませんでした。",
+        font-size: 14
+      }
+    }
+  }
+}
+
+weekdayAfterAppend = frame : weekdayAfterLoad {
+  doc: "一覧で続きを読んだとき\n既存の行を動かさず、追加ボタンのすぐ上で結果を知らせます。まだ続きがあるため、ボタンを残します。",
+  left: 2295px,
+  top: 2400px,
+
+  list {
+    overrides: [move(weekdayAfterLoad.notice, after = weekdayList.july23)],
+
+    more {
+      connections[0]: .nil
+    }
   }
 }
