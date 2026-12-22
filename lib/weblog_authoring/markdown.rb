@@ -7,6 +7,7 @@ require "rouge"
 require "uri"
 
 require_relative "links"
+require_relative "cover_image"
 require_relative "embed_metadata"
 require_relative "models"
 require_relative "names"
@@ -228,7 +229,6 @@ module WeblogAuthoring
 
     class SafeHtmlConverter < Kramdown::Converter::Html
       ALLOWED_EXTERNAL_URI = /\A(?:https?:\/\/|mailto:)[^\s]+\z/.freeze
-      ALLOWED_PUBLIC_IMAGE_URI = %r{\A/assets/[^\s]+\z}.freeze
       SAFE_INLINE_HTML = %w[del].freeze
       SAFE_INPUT_ATTRIBUTES = {
         "type" => "checkbox",
@@ -357,7 +357,9 @@ module WeblogAuthoring
       def convert_img(el, _indent)
         src = el.attr["src"].to_s
         alt = el.attr["alt"].to_s
-        if self.class.context[:mode] == "public" && src.match?(ALLOWED_PUBLIC_IMAGE_URI)
+        asset_path = CoverImage.asset_path(src)
+        if self.class.context[:mode] == "public" && asset_path
+          src = asset_path
           if self.class.context[:progressive]
             self.class.context[:image_count] += 1
             loading = self.class.context[:image_count] == 1 ? "eager" : "lazy"

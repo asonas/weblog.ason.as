@@ -59,7 +59,7 @@ module WeblogAuthoring
     CHECKPOINT_LIMIT = 16 * 1024 * 1024
     CHUNK_BYTES = 128 * 1024
     TRANSPORT_CHUNK_BYTES = 256 * 1024
-    DEFAULT_METADATA = { "title" => "", "page_type" => "named", "page_date" => "", "cover_mode" => "auto", "cover_image_url" => nil }.freeze
+    DEFAULT_METADATA = { "title" => "", "page_type" => "named", "page_date" => "", "diary_heading" => "", "cover_mode" => "auto", "cover_image_url" => nil }.freeze
 
     def self.working_route(metadata)
       metadata.fetch("title")
@@ -584,6 +584,10 @@ module WeblogAuthoring
         value = change.fetch("value")
         raise Error, "Invalid metadata value" unless value.nil? || (value.is_a?(String) && value.bytesize <= 4096)
         raise Error, "Title must be text" if field == "title" && !value.is_a?(String)
+        if field == "diary_heading"
+          raise Error, "日記のタイトルは1行の文字列で指定してください。" unless value.is_a?(String) && !value.match?(/[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029]/)
+          value = value.gsub(/\A[[:space:]\uFEFF]+|[[:space:]\uFEFF]+\z/, "")
+        end
         current[field] = { "value" => value, "revision" => current.fetch(field).fetch("revision") + 1 }
       end
       raise Error, "Invalid article type" unless %w[named date].include?(current.dig("page_type", "value"))
@@ -591,6 +595,7 @@ module WeblogAuthoring
       title = current.dig("title", "value").strip
       date = current.dig("page_date", "value").to_s
       raise Error, "Diary title must match its date" if type == "date" && title != date
+      raise Error, "日記のタイトルは日記だけに設定できます。" if type != "date" && changes.key?("diary_heading") && !current.dig("diary_heading", "value").empty?
       raise Error, "Named articles cannot retain a diary date" if type == "named" && !date.empty?
       raise Error, "Invalid cover mode" unless CoverImage::MODES.include?(current.dig("cover_mode", "value"))
       CoverImage.validate(current.dig("cover_mode", "value"), current.dig("cover_image_url", "value"))

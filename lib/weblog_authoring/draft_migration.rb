@@ -50,7 +50,7 @@ module WeblogAuthoring
         expected = source.except("id", "created_at").merge("article_id" => id, "article_created_at" => source.fetch("created_at"))
         snapshot = @store.published_snapshot(id)
         document = @store.read(id, {})
-        same_metadata = document.fetch("metadata").transform_values { |field| field.fetch("value") } == source.fetch("metadata")
+        same_metadata = document.fetch("metadata").transform_values { |field| field.fetch("value") } == DraftStore::DEFAULT_METADATA.merge(source.fetch("metadata"))
         same_times = document.values_at("created_at", "updated_at") == source.values_at("created_at", "updated_at")
         unless snapshot && snapshot.slice(*expected.keys) == expected && same_metadata && same_times && publication.working_content_hash(id).fetch("content_hash") == source.fetch("content_hash")
           raise DraftStore::Error.new("Migration verification failed; preserve source and destination", 409)

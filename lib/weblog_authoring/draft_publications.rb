@@ -6,11 +6,13 @@ require "securerandom"
 
 module WeblogAuthoring
   module DraftPublications
+    # Keep the original sequence for untitled diaries and named articles.
     # The editor uses the same sequence for publication and local comparisons.
     def self.content_hash(body, metadata)
       content = [body, *metadata.values_at("title", "page_type", "cover_mode", "cover_image_url")]
       if metadata["page_type"] == "date"
         content << metadata["page_date"] unless metadata["page_date"].to_s.empty?
+        content << metadata["diary_heading"] unless metadata["diary_heading"].to_s.empty?
       end
       content << metadata["content"] if metadata["content"]
       Digest::SHA256.hexdigest(JSON.generate(content))

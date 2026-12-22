@@ -30,6 +30,14 @@ class CoverImageTest < Minitest::Test
     assert_equal "/assets/asset_6a05622b915a8db0.jpg", WeblogAuthoring::CoverImage.resolve(page)
   end
 
+  def test_same_site_markdown_resolves_to_a_local_cover_path_only
+    path = "/assets/uploads/2026/09/park.webp"
+    body = "![外部](https://weblog.ason.as.example#{path})\n\n![公園](https://weblog.ason.as#{path})"
+    assert_equal path, WeblogAuthoring::CoverImage.resolve(page_document(body))
+    assert_nil WeblogAuthoring::CoverImage.resolve(page_document("![](https://example.org#{path})"))
+    refute WeblogAuthoring::CoverImage.local?("https://weblog.ason.as#{path}")
+  end
+
   def test_none_is_blank_and_explicit_does_not_depend_on_body
     none = page_document("![body](/assets/body.jpg)", cover_mode: "none")
     explicit = page_document("本文", cover_mode: "explicit", cover_image_url: "/assets/chosen.jpg")

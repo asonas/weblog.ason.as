@@ -313,6 +313,26 @@ class WebmentionSitePublisherTest < Minitest::Test
     assert_includes html, "犯人は執事", "the article body itself keeps the hidden text for the reader to reveal"
   end
 
+  def test_diary_heading_is_text_and_the_permalink_and_edit_target_are_unchanged
+    heading = '表題 </script> "犬" & 猫 \& \1 #?'
+    page = WeblogAuthoring::ArticleDocument.new(
+      id: "diary", page_type: "date", page_date: Date.new(2026, 9, 1), title: "2026-09-01",
+      heading:, status: "published", created_at: Time.iso8601("2026-09-01T03:00:00Z"),
+      body: "本文 [[別の話題]]", links: []
+    )
+    html = publish_page(page)
+    escaped = CGI.escapeHTML(heading)
+    assert_includes html, %(<title>#{escaped} | weblog.ason.as</title>)
+    assert_includes html, %(<meta property="og:title" content="#{escaped}" />)
+    assert_includes html, '<time class="article-reading-day" datetime="2026-09-01">2026-09-01</time>'
+    assert_includes html, %(<h1 class="p-name">#{escaped}</h1>)
+    assert_includes html, '<link rel="canonical" href="https://weblog.ason.as/2026-09-01" />'
+    assert_includes html, 'data-editing-href="/draft-editor?id=diary&amp;state=public"'
+    data = JSON.parse(html[%r{<script type="application/ld\+json">(.*?)</script>}m, 1])
+    assert_equal heading, data.fetch("headline")
+    assert_equal "https://weblog.ason.as/2026-09-01", data.fetch("url")
+  end
+
   def test_article_shows_publish_and_update_dates_in_japan_time
     published = Time.iso8601("2026-09-01T16:30:00Z")
     updated = Time.iso8601("2026-10-05T01:00:00Z")
@@ -346,6 +366,8 @@ class WebmentionSitePublisherTest < Minitest::Test
       path: Pathname("content/pages/diary.md"), body: "本文", links: []
     )
     diary_html = publish_page(diary)
+    assert_includes diary_html, '<h1 class="p-name">2026-09-01</h1>'
+    refute_includes diary_html, 'class="article-reading-day"'
     refute_includes diary_html, "article-reading-dates"
     # Diary navigation arrives after the page; the slot keeps its space from the first paint.
     assert_includes diary_html, '<div class="diary-navigation-slot"></div>'

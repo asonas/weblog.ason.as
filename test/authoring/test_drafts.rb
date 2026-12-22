@@ -49,6 +49,23 @@ class DraftsTest < Minitest::Test
     assert_equal 1, JSON.parse(call("GET")[:body]).fetch("head")
   end
 
+  def test_diary_heading_has_its_own_revision_and_survives_older_clients
+    day = "2026-09-22"
+    id = @store.daily_draft(day, tags: []).fetch("id")
+    payload = { "protocol" => 1, "generation" => 1, "data" => "AAA=", "digest" => Digest::SHA256.hexdigest("\0\0"), "body_bytes" => 0 }
+    heading = { "diary_heading" => { "value" => "　雨の日 #1?　", "expected_revision" => 0 } }
+    @store.append(id, payload.merge("update_id" => "heading", "metadata" => heading))
+    @store.append(id, payload.merge("update_id" => "old-client", "metadata" => {}))
+    conflict = assert_raises(WeblogAuthoring::DraftStore::Error) do
+      @store.append(id, payload.merge("update_id" => "stale-heading", "metadata" => heading))
+    end
+    assert_equal 409, conflict.status
+    current = @store.read(id, {})
+    assert_equal 2, current.fetch("head")
+    assert_equal({ "value" => "雨の日 #1?", "revision" => 1 }, current.dig("metadata", "diary_heading"))
+    %w[title page_date].each { |key| assert_equal({ "value" => day, "revision" => 0 }, current.dig("metadata", key)) }
+  end
+
   def test_diary_title_and_date_route_cannot_diverge
     call("PUT", "", { "protocol" => 1, "generation" => 1 })
     update = { "protocol" => 1, "generation" => 1, "update_id" => "divergent-diary", "data" => "AAA=",
@@ -61,6 +78,20 @@ class DraftsTest < Minitest::Test
 
     assert_equal 422, upload(update)[:statusCode]
     assert_equal 0, JSON.parse(call("GET")[:body]).fetch("head")
+  end
+
+  def test_invalid_diary_heading_is_rejected_without_consuming_a_revision
+    @store.create(ID, { "protocol" => 1, "generation" => 1 })
+    day = @store.daily_draft("2026-09-22").fetch("id")
+    [[ID, "通常記事"], [day, nil], [day, 1], [day, "行\n末"], [day, "行\u2028末"], [day, "行\u0085末"], [day, "題" * 1400]].each do |id, value|
+      error = assert_raises(WeblogAuthoring::DraftStore::Error) do
+        @store.append(id, { "protocol" => 1, "generation" => 1, "update_id" => SecureRandom.uuid,
+          "data" => "AAA=", "digest" => Digest::SHA256.hexdigest("\0\0"), "body_bytes" => 0,
+          "metadata" => { "diary_heading" => { "value" => value, "expected_revision" => 0 } }, })
+      end
+      assert_equal 422, error.status
+      assert_equal 0, @store.read(id, {}).fetch("head")
+    end
   end
 
   def test_drafts_require_authentication_and_csrf_and_are_disabled_by_default

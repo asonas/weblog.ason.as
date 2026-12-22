@@ -4,6 +4,18 @@ require_relative "../test_helper"
 require_relative "../../lib/weblog_authoring/markdown"
 
 class TestMarkdown < Minitest::Test
+  def test_canonical_uploads_use_local_dimensions_and_are_not_external_topics
+    path = "/assets/uploads/2026/09/park.webp"
+    body = "![散歩](https://weblog.ason.as#{path})\n\n![外部](https://weblog.ason.as.example#{path})"
+    seen = []
+    rendered = WeblogAuthoring::MarkdownRenderer.new.render(body, mode: "public", progressive: true,
+      image_dimensions: ->(src) { seen << src; [800, 600] })
+    assert_equal [path], seen
+    assert_includes rendered.html, %(src="#{path}" alt="散歩" width="800" height="600")
+    assert_includes rendered.html, "[image omitted: 外部]"
+    assert_equal ["https://weblog.ason.as.example#{path}"], WeblogAuthoring.extract_external_urls(body)
+  end
+
   def test_hashtags_come_only_from_plain_text
     body = <<~MARKDOWN
       #開発 [[Wiki #見出し]] [[記録 `flag` #内部]] **#強調** #O'Reilly #R&amp;D

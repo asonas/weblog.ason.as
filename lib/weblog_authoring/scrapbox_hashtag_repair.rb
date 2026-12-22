@@ -42,17 +42,15 @@ module WeblogAuthoring
       document = backup.fetch("document")
       job = backup.fetch("job")
       metadata = job.fetch("metadata").transform_values { |field| field.fetch("value") }
-      raise Error, "Unpublished metadata changes" unless metadata == snapshot.fetch("metadata")
+      raise Error, "Unpublished metadata changes" unless DEFAULT_METADATA.merge(metadata) == DEFAULT_METADATA.merge(snapshot.fetch("metadata"))
       raise Error, "Draft changed during backup" unless document.fetch("head") == job.fetch("through") && document.fetch("metadata") == job.fetch("metadata")
       root = File.expand_path("../..", __dir__)
       tsx = DraftPublication.resolve_local_dependency(root, "node_modules/tsx/dist/cli.mjs")
       output, error, status = Open3.capture3("node", tsx, File.join(root, "scripts/repair-scrapbox-draft.ts"),
         stdin_data: JSON.generate(job:, before:, after:))
       raise Error, error unless status.success?
-      content = [after, *metadata.values_at("title", "page_type", "cover_mode", "cover_image_url")]
-      content << metadata["page_date"] if metadata["page_type"] == "date" && !metadata["page_date"].to_s.empty?
       { "before" => snapshot, "document" => document.except("updates"), "body" => after,
-        "content_hash" => Digest::SHA256.hexdigest(JSON.generate(content)), "update" => JSON.parse(output), "version_id" => SecureRandom.uuid, }
+        "content_hash" => DraftPublications.content_hash(after, metadata), "update" => JSON.parse(output), "version_id" => SecureRandom.uuid, }
     end
 
     def apply_repair(plan, artifact:)

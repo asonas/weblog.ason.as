@@ -34,7 +34,9 @@ module WeblogAuthoring
         candidates = rows.first(25).filter_map do |row|
           last_scanned = row
           metadata = row.fetch("metadata").transform_values { |field| field.fetch("value") }
-          [row, metadata] if [metadata.fetch("title"), DraftStore.working_route(metadata), row["public_route"]].compact.any? { |value| value.downcase.include?(needle) }
+          heading = metadata["diary_heading"] if metadata["page_type"] == "date"
+          paths = [DraftStore.working_route(metadata), row["public_route"]].compact.map { |route| "/#{route}" }
+          [row, metadata] if [heading, metadata.fetch("title"), *paths].compact.any? { |value| value.downcase.include?(needle) }
         end
         working = candidates.filter_map do |row, _metadata|
           next unless row["public_hash"] && row["working_hash_head"]&.to_i == row.fetch("head")

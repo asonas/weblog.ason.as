@@ -10,6 +10,13 @@ module WeblogAuthoring
 
     module_function
 
+    # Canonical Markdown and older site-relative Markdown refer to the same
+    # stored asset. Explicit cover metadata continues to use relative paths.
+    def asset_path(url)
+      path = url.to_s.delete_prefix("https://weblog.ason.as")
+      path if local?(path)
+    end
+
     def validate(mode, image_url)
       resolved_mode = mode || "auto"
       raise ArgumentError, "cover_mode is invalid" unless MODES.include?(resolved_mode)
@@ -32,7 +39,10 @@ module WeblogAuthoring
 
     def find_visible_image(node, asset_image_paths)
       return nil if %i[spoiler spoiler_block codespan codeblock].include?(node.type)
-      return node.attr["src"].gsub(/\\([[:punct:]])/, '\1') if node.type == :img && local?(node.attr["src"])
+      if node.type == :img
+        src = asset_path(node.attr["src"])
+        return src.gsub(/\\([[:punct:]])/, '\1') if src
+      end
       path = asset_image_paths[node.attr["href"]] if node.type == :a
       if path
         return "/assets/#{path}"

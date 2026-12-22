@@ -43,8 +43,8 @@ module WeblogAuthoring
     def self.from_published_version(snapshot)
       return nil unless snapshot
       metadata = snapshot.fetch("metadata")
-      heading = metadata["display_title"]
-      heading = nil unless heading.is_a?(String) && !heading.empty?
+      heading = metadata["page_type"] == "date" ? metadata["diary_heading"] : metadata["display_title"]
+      heading = nil unless heading.is_a?(String) && heading.match?(/[^[:space:]\uFEFF]/)
       ArticleDocument.new(id: snapshot.fetch("article_id"), page_type: metadata.fetch("page_type"),
         name: snapshot.fetch("route"), page_date: metadata.fetch("page_type") == "date" ? Date.iso8601(snapshot.fetch("route")) : nil,
         title: metadata.fetch("title"), status: "published", body: snapshot.fetch("body"),
@@ -57,8 +57,8 @@ module WeblogAuthoring
     end
 
     def display_title
-      # The route stays the slug; only the heading shown to readers differs.
-      return (heading.to_s.empty? ? name.to_s : heading.to_s) if page_type == "named"
+      return heading.to_s unless heading.to_s.empty?
+      return name.to_s if page_type == "named"
       return title unless title.nil? || title.empty?
 
       page_date&.iso8601.to_s

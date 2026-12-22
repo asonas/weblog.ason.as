@@ -215,6 +215,7 @@ module WeblogAuthoring
       body = result.fetch("markdown").gsub("\r\n", "\n")
       metadata = job.fetch("metadata").transform_values { |field| field.fetch("value") }
       metadata["title"] = metadata.fetch("title").strip
+      metadata.delete("diary_heading") unless metadata["page_type"] == "date" && !metadata["diary_heading"].to_s.empty?
       metadata["cover_image_url"] = nil unless metadata.fetch("cover_mode") == "explicit"
       structure = job["structure"]
       if job["format"] == "pieces"

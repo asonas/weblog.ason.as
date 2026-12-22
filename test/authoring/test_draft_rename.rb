@@ -60,6 +60,30 @@ class DraftRenameTest < Minitest::Test
     assert_equal [["New", "target body"], ["Reference", "Published [[New]]"]], seen.sort
   end
 
+  def test_renaming_a_link_target_rebuilds_the_published_heading_only
+    date = "2026-09-22"
+    id = @store.daily_draft(date).fetch("id")
+    append_text(id, "本文 [[Old]]")
+    edit = lambda do |value, revision|
+      @store.append(id, { "protocol" => 1, "generation" => 1, "update_id" => SecureRandom.uuid, "data" => "AAA=",
+        "digest" => Digest::SHA256.hexdigest("\0\0"), "body_bytes" => 0,
+        "metadata" => { "diary_heading" => { "value" => value, "expected_revision" => revision } }, })
+    end
+    edit.call("秋の日", 0)
+    publish(id)
+    edit.call("書きかけ", 1)
+    title(@target, "New", 1)
+    publish(@target)
+    snapshot = @store.published_snapshot(id)
+    assert_equal "秋の日", snapshot.dig("metadata", "diary_heading")
+    assert_equal "本文 [[New]]", snapshot.fetch("body")
+    assert_equal Digest::SHA256.hexdigest(JSON.generate(["本文 [[New]]", date, "date", "auto", nil, date, "秋の日"])), snapshot.fetch("content_hash")
+    assert_includes reader(date).fetch(:body), "秋の日"
+    refute_includes reader(date).fetch(:body), "書きかけ"
+    assert_includes feed.force_encoding(Encoding::UTF_8), "<title>秋の日</title>"
+    assert_equal "書きかけ", @store.read(id, {}).dig("metadata", "diary_heading", "value")
+  end
+
   def test_batch_keeps_old_reader_content_on_partial_failure_and_preserves_private_work
     before = @store.published_snapshot(@reference)
     target_before = @store.published_snapshot(@target)

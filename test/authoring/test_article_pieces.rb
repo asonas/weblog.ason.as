@@ -168,6 +168,30 @@ class ArticlePiecesTest < Minitest::Test
     db&.close
   end
 
+  def test_diary_heading_preserves_order_tags_bodies_and_mention_anchors
+    tags = %w[土曜日 202610 1003 日記 保存済みのタグ]
+    diary = @store.daily_draft("2026-10-03", tags:)
+    @id = diary.fetch("id")
+    first = diary.dig("structure", "piece_ids").first
+    second = SecureRandom.uuid
+    @store.update_structure(@id, SCOPE.merge("expected_revision" => 0, "piece_ids" => [second, first], "tags" => tags))
+    append_piece(first, "[[散歩]]の記録")
+    append_piece(second, "![空](/assets/sky.webp)")
+    publish
+    before = @store.published_snapshot(@id)
+    @store.append(@id, SCOPE.merge("update_id" => "heading", "data" => "AAA=",
+      "digest" => Digest::SHA256.hexdigest("\0\0"), "body_bytes" => before.fetch("body").bytesize,
+      "metadata" => { "diary_heading" => { "value" => "散歩の途中", "expected_revision" => 0 } }))
+    assert_equal before, @store.published_snapshot(@id)
+    publish
+    after = @store.published_snapshot(@id)
+    refute_equal before.fetch("content_hash"), after.fetch("content_hash")
+    assert_equal "散歩の途中", after.dig("metadata", "diary_heading")
+    assert_equal before.fetch("body"), after.fetch("body")
+    assert_equal before.dig("metadata", "content"), after.dig("metadata", "content")
+    assert_equal "/2026-10-03#piece-#{first}", @store.mentioned_by_days("散歩").dig("days", 0, "pieces", 0, "href")
+  end
+
   def test_mentions_use_only_published_diary_pieces_and_link_to_stable_anchors
     diary = @store.daily_draft("2026-10-03", tags: ["タグだけ"])
     @id = diary.fetch("id")

@@ -43,6 +43,24 @@ class DraftAdministrationTest < Minitest::Test
     assert_equal first, @admin.daily("2026-09-20")
   end
 
+  def test_search_by_diary_heading_and_date_keeps_each_diary_at_its_own_route
+    days = %w[2026-09-20 2026-09-21]
+    ids = days.map do |day|
+      id = @admin.daily(day).fetch("id")
+      @store.append(id, { "protocol" => 1, "generation" => 1, "update_id" => SecureRandom.uuid, "data" => "AAA=",
+        "digest" => Digest::SHA256.hexdigest("\0\0"), "body_bytes" => 0,
+        "metadata" => { "diary_heading" => { "value" => "散歩の記録 #A", "expected_revision" => 0 } }, })
+      version = @publication.accept(id, @publication.prepare(id).merge("request_id" => "publish-#{day}"))
+      @publication.complete(id, version.fetch("id")) { "#{day}.html" }
+      assert_equal id, @admin.daily(day).fetch("id")
+      assert_equal [day], (@admin.list(query: day).fetch("articles").map { |row| row.fetch("public_route") })
+      assert_equal [id], (@admin.list(query: "/#{day}").fetch("articles").map { |row| row.fetch("id") })
+      id
+    end
+    assert_equal ids.sort, @admin.list(query: "記録 #a").fetch("articles").map { |row| row.fetch("id") }.sort
+    assert_nil @store.resolve_published_route("散歩の記録 #A")["snapshot"]
+  end
+
   def test_listing_is_bounded_and_search_scans_later_pages
     26.times { |index| @admin.daily((Date.new(2026, 1, 1) + index).iso8601) }
     first = @admin.list

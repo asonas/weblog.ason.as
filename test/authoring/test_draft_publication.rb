@@ -208,6 +208,37 @@ class DraftPublicationTest < Minitest::Test
     refute_includes html, "changed-template"
   end
 
+  def test_heading_only_publication_uses_a_new_snapshot_and_preserves_the_date_hash_when_cleared
+    date = "2026-09-20"
+    update = SCOPE.merge("data" => "AAA=", "digest" => Digest::SHA256.hexdigest("\0\0"), "body_bytes" => 6)
+    @store.append(ID, update.merge("update_id" => "diary", "metadata" => {
+      "title" => { "value" => date, "expected_revision" => 1 },
+      "page_type" => { "value" => "date", "expected_revision" => 0 },
+      "page_date" => { "value" => date, "expected_revision" => 0 },
+    }))
+    original = Digest::SHA256.hexdigest(JSON.generate(["残す", date, "date", "auto", nil, date]))
+    previous = nil
+    [nil, "雨の日 #1?", "別の見出し", " 　"].each_with_index do |heading, index|
+      if heading
+        @store.append(ID, update.merge("update_id" => "heading-#{index}",
+          "metadata" => { "diary_heading" => { "value" => heading, "expected_revision" => index - 1 } }))
+      end
+      confirmation = @publication.prepare(ID)
+      assert_nil confirmation["rename"]
+      assert_equal (index.zero? ? "draft" : "unpublished_changes"), confirmation.fetch("article_state")
+      assert_equal original, confirmation.fetch("content_hash") if [0, 3].include?(index)
+      job = @publication.accept(ID, confirmation.merge("request_id" => "publish-#{index}"))
+      assert_equal "accepted", job.fetch("status")
+      assert_equal previous, @store.published_snapshot(ID) if previous
+      @publication.complete(ID, job.fetch("id")) { "day-#{index}.html" }
+      previous = @store.published_snapshot(ID)
+      page = WeblogAuthoring::ArticleDocument.from_published_version(previous)
+      assert_equal [ID, date, date, "残す"], [page.id, page.title, page.route, page.body]
+      assert_equal ([0, 3].include?(index) ? date : heading), page.display_title
+      assert_equal ID, @store.daily_draft(date).fetch("id")
+    end
+  end
+
   def test_diary_title_and_date_route_remain_equal_across_publications
     @store.append(ID, SCOPE.merge("update_id" => "diary", "data" => "AAA=", "digest" => Digest::SHA256.hexdigest("\0\0"), "body_bytes" => 6,
                                  "metadata" => { "title" => { "value" => "2026-09-20", "expected_revision" => 1 },

@@ -46,6 +46,7 @@ module WeblogAuthoring
 
       line.gsub(INLINE_CODE_PATTERN, "").scan(EXTERNAL_URL_PATTERN) do |url|
         normalized = url.gsub(/\\(?=[^\w\s]|_)/, "").sub(/[.,;:!?]+\z/, "")
+        next if normalized.start_with?("https://weblog.ason.as/assets/")
         urls << normalized unless urls.include?(normalized)
       end
     end
