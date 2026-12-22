@@ -1,14 +1,7 @@
 import * as Y from "yjs";
+import { METADATA_FIELDS as FIELDS } from "./draftMetadata";
 import { mergePieceDrafts } from "./draftPieces";
-import type { DraftMetadata, SavedDraft } from "./draftSession";
-
-const FIELDS: (keyof DraftMetadata)[] = [
-  "title",
-  "page_type",
-  "page_date",
-  "cover_mode",
-  "cover_image_url",
-];
+import type { SavedDraft } from "./draftSession";
 
 export function mergeLocalDraft(
   base: SavedDraft,

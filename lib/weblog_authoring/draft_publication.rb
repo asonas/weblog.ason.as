@@ -228,10 +228,7 @@ module WeblogAuthoring
       raise DraftStore::Error, "このURLはシステムが使用しています。" if route == "llms.txt" || %w[draft-editor draft-offline.js published sitemap.xml].include?(route.split("/").first)
       raise DraftStore::Error, "日記の日付はYYYY-MM-DDで指定してください。" if metadata.fetch("page_type") == "date" && !WeblogAuthoring::DATE_NAME.match?(route)
       Date.iso8601(route) if metadata.fetch("page_type") == "date"
-      content = [body, *metadata.values_at("title", "page_type", "cover_mode", "cover_image_url")]
-      content << metadata["page_date"] if metadata["page_type"] == "date" && !metadata["page_date"].to_s.empty?
-      content << metadata["content"] if metadata["content"]
-      hash = Digest::SHA256.hexdigest(JSON.generate(content))
+      hash = DraftPublications.content_hash(body, metadata)
       { "body" => body, "metadata" => metadata, "route" => route, "content_hash" => hash,
         "through" => job.fetch("through"), "metadata_revisions" => job.fetch("metadata").transform_values { |field| field.fetch("revision") }, }.merge(structure ? { "format" => "pieces", "structure_revision" => structure.fetch("revision") } : {})
     rescue ArgumentError => error

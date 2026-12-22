@@ -44,10 +44,7 @@ module WeblogAuthoring
           tags_body = metadata.fetch("content").fetch("tags").map { |tag| "[[#{tag}]]" }.join(" ")
           body = [pieces_body, tags_body].reject(&:empty?).join("\n\n").gsub("\r\n", "\n")
         end
-        content = [body, *metadata.values_at("title", "page_type", "cover_mode", "cover_image_url")]
-        content << metadata["page_date"] if metadata["page_type"] == "date" && !metadata["page_date"].to_s.empty?
-        content << metadata["content"] if metadata["content"]
-        hash = Digest::SHA256.hexdigest(JSON.generate(content))
+        hash = DraftPublications.content_hash(body, metadata)
         replacement = SecureRandom.uuid
         # Bodies commit individually; acceptance and activation only touch pointers.
         @connect.call do |db|

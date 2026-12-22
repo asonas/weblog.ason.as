@@ -1,4 +1,4 @@
-import type { DraftMetadata } from "./draftSession";
+import type { DraftMetadata } from "./draftMetadata";
 
 export function draftMetadataForTitle(
   title: string,

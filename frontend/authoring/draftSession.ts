@@ -9,6 +9,11 @@ import { recoverLegacyFormat } from "./draftFormatRecovery";
 import { mergeLocalDraft } from "./draftLocalMerge";
 import { insertMarkdownBlock } from "./draftMarkdown";
 import {
+  DEFAULT_METADATA,
+  type DraftMetadata,
+  METADATA_FIELDS as FIELDS,
+} from "./draftMetadata";
+import {
   type DraftPieces,
   type PieceStructure,
   pieceContent,
@@ -26,13 +31,9 @@ const OFFLINE_MESSAGE = "通信できません。本文を保持して再接続�
 const LOGIN_MESSAGE =
   "ログインが切れました。本文は端末に保存しています。ログインし直すとサーバーへの保存を再開します。";
 const RESEND_MESSAGE = "サーバーへの保存をやり直しています。";
-export type DraftMetadata = {
-  title: string;
-  page_type: string;
-  page_date: string;
-  cover_mode: string;
-  cover_image_url: string | null;
-};
+
+export type { DraftMetadata } from "./draftMetadata";
+
 type Field = keyof DraftMetadata;
 export function draftRoute(metadata: DraftMetadata): string {
   return metadata.title;
@@ -139,21 +140,6 @@ type PublicationJob = {
     error?: string;
   }>;
 };
-
-const DEFAULT_METADATA: DraftMetadata = {
-  title: "",
-  page_type: "named",
-  page_date: "",
-  cover_mode: "auto",
-  cover_image_url: null,
-};
-const FIELDS: Field[] = [
-  "title",
-  "page_type",
-  "page_date",
-  "cover_mode",
-  "cover_image_url",
-];
 
 function initialServerMetadata(): VersionedMetadata {
   return {

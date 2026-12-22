@@ -1,9 +1,21 @@
 # frozen_string_literal: true
 
+require "digest"
+require "json"
 require "securerandom"
 
 module WeblogAuthoring
   module DraftPublications
+    # The editor uses the same sequence for publication and local comparisons.
+    def self.content_hash(body, metadata)
+      content = [body, *metadata.values_at("title", "page_type", "cover_mode", "cover_image_url")]
+      if metadata["page_type"] == "date"
+        content << metadata["page_date"] unless metadata["page_date"].to_s.empty?
+      end
+      content << metadata["content"] if metadata["content"]
+      Digest::SHA256.hexdigest(JSON.generate(content))
+    end
+
     def setup_publications(db)
       db.query("CREATE TABLE IF NOT EXISTS #{db.prefix}article_published_versions (id TEXT PRIMARY KEY, article_id TEXT NOT NULL, content_hash TEXT NOT NULL, body TEXT NOT NULL, metadata TEXT NOT NULL, route TEXT NOT NULL, created_at TEXT NOT NULL, article_created_at TEXT NOT NULL)")
       db.query("CREATE TABLE IF NOT EXISTS #{db.prefix}article_publication_jobs (id TEXT PRIMARY KEY, article_id TEXT NOT NULL, status TEXT NOT NULL, html_key TEXT, error TEXT)")
@@ -123,7 +135,7 @@ module WeblogAuthoring
             values = DraftStore::DEFAULT_METADATA.merge("title" => route)
             content = { "format" => "pieces", "pieces" => [], "tags" => [] }
             published = values.merge("content" => content, "draft_head" => 0)
-            hash = Digest::SHA256.hexdigest(JSON.generate(["", *values.values_at("title", "page_type", "cover_mode", "cover_image_url"), content]))
+            hash = DraftPublications.content_hash("", published)
             working = values.transform_values { |value| { "value" => value, "revision" => 0 } }
             db.query("INSERT INTO #{db.prefix}articles (id, generation, head, metadata, created_at, updated_at) VALUES ($1, 1, 0, $2, $3, $3)", [id, JSON.generate(working), now])
             db.query("INSERT INTO #{db.prefix}article_structures (article_id, format, revision, piece_ids, deleted_ids, tags) VALUES ($1, 'pieces', 0, '[]', '[]', '[]')", [id])
