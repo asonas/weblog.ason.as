@@ -1,0 +1,69 @@
+import "docs/デザイン/素材/cover2.jpg" as cover2
+import "docs/デザイン/トークン/Reader.elyx" as Reader
+
+@variants(named)
+export hero = frame {
+  left: 0px,
+  top: 0px,
+  width: 390px,
+  min-height: 232px,
+  layout: {stack: {direction: .column, justify-content: .end, item-gap: 6px}},
+  fill: [
+    {image: {ref: cover2}},
+    {
+      linear-gradient: {
+        from: point(50%, 22%),
+        to: point(50%, 100%),
+        stops: [
+          stop(0%, rgb(1.5686%, 5.098%, 10.9804%, 0%)),
+          stop(100%, rgb(1.1765%, 3.9216%, 8.6275%, 88%))
+        ]
+      }
+    }
+  ],
+  padding: [24px, 20px],
+  children: [line, title],
+
+  line = frame {
+    layout: {stack: {align-items: .center, item-gap: 12px}},
+    children: date,
+
+    date = text {
+      fill: Reader.color.paper,
+      contents: "2026-12-18",
+      font-size: 44,
+      font-style: "Medium",
+      letter-spacing: -3%
+    }
+  }
+
+  title = text {
+    width: 100%,
+    display: .none,
+    fill: Reader.color.paper,
+    contents: "寄り道と、開きすぎたタブ",
+    font-size: 27,
+    font-style: "Bold",
+    line-height: 1.4,
+    letter-spacing: -2%
+  }
+}
+
+export named = frame : hero {
+  left: 480px,
+  top: 0px,
+  fill[1].linear-gradient.from: [50%, 5%],
+
+  line {
+    layout.stack.item-gap: 10px,
+
+    date {
+      font-size: 17,
+      letter-spacing: 0
+    }
+  }
+
+  title {
+    display: .visible
+  }
+}

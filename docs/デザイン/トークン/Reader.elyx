@@ -1,0 +1,18 @@
+export color = tokens {
+  paper: .white,
+  ink: rgb(7.8431%, 9.8039%, 13.3333%),
+  body: rgb(13.7255%, 16.8627%, 21.1765%),
+  secondary: rgb(34.5098%, 38.8235%, 45.098%),
+  divider: rgb(87.451%, 89.4118%, 92.549%),
+  map: rgb(96.8627%, 97.6471%, 99.2157%),
+  link: rgb(9.0196%, 26.6667%, 83.5294%),
+  topic: rgb(0%, 42.7451%, 38.4314%),
+  calendar: rgb(51.3726%, 34.5098%, 8.6275%),
+  soft: rgb(92.549%, 94.5098%, 100%),
+  selected: link
+}
+
+export spacing = tokens {
+  gutter: 20,
+  hit: 44
+}

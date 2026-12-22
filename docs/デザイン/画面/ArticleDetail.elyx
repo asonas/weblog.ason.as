@@ -1,0 +1,494 @@
+import "frontend/authoring/elyx/PublicScreens.tsx" as pages
+import "docs/デザイン/画面/Universe.elyx" as graph
+import "docs/デザイン/画面/SearchResults.elyx" as findPage
+import "docs/デザイン/素材/cover2.jpg" as visual
+import "docs/デザイン/素材/photo1.jpg" as exhibition
+import "docs/デザイン/素材/photo2.jpg" as tabs
+import "docs/デザイン/素材/searchLens.svg" as searchLens
+import "docs/デザイン/素材/infoCircle.svg" as infoCircle
+import "docs/デザイン/素材/orbit.svg" as orbit
+import "docs/デザイン/トークン/Reader.elyx" as ui
+import "docs/デザイン/素材/outbound.svg" as external
+import "docs/デザイン/ブロック/DiaryCover.elyx" as cover
+
+export article = frame {
+  doc: "現状｜写真の高さは608px。記事の末尾に、リンク先と関連記事のグラフが続きます。",
+  meta: {code: "lib/weblog_authoring/webmention_site_publisher.rb"},
+  left: 0px,
+  top: 0px,
+  width: 1440px,
+  layout: {stack: {direction: .column}},
+  fill: .white,
+  children: [reading, related],
+
+  reading = frame : pages.Article {
+    width: 1440px,
+    connections[0].label: "記事を検索",
+    connections[0].target: findPage.search
+  }
+
+  related = frame : pages.Universe {
+    meta: {code: "frontend/authoring/UniverseGraph.tsx#UniverseGraph"},
+    width: 1440px,
+    connections[0].label: "2026-12-19 を選択",
+    connections[0].target: graph.selected
+  }
+}
+
+@variants(titled)
+proposal = frame {
+  doc: "日付だけの日記｜改善案\nかけらは番号や見出しを置かず、罫線と余白で区切ります。本文のリンクは残し、外部サイトには矢印を添えます。",
+  left: 1800px,
+  top: 0px,
+  width: 1440px,
+  layout: {stack: {direction: .column, align-items: .center}},
+  fill: .white,
+  children: [nav, hero, body, universe],
+
+  nav = frame {
+    width: 100%,
+    height: 76px,
+    layout: {stack: {justify-content: .space-between, align-items: .center}},
+    padding: [0px, 56px],
+    children: [brand, links],
+
+    brand = text {
+      fill: rgb(6.6667%, 9.8039%, 14.902%),
+      contents: "weblog.ason.as",
+      font-size: 23,
+      font-style: "Bold",
+      letter-spacing: -3%
+    }
+
+    links = frame {
+      layout: {stack: {align-items: .center, item-gap: 32px}},
+      children: [jump, search, about],
+
+      jump = frame {
+        layout: {stack: {align-items: .center, item-gap: 9px}},
+        connections: {target: graph.discovery, label: "つながりを見る"},
+        children: [symbol, name],
+
+        symbol = asset {
+          width: 21px,
+          height: 21px,
+          fill: rgb(9.0196%, 26.6667%, 83.5294%),
+          contents: orbit
+        }
+
+        name = text {
+          fill: rgb(9.0196%, 26.6667%, 83.5294%),
+          contents: "この記事のつながり",
+          font-size: 15
+        }
+      }
+
+      search = frame {
+        width: 320px,
+        layout: {stack: {align-items: .center, item-gap: 10px}},
+        fill: rgb(95.2941%, 96.0784%, 97.2549%),
+        corner-radius: 6px,
+        padding: [11px, 16px],
+        connections: {target: findPage.search, label: "記事を検索"},
+        children: [glass, placeholder],
+
+        glass = asset {
+          width: 19px,
+          height: 19px,
+          fill: rgb(27.451%, 31.7647%, 38.0392%),
+          contents: searchLens
+        }
+
+        placeholder = text {
+          fill: rgb(34.1176%, 38.8235%, 45.4902%),
+          contents: "記事を検索",
+          font-size: 15
+        }
+      }
+
+      about = asset {
+        width: 24px,
+        height: 24px,
+        contents: infoCircle
+      }
+    }
+  }
+
+  body = frame {
+    width: 736px,
+    layout: {stack: {direction: .column}},
+    padding-top: 56px,
+    children: [partOne, partTwo, afterword],
+
+    partOne = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 24px}},
+      children: [source, intro, photo, second, comment],
+
+      source = frame {
+        width: 100%,
+        layout: {stack: {direction: .column, item-gap: 12px}},
+        children: [wiki, link],
+
+        wiki = text {
+          width: 100%,
+          fill: ui.color.topic,
+          contents: "KOJIMA PRODUCTIONS 10th ANNIVERSARY EXHIBITION\nBEYOND THE STRAND：創造と挑戦の航路",
+          font-size: 18,
+          line-height: 1.8,
+          underline: .single
+        }
+      }
+
+      intro = text {
+        width: 100%,
+        fill: rgb(9.0196%, 10.5882%, 13.3333%),
+        contents: "行ってきた12月20日までなので健康診断のついでに行ってきた。",
+        font-size: 18,
+        line-height: 1.9
+      }
+
+      photo = frame {
+        width: 100%,
+        height: 414px,
+        fill: {image: {ref: visual}}
+      }
+
+      second = frame {
+        width: 100%,
+        height: 414px,
+        fill: {image: {ref: exhibition}}
+      }
+
+      comment = text {
+        fill: rgb(9.0196%, 10.5882%, 13.3333%),
+        contents: "細かい感想は後日かな（ねむい…）",
+        font-size: 18,
+        line-height: 1.9
+      }
+    }
+
+    partTwo = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 24px}},
+      padding-top: 56px,
+      children: [rule, capture, intro, bullets, one, two, three, four, five],
+
+      rule = frame {
+        width: 100%,
+        height: 17px,
+        border: {color: ui.color.divider, sides: .top}
+      }
+
+      capture = frame {
+        width: 298px,
+        height: 128px,
+        fill: {image: {ref: tabs}}
+      }
+
+      intro = text {
+        width: 100%,
+        fill: rgb(9.0196%, 10.5882%, 13.3333%),
+        contents: "仕事、やっぱ認知の仕方に問題があるなぁとおもってまずはブラウザのタブを整理する拡張をつくってみた。\nできることは、",
+        font-size: 18,
+        line-height: 1.9
+      }
+
+      bullets = frame {
+        width: 100%,
+        layout: {stack: {direction: .column, item-gap: 8px}},
+        padding-left: 16px,
+        children: [a, b, c],
+
+        a = frame {
+          width: 100%,
+          layout: {stack: {item-gap: 12px}},
+          children: [dot, copy],
+
+          dot = text {
+            fill: rgb(0%, 45.8824%, 40.7843%),
+            contents: "•",
+            font-size: 18,
+            line-height: 1.9
+          }
+
+          copy = text {
+            width: 692px,
+            fill: rgb(9.0196%, 10.5882%, 13.3333%),
+            contents: "ホスト名でまずはタブグループを作っておくと一致するホスト名のタブを自動でそのグループにいれる",
+            font-size: 18,
+            line-height: 1.9
+          }
+        }
+
+        b = text {
+          fill: rgb(9.0196%, 10.5882%, 13.3333%),
+          subrange: {range: [0, 1], fill: rgb(0%, 45.8824%, 40.7843%)},
+          contents: "•   すでに開いているタブがあれば同じタブは開かない",
+          font-size: 18,
+          line-height: 1.9
+        }
+
+        c = text {
+          fill: rgb(9.0196%, 10.5882%, 13.3333%),
+          subrange: {range: [0, 1], fill: rgb(0%, 45.8824%, 40.7843%)},
+          contents: "•   開かないがタブグループの中では上に移動する。",
+          font-size: 18,
+          line-height: 1.9
+        }
+      }
+
+      one = text {
+        width: 100%,
+        fill: rgb(9.0196%, 10.5882%, 13.3333%),
+        contents: "ぐらい、かなぁ。こういうツールは仕事の片手間に作ってしまうことがおおい。ToDoにいれてあとでやるってよりもシュッとpaneを起動してやりたいことを伝えるとだいたい揃う。",
+        font-size: 18,
+        line-height: 1.9
+      }
+
+      two = text {
+        width: 100%,
+        fill: rgb(9.0196%, 10.5882%, 13.3333%),
+        contents: "あとタブの検索もしたいのだけど、タブがすでに閉じられていることもあるのでAlfredから仕事で使っているブラウザの履歴から過去開いたタブを曖昧検索できるようにしてみたりとか。",
+        font-size: 18,
+        line-height: 1.9
+      }
+
+      three = text {
+        width: 100%,
+        fill: rgb(9.0196%, 10.5882%, 13.3333%),
+        contents: "タブを開くことで記憶を維持することは諦めて仕事はすべてMarkdownで管理するようにしていてSSDが破壊されることが無い限りは大丈夫。ブラウザがタブを揮発させても問題ないという状態。",
+        font-size: 18,
+        line-height: 1.9
+      }
+
+      four = text {
+        width: 100%,
+        fill: rgb(9.0196%, 10.5882%, 13.3333%),
+        subrange: {
+          range: [0, 3],
+          underline: .single,
+          fill: rgb(0%, 42.7451%, 38.4314%)
+        },
+        contents: "GTDを徹底するような感じでとにかく頭に乗っかり続けるとつらいのでどんどん外部記憶装置においていく。",
+        font-size: 18,
+        line-height: 1.9
+      }
+
+      five = text {
+        width: 100%,
+        fill: rgb(9.0196%, 10.5882%, 13.3333%),
+        contents: "次は外部記憶装置に出したときにその次のアクションを考えるのをAIにやらせたい。",
+        font-size: 18,
+        line-height: 1.9
+      }
+    }
+
+    afterword = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 36px}},
+      padding: [36px, 0px, 48px],
+      children: [tags, contact, pager],
+
+      tags = frame {
+        layout: {stack: {align-items: .center, item-gap: 20px}},
+        children: [diary, friday, month, day],
+
+        diary = text {
+          fill: rgb(0%, 42.7451%, 38.4314%),
+          contents: "日記",
+          font-size: 16,
+          underline: .single
+        }
+
+        friday = frame {
+          layout: {stack: {}},
+          border: {
+            color: rgb(47.451%, 51.3726%, 56.8627%),
+            dash: [2px, 3px],
+            sides: .bottom
+          },
+          padding-bottom: 2px,
+          children: label,
+
+          label = text {
+            fill: rgb(38.8235%, 43.1373%, 48.2353%),
+            contents: "金曜日",
+            font-size: 16
+          }
+        }
+
+        month = frame {
+          layout: {stack: {}},
+          border: {
+            color: rgb(47.451%, 51.3726%, 56.8627%),
+            dash: [2px, 3px],
+            sides: .bottom
+          },
+          padding-bottom: 2px,
+          children: label,
+
+          label = text {
+            fill: rgb(38.8235%, 43.1373%, 48.2353%),
+            contents: "202612",
+            font-size: 16
+          }
+        }
+
+        day = frame {
+          layout: {stack: {}},
+          border: {
+            color: rgb(47.451%, 51.3726%, 56.8627%),
+            dash: [2px, 3px],
+            sides: .bottom
+          },
+          padding-bottom: 2px,
+          children: label,
+
+          label = text {
+            fill: rgb(38.8235%, 43.1373%, 48.2353%),
+            contents: "1218",
+            font-size: 16
+          }
+        }
+      }
+
+      contact = frame {
+        layout: {stack: {direction: .column, item-gap: 7px}},
+        children: [send, notice],
+
+        email = text {
+          fill: rgb(9.0196%, 26.6667%, 83.5294%),
+          contents: "この記事の感想をメールで送る",
+          font-size: 16
+        }
+
+        notice = text {
+          fill: rgb(38.8235%, 43.1373%, 48.2353%),
+          contents: "届いたメールはasonasと、AIアシスタントのmuseが読みます。",
+          font-size: 14
+        }
+      }
+
+      pager = frame {
+        width: 100%,
+        layout: {stack: {justify-content: .space-between}},
+        border: {color: rgb(85.8824%, 88.6274%, 91.3726%), sides: .top},
+        padding-top: 28px,
+        children: [next, previous],
+
+        next = frame {
+          layout: {stack: {direction: .column, item-gap: 8px}},
+          children: [label, date],
+
+          label = text {
+            fill: rgb(38.8235%, 43.1373%, 48.2353%),
+            contents: "←  次の日記",
+            font-size: 14
+          }
+
+          date = text {
+            fill: rgb(9.0196%, 26.6667%, 83.5294%),
+            contents: "2026年12月19日（土）",
+            font-size: 18
+          }
+        }
+
+        previous = frame {
+          layout: {
+            stack: {direction: .column, align-items: .end, item-gap: 8px}
+          },
+          children: [label, date],
+
+          label = text {
+            fill: rgb(38.8235%, 43.1373%, 48.2353%),
+            contents: "前の日記  →",
+            font-size: 14
+          }
+
+          date = text {
+            fill: rgb(9.0196%, 26.6667%, 83.5294%),
+            contents: "2026年12月17日（木）",
+            font-size: 18
+          }
+        }
+      }
+    }
+  }
+
+  universe = frame : graph.discovery {
+    border[0].color: rgb(85.8824%, 88.6274%, 91.3726%),
+    border[0].sides: .top
+  }
+
+  hero = frame : cover.hero {
+    width: 100%,
+    min-height: 432px,
+    padding-top: 44px,
+    padding-left: 120px,
+    padding-bottom: 44px,
+    padding-right: 120px,
+    layout.stack.item-gap: 12px,
+
+    line {
+      layout.stack.item-gap: 22px,
+
+      date {
+        font-size: 78,
+        letter-spacing: -4%
+      }
+    }
+  }
+
+  link = frame {
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    children: [label, glyph],
+
+    label = text {
+      fill: ui.color.link,
+      contents: "展示会公式サイト",
+      font-size: 17
+    }
+
+    glyph = asset {
+      width: 18px,
+      height: 18px,
+      fill: ui.color.link,
+      contents: external
+    }
+  }
+
+  send = frame {
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    children: [body.afterword.contact.email, glyph],
+
+    glyph = asset {
+      width: 16px,
+      height: 16px,
+      fill: ui.color.link,
+      contents: external
+    }
+  }
+}
+
+titled = frame : proposal {
+  doc: "日記にタイトルをつけた場合",
+  left: 3600px,
+  top: 0px,
+
+  @with-variant(cover.named)
+  hero {
+    line {
+      layout.stack.item-gap: 16px,
+
+      date {
+        font-size: 24
+      }
+    }
+
+    title {
+      font-size: 60,
+      line-height: 1.3
+    }
+  }
+}

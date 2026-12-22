@@ -1,0 +1,200 @@
+import "docs/デザイン/トークン/Authoring.elyx" as ui
+import "docs/デザイン/素材/authoring/calendar.svg" as calendar
+import "docs/デザイン/素材/authoring/plus.svg" as plus
+import "docs/デザイン/素材/authoring/check.svg" as tick
+import "docs/デザイン/素材/authoring/close.svg" as cross
+import "docs/デザイン/素材/authoring/edit.svg" as pencil
+
+@variants(editing, named)
+export dateOnly = frame {
+  left: 0px,
+  top: 0px,
+  width: 560px,
+  layout: {stack: {direction: .column}},
+  fill: ui.palette.paper,
+  children: [row, form, title],
+
+  row = frame {
+    width: 100%,
+    min-height: ui.size.touch,
+    layout: {stack: {align-items: .center, item-gap: 24px, wrap: .true}},
+    children: [stamp, discard, action],
+
+    stamp = frame {
+      layout: {stack: {align-items: .center, item-gap: 10px}},
+      children: [mark, date],
+
+      mark = asset {
+        width: 22px,
+        height: 22px,
+        fill: ui.palette.active,
+        contents: calendar
+      }
+
+      date = text {
+        fill: ui.palette.ink,
+        contents: "2026-12-18",
+        font-size: 21,
+        font-family: "Menlo",
+        letter-spacing: -3%
+      }
+    }
+
+    action = frame {
+      min-width: ui.size.touch,
+      min-height: ui.size.touch,
+      layout: {stack: {align-items: .center, item-gap: 6px}},
+      children: [mark, label],
+
+      mark = asset {
+        width: 18px,
+        height: 18px,
+        fill: ui.palette.active,
+        contents: plus
+      }
+
+      label = text {
+        fill: ui.palette.active,
+        contents: "タイトルをつける",
+        font-size: 14,
+        font-style: "Medium"
+      }
+    }
+  }
+
+  form = frame {
+    width: 100%,
+    display: .none,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    padding: [4px, 0px, 8px],
+    children: field,
+
+    field = frame {
+      meta: {label: "日記のタイトル（任意）"},
+      width: 100%,
+      min-height: 52px,
+      layout: {grid: {columns: [1fr, 44px], align-items: .center}},
+      border: {color: ui.palette.focus, width: 2px},
+      corner-radius: ui.size.radius,
+      padding: [4px, 4px, 4px, 14px],
+      children: [value, clear],
+
+      value = text {
+        width: 100%,
+        fill: ui.palette.ink,
+        contents: "寄り道と、開きすぎたタブ",
+        font-size: 22,
+        font-style: "Regular",
+        line-height: 1.4
+      }
+
+      clear = frame {
+        meta: {label: "タイトル欄を空にする"},
+        width: ui.size.touch,
+        height: ui.size.touch,
+        layout: {stack: {justify-content: .center, align-items: .center}},
+        children: mark,
+
+        mark = asset {
+          width: 20px,
+          height: 20px,
+          fill: ui.palette.muted,
+          contents: cross
+        }
+      }
+    }
+  }
+
+  title = text {
+    width: 100%,
+    display: .none,
+    fill: ui.palette.ink,
+    contents: "寄り道と、開きすぎたタブ",
+    font-size: 26,
+    font-style: "Regular",
+    line-height: 1.3,
+    letter-spacing: -1.2%
+  }
+
+  discard = frame {
+    min-width: ui.size.touch,
+    min-height: ui.size.touch,
+    display: .none,
+    layout: {stack: {align-items: .center}},
+    children: cancelLabel,
+
+    cancelLabel = text {
+      fill: ui.palette.muted,
+      contents: "キャンセル",
+      font-size: 13
+    }
+  }
+}
+
+export editing = frame : dateOnly {
+  left: 0px,
+  top: 112px,
+
+  row {
+    stamp {
+      mark {
+        width: 19px,
+        height: 19px
+      }
+
+      date {
+        font-size: 16
+      }
+    }
+
+    action {
+      mark {
+        contents: tick
+      }
+
+      label {
+        contents: "完了"
+      }
+    }
+
+    discard {
+      display: .visible
+    }
+  }
+
+  form {
+    display: .visible
+  }
+}
+
+export named = frame : dateOnly {
+  left: 0px,
+  top: 336px,
+
+  row {
+    stamp {
+      mark {
+        width: 19px,
+        height: 19px
+      }
+
+      date {
+        font-size: 16
+      }
+    }
+
+    action {
+      mark {
+        contents: pencil
+      }
+
+      label {
+        contents: "タイトルを編集"
+      }
+    }
+  }
+
+  title {
+    display: .visible
+  }
+}

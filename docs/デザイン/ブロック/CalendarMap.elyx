@@ -1,0 +1,69 @@
+import "docs/デザイン/素材/cover7.jpg" as cover7
+import "docs/デザイン/素材/cover10.jpg" as cover10
+import "docs/デザイン/トークン/Reader.elyx" as Reader
+import "docs/デザイン/ブロック/ReaderMobile.elyx" as ReaderMobile
+import "docs/デザイン/素材/dateRoutes.svg" as dateRoutes
+
+export map = frame {
+  width: 390px,
+  height: 211px,
+  fill: [Reader.color.map, {image: {ref: dateRoutes}}],
+  border: {color: Reader.color.divider, sides: [.top, .bottom]},
+  children: [from, lastWeek, earlier, first, second],
+
+  from = frame : ReaderMobile.node {
+    left: 13px,
+    top: 62px
+  }
+
+  lastWeek = frame : ReaderMobile.selectedNode {
+    left: 143px,
+    top: 29px,
+
+    portrait {
+      fill[0].image.ref: cover7
+    }
+
+    date {
+      label {
+        contents: "12/11（金）"
+      }
+    }
+  }
+
+  earlier = frame : ReaderMobile.node {
+    left: 277px,
+    top: 74px,
+
+    date {
+      fill[0].color: Reader.color.map,
+
+      label {
+        fill[0].color: Reader.color.ink,
+        contents: "12/04（金）"
+      }
+    }
+
+    portrait {
+      fill[0].image.ref: cover10
+    }
+  }
+
+  first = text {
+    left: 50px,
+    top: 15px,
+    fill: Reader.color.link,
+    contents: "1週間前",
+    font-size: 13,
+    font-style: "Medium"
+  }
+
+  second = text {
+    left: 274px,
+    top: 29px,
+    fill: Reader.color.calendar,
+    contents: "2週間前",
+    font-size: 13,
+    font-style: "Medium"
+  }
+}

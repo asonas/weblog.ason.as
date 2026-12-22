@@ -1,0 +1,28 @@
+{
+  "name": "weblog.ason.as",
+  "files": {
+    "tokenDirectoryPatterns": [
+      "docs/デザイン/トークン"
+    ]
+  },
+  "assets": {
+    "include": [
+      "docs/デザイン/素材",
+      "frontend/authoring/assets",
+      "ios/PhotoInbox"
+    ]
+  },
+  "fonts": {
+    "include": [
+      "lib/weblog_authoring/fonts"
+    ]
+  },
+  "code": {
+    "include": [
+      "frontend/authoring"
+    ]
+  },
+  "git": {
+    "flow": "relaxed"
+  }
+}

@@ -1,0 +1,437 @@
+import "docs/デザイン/素材/photo1.jpg" as scene
+import "docs/デザイン/素材/photo2.jpg" as tabs
+import "docs/デザイン/素材/infoCircle.svg" as about
+import "docs/デザイン/素材/orbit.svg" as orbit
+import "docs/デザイン/トークン/Reader.elyx" as ui
+import "docs/デザイン/ブロック/ReaderMobile.elyx" as mobile
+import "docs/デザイン/素材/arrow.svg" as arrow
+import "docs/デザイン/画面/UniverseMobile.elyx" as graph
+import "docs/デザイン/素材/outbound.svg" as external
+import "docs/デザイン/素材/currentArticle.jpg" as before
+import "docs/デザイン/素材/back.svg" as back
+import "docs/デザイン/ブロック/DiaryCover.elyx" as DiaryCover
+
+current = frame {
+  doc: "現状｜12月18日の日記\n幅390pxでの公開ページ。長いリンクとURLが冒頭を占め、カバーと同じ写真が本文ですぐに繰り返されます。",
+  meta: {url: "https://weblog.ason.as/2026-12-18"},
+  left: 0px,
+  top: 0px,
+  width: 390px,
+  height: 3857px,
+  fill: {image: {ref: before}}
+}
+
+@variants(titled)
+export reading = frame {
+  doc: "日付がタイトルの日記｜幅390px",
+  left: 710px,
+  top: 0px,
+  width: 390px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [nav, hero, first, second, footer, discovery],
+
+  nav = frame : mobile.bar {
+    width: 100%,
+
+    actions {
+      overrides: [insert(info, after = mobile.bar.actions.search)],
+
+      anchor {
+        connections[0].target: discovery,
+        connections[0].label: "読んでいた位置を記録して移動",
+
+        glyph {
+          width: 19px,
+          height: 19px,
+          contents: orbit
+        }
+
+        label {
+          contents: "つながり"
+        }
+      }
+    }
+  }
+
+  first = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 16px}},
+    padding: [28px, 20px, 36px],
+    children: [links, lead, photo, caption],
+
+    links = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 4px}},
+      children: [topic, link],
+
+      topic = frame {
+        width: 100%,
+        min-height: 44px,
+        layout: {stack: {align-items: .center}},
+        children: label,
+
+        label = text {
+          width: 100%,
+          fill: ui.color.topic,
+          contents: "KOJIMA PRODUCTIONS 10th ANNIVERSARY EXHIBITION\nBEYOND THE STRAND：創造と挑戦の航路",
+          font-size: 17,
+          line-height: 1.65,
+          underline: .single
+        }
+      }
+
+      link = frame {
+        height: 44px,
+        layout: {stack: {align-items: .center, item-gap: 7px}},
+        children: [name, glyph],
+
+        name = text {
+          fill: ui.color.link,
+          contents: "展示会公式サイト",
+          font-size: 16
+        }
+
+        glyph = asset {
+          width: 16px,
+          height: 16px,
+          fill: ui.color.link,
+          contents: external
+        }
+      }
+    }
+
+    lead = text {
+      width: 100%,
+      fill: ui.color.body,
+      contents: "行ってきた12月20日までなので健康診断のついでに行ってきた。",
+      font-size: 17,
+      line-height: 1.8
+    }
+
+    photo = frame {
+      width: 100%,
+      height: 197px,
+      fill: {image: {ref: scene}},
+      corner-radius: 6px
+    }
+
+    caption = text {
+      width: 100%,
+      fill: ui.color.body,
+      contents: "細かい感想は後日かな（ねむい…）",
+      font-size: 17,
+      line-height: 1.8
+    }
+  }
+
+  second = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 22px}},
+    border: {color: ui.color.divider, sides: .top},
+    padding: [36px, 20px, 32px],
+    children: [illustration, lead, items, tools, history, storage, gtd, action],
+
+    illustration = frame {
+      width: 298px,
+      height: 128px,
+      fill: {image: {ref: tabs}}
+    }
+
+    lead = text {
+      width: 100%,
+      fill: ui.color.body,
+      contents: "仕事、やっぱ認知の仕方に問題があるなぁとおもってまずはブラウザのタブを整理する拡張をつくってみた。\nできることは、",
+      font-size: 17,
+      line-height: 1.8
+    }
+
+    items = frame {
+      width: 100%,
+      layout: {grid: {columns: [16px, 1fr], column-gap: 5px, row-gap: 12px}},
+      children: [one, hosts, two, avoid, three, moveTab],
+
+      one = text {
+        fill: ui.color.topic,
+        contents: "•",
+        font-size: 19,
+        line-height: 1.6
+      }
+
+      hosts = text {
+        width: 100%,
+        fill: ui.color.body,
+        contents: "ホスト名でまずはタブグループを作っておくと一致するホスト名のタブを自動でそのグループにいれる",
+        font-size: 17,
+        line-height: 1.8
+      }
+
+      two = text {
+        fill: ui.color.topic,
+        contents: "•",
+        font-size: 19,
+        line-height: 1.6
+      }
+
+      avoid = text {
+        width: 100%,
+        fill: ui.color.body,
+        contents: "すでに開いているタブがあれば同じタブは開かない",
+        font-size: 17,
+        line-height: 1.8
+      }
+
+      three = text {
+        fill: ui.color.topic,
+        contents: "•",
+        font-size: 19,
+        line-height: 1.6
+      }
+
+      moveTab = text {
+        width: 100%,
+        fill: ui.color.body,
+        contents: "開かないがタブグループの中では上に移動する。",
+        font-size: 17,
+        line-height: 1.8
+      }
+    }
+
+    tools = text {
+      width: 100%,
+      fill: ui.color.body,
+      contents: "ぐらい、かなぁ。こういうツールは仕事の片手間に作ってしまうことがおおい。ToDoにいれてあとでやるってよりもシュッとpaneを起動してやりたいことを伝えるとだいたい揃う。",
+      font-size: 17,
+      line-height: 1.8
+    }
+
+    history = text {
+      width: 100%,
+      fill: ui.color.body,
+      contents: "あとタブの検索もしたいのだけど、タブがすでに閉じられていることもあるのでAlfredから仕事で使っているブラウザの履歴から過去開いたタブを曖昧検索できるようにしてみたりとか。",
+      font-size: 17,
+      line-height: 1.8
+    }
+
+    storage = text {
+      width: 100%,
+      fill: ui.color.body,
+      contents: "タブを開くことで記憶を維持することは諦めて仕事はすべてMarkdownで管理するようにしていてSSDが破壊されることが無い限りは大丈夫。ブラウザがタブを揮発させても問題ないという状態。",
+      font-size: 17,
+      line-height: 1.8
+    }
+
+    gtd = text {
+      width: 100%,
+      fill: ui.color.body,
+      subrange: {range: [0, 3], underline: .single, fill: ui.color.topic},
+      contents: "GTDを徹底するような感じでとにかく頭に乗っかり続けるとつらいのでどんどん外部記憶装置においていく。",
+      font-size: 17,
+      line-height: 1.8
+    }
+
+    action = text {
+      width: 100%,
+      fill: ui.color.body,
+      contents: "次は外部記憶装置に出したときにその次のアクションを考えるのをAIにやらせたい。",
+      font-size: 17,
+      line-height: 1.8
+    }
+  }
+
+  footer = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 24px}},
+    padding: [0px, 20px, 16px],
+    children: [tags, feedback, dates],
+
+    tags = frame {
+      height: 44px,
+      layout: {stack: {align-items: .center, item-gap: 22px}},
+      children: [diary, friday, month, day],
+
+      diary = text {
+        width: 44px,
+        fill: ui.color.topic,
+        contents: "日記",
+        font-size: 16,
+        underline: .single
+      }
+
+      friday = frame {
+        layout: {stack: {}},
+        border: {color: ui.color.secondary, dash: [2px, 3px], sides: .bottom},
+        padding-bottom: 3px,
+        children: name,
+
+        name = text {
+          fill: ui.color.secondary,
+          contents: "金曜日",
+          font-size: 16
+        }
+      }
+
+      month = frame {
+        layout: {stack: {}},
+        border: {color: ui.color.secondary, dash: [2px, 3px], sides: .bottom},
+        padding-bottom: 3px,
+        children: name,
+
+        name = text {
+          fill: ui.color.secondary,
+          contents: "202612",
+          font-size: 16
+        }
+      }
+
+      day = frame {
+        layout: {stack: {}},
+        border: {color: ui.color.secondary, dash: [2px, 3px], sides: .bottom},
+        padding-bottom: 3px,
+        children: name,
+
+        name = text {
+          fill: ui.color.secondary,
+          contents: "1218",
+          font-size: 16
+        }
+      }
+    }
+
+    feedback = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 2px}},
+      children: [email, notice],
+
+      email = frame {
+        height: 44px,
+        layout: {stack: {align-items: .center, item-gap: 6px}},
+        children: [label, glyph],
+
+        label = text {
+          fill: ui.color.link,
+          contents: "この記事の感想をメールで送る",
+          font-size: 15
+        }
+
+        glyph = asset {
+          width: 15px,
+          height: 15px,
+          fill: ui.color.link,
+          contents: external
+        }
+      }
+
+      notice = text {
+        width: 100%,
+        fill: ui.color.secondary,
+        contents: "届いたメールはasonasと、AIアシスタントのmuseが読みます。",
+        font-size: 14,
+        line-height: 1.6
+      }
+    }
+
+    dates = frame {
+      width: 100%,
+      layout: {stack: {justify-content: .space-between, align-items: .center}},
+      border: {color: ui.color.divider, sides: [.top, .bottom]},
+      padding: [20px, 0px],
+      children: [next, previous],
+
+      next = frame {
+        layout: {stack: {direction: .column, item-gap: 6px}},
+        children: [label, date],
+
+        label = frame {
+          layout: {stack: {align-items: .center, item-gap: 6px}},
+          children: [glyph, title],
+
+          glyph = asset {
+            width: 16px,
+            height: 16px,
+            fill: ui.color.secondary,
+            contents: back
+          }
+
+          title = text {
+            fill: ui.color.secondary,
+            contents: "次の日記",
+            font-size: 14
+          }
+        }
+
+        date = text {
+          fill: ui.color.link,
+          contents: "12月19日（土）",
+          font-size: 16,
+          font-style: "Bold"
+        }
+      }
+
+      previous = frame {
+        layout: {stack: {direction: .column, align-items: .end, item-gap: 6px}},
+        children: [label, date],
+
+        label = frame {
+          layout: {stack: {align-items: .center, item-gap: 6px}},
+          children: [title, glyph],
+
+          glyph = asset {
+            width: 16px,
+            height: 16px,
+            fill: ui.color.secondary,
+            contents: arrow
+          }
+
+          title = text {
+            fill: ui.color.secondary,
+            contents: "前の日記",
+            font-size: 14
+          }
+        }
+
+        date = text {
+          fill: ui.color.link,
+          contents: "12月17日（木）",
+          font-size: 16,
+          font-style: "Bold"
+        }
+      }
+    }
+  }
+
+  discovery = frame : graph.topics {
+    height: .auto,
+
+    bar {
+      display: .none
+    }
+  }
+
+  info = frame {
+    width: 44px,
+    height: 44px,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    children: glyph,
+
+    glyph = asset {
+      width: 22px,
+      height: 22px,
+      fill: ui.color.ink,
+      contents: about
+    }
+  }
+
+  hero = frame : DiaryCover.hero {
+    width: 100%
+  }
+}
+
+export titled = frame : reading {
+  doc: "日記にタイトルをつけた場合｜幅390px",
+  left: 1420px,
+  top: 0px,
+
+  @with-variant(DiaryCover.named)
+  hero {}
+}

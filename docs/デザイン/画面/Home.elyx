@@ -1,0 +1,21 @@
+import "docs/デザイン/画面/ArticleDetail.elyx" as detail
+import "frontend/authoring/elyx/PublicScreens.tsx" as pages
+import "docs/デザイン/画面/SearchResults.elyx" as findPage
+
+export home = frame {
+  meta: {code: "frontend/authoring/CardHome.tsx#CardHome"},
+  left: 0px,
+  top: 0px,
+  width: 1440px,
+  layout: {stack: {direction: .column}},
+  fill: .white,
+  children: feed,
+
+  feed = frame : pages.Home {
+    width: 1440px,
+    connections[0].label: "2026-12-18",
+    connections[0].target: detail.article,
+    connections[1].label: "記事を検索",
+    connections[1].target: findPage.search
+  }
+}

@@ -1,6 +1,10 @@
 {
   "private": true,
   "type": "module",
+  "elyx": {
+    "root": "./frontend/authoring/elyx/RenderRoot.tsx#RenderRoot",
+    "adapters": ["./frontend/authoring/elyx/homePage.adapter.ts"]
+  },
   "scripts": {
     "build": "vite build",
     "dev": "vite --host 127.0.0.1",

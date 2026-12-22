@@ -1,0 +1,30 @@
+// 管理画面だけに使用。frontend/authoring/authoringTheme.css に対応。
+export palette = tokens {
+  parchment: rgb(96.8627%, 96.8627%, 95.6863%),
+  bone: rgb(94.902%, 94.5098%, 92.9412%),
+  linen: rgb(90.1961%, 89.8039%, 87.8431%),
+  stone: rgb(80.3922%, 80.3922%, 78.8235%),
+  ink: rgb(14.902%, 14.5098%, 11.7647%),
+  muted: rgb(39.6078%, 39.2157%, 36.8627%),
+  driftwood: rgb(51.7647%, 51.7647%, 49.4118%),
+  ash: rgb(47.8431%, 47.451%, 45.4902%),
+  forest: rgb(20.3922%, 47.0588%, 36.0784%),
+  amber: rgb(75.2941%, 52.1569%, 19.6078%),
+  crimson: rgb(81.1765%, 17.6471%, 33.7255%),
+  paper: parchment,
+  subtle: bone,
+  quiet: linen,
+  divider: stone,
+  control: ink,
+  active: forest,
+  focus: ink,
+  saved: forest,
+  pending: amber
+}
+
+export size = tokens {
+  touch: 44,
+  radius: 4,
+  gutter: 16,
+  sidebar: 224
+}

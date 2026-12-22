@@ -1,0 +1,345 @@
+import "frontend/authoring/elyx/AuthoringScreens.tsx" as pages
+import "docs/デザイン/画面/ArticleDetailMobile.elyx" as article
+import "docs/デザイン/ブロック/DiaryCover.elyx" as cover
+import "docs/デザイン/トークン/Authoring.elyx" as ui
+import "docs/デザイン/コンポーネント/DiaryTitle.elyx" as titles
+import "docs/デザイン/コンポーネント/EditorControls.elyx" as actions
+import "docs/デザイン/ブロック/DiarySource.elyx" as manuscript
+
+@variants(currentDiary)
+export editor = frame {
+  doc: "現状｜通常の記事\n「記事を書く」で作った記事のタイトルとURLの扱いは変えません。",
+  meta: {code: "frontend/authoring/DraftEditor.tsx#DraftEditor"},
+  left: 0px,
+  top: 0px,
+  width: 1440px,
+  layout: {stack: {direction: .column}},
+  children: workspace,
+
+  workspace = frame : pages.Editor {
+    width: 1440px
+  }
+}
+
+@variants(editing, titled, empty)
+export diary = frame {
+  doc: "01　日付が既定のタイトル",
+  left: 3600px,
+  top: 0px,
+  width: 1440px,
+  height: 960px,
+  fill: ui.palette.paper,
+  overflow: .clip,
+  children: [chrome, writing],
+
+  chrome = frame : pages.EditorChrome {
+    width: 1440px
+  }
+
+  writing = frame {
+    left: ui.size.sidebar,
+    top: 0px,
+    width: 1216px,
+    height: 784px,
+    layout: {grid: {columns: 1fr, rows: [.auto, 1fr]}},
+    overflow: .clip,
+    children: [header, panes],
+
+    header = frame {
+      width: 100%,
+      layout: {grid: {columns: [1fr, .auto], column-gap: 48px}},
+      fill: ui.palette.paper,
+      border: {color: ui.palette.divider, sides: .bottom},
+      padding: [16px, 24px],
+      children: [heading, tools],
+
+      heading = frame : titles.dateOnly {
+        width: 100%,
+
+        row {
+          action {
+            connections[0].target: empty,
+            connections[0].label: "タイトルをつける"
+          }
+        }
+      }
+
+      tools = frame : actions.tools {}
+    }
+
+    panes = frame {
+      width: 100%,
+      height: 100%,
+      layout: {grid: {columns: [544px, 8px, 1fr], rows: 1fr}},
+      overflow: .clip,
+      children: [source, handle, preview],
+
+      source = frame : manuscript.source {
+        width: 100%,
+        height: 100%,
+        overflow: .scroll,
+
+        second {
+          layout.stack.item-gap: 12px,
+          padding-top: 20px
+        }
+      }
+
+      handle = frame {
+        width: 100%,
+        height: 100%,
+        layout: {stack: {justify-content: .center, align-items: .center}},
+        fill: ui.palette.paper,
+        border: {color: ui.palette.divider, sides: [.left, .right]},
+        children: grip,
+
+        grip = shape {
+          width: 2px,
+          height: 36px,
+          fill: ui.palette.driftwood,
+          type: .rect,
+          corner-radius: 1px
+        }
+      }
+
+      preview = frame {
+        width: 100%,
+        height: 100%,
+        layout: {stack: {direction: .column}},
+        overflow: .scroll,
+        children: [label, page],
+
+        label = frame {
+          width: 100%,
+          height: 52px,
+          layout: {
+            stack: {justify-content: .space-between, align-items: .center}
+          },
+          fill: ui.palette.subtle,
+          border: {color: ui.palette.divider, sides: .bottom},
+          padding: [0px, 24px],
+          children: [name, address],
+
+          name = text {
+            fill: ui.palette.ink,
+            contents: "プレビュー",
+            font-size: 14
+          }
+
+          address = text {
+            fill: ui.palette.muted,
+            contents: "weblog.ason.as/2026-12-18",
+            font-size: 13,
+            font-family: "Menlo"
+          }
+        }
+
+        page = frame : article.reading {
+          width: 100%,
+
+          first {
+            photo {
+              height: 333px
+            }
+
+            padding-top: 32px,
+            padding-left: 36px,
+            padding-bottom: 32px,
+            padding-right: 36px
+          }
+
+          hero {
+            min-height: 252px,
+
+            title {
+              font-size: 36
+            }
+
+            line {
+              date {
+                font-size: 52
+              }
+            }
+
+            padding-top: 28px,
+            padding-left: 36px,
+            padding-bottom: 28px,
+            padding-right: 36px
+          }
+
+          discovery {
+            display: .none
+          }
+
+          nav {
+            display: .none
+          }
+
+          second {
+            padding-top: 32px,
+            padding-left: 36px,
+            padding-right: 36px
+          }
+
+          footer {
+            padding-left: 36px,
+            padding-bottom: 32px,
+            padding-right: 36px
+          }
+        }
+      }
+    }
+  }
+}
+
+export editing = frame : diary {
+  doc: "03　タイトルを入力",
+  left: 1800px,
+  top: 1180px,
+
+  writing {
+    panes {
+      preview {
+        page {
+          @with-variant(cover.named)
+          hero {
+            line {
+              date {
+                font-size: 18
+              }
+            }
+          }
+        }
+      }
+    }
+
+    header {
+      @with-variant(actions.pending)
+      tools {}
+
+      @with-variant(titles.editing)
+      heading {
+        form {
+          field {
+            clear {
+              connections[0].target: empty,
+              connections[0].label: "入力欄だけをクリア"
+            }
+          }
+        }
+
+        row {
+          action {
+            connections[0].target: titled,
+            connections[0].label: "完了"
+          }
+
+          discard {
+            connections[1].target: titled,
+            connections[0].target: diary,
+            connections[1].label: "編集前のタイトルに戻る",
+            connections[0].label: "追加をキャンセル"
+          }
+        }
+
+        max-width: 620px
+      }
+    }
+  }
+}
+
+export titled = frame : diary {
+  doc: "04　タイトルつきで保存",
+  left: 3600px,
+  top: 1180px,
+
+  writing {
+    panes {
+      preview {
+        page {
+          @with-variant(cover.named)
+          hero {
+            line {
+              date {
+                font-size: 18
+              }
+            }
+          }
+        }
+      }
+    }
+
+    header {
+      @with-variant(titles.named)
+      heading {
+        row {
+          action {
+            connections[0].target: editing,
+            connections[0].label: "タイトルを編集"
+          }
+        }
+      }
+    }
+  }
+}
+
+currentDiary = frame : editor {
+  doc: "現状｜日記の場合\n12月18日の日記での再現。タイトル欄は日付そのもの。ここに日付以外を入力すると通常の記事に切り替わり、日付のURLを保ったまま表題だけをつけることはできません。",
+  left: 1800px,
+  top: 0px,
+
+  workspace {
+    props: {diary: .true}
+  }
+}
+
+export empty = frame : diary {
+  doc: "02　タイトル欄を開く",
+  left: 0px,
+  top: 1180px,
+
+  writing {
+    header {
+      @with-variant(actions.pending)
+      tools {}
+
+      @with-variant(titles.editing)
+      heading {
+        form {
+          field {
+            connections[0].target: editing,
+
+            value {
+              fill[0].color: ui.palette.muted,
+              contents: "日記のタイトル（任意）"
+            }
+
+            connections[0].label: "表題を入力",
+
+            clear {
+              display: .none
+            }
+
+            layout.grid.rows: 44px
+          }
+        }
+
+        row {
+          action {
+            connections[0].target: diary,
+            connections[0].label: "日付に戻す"
+          }
+
+          discard {
+            connections[1].target: titled,
+            connections[0].target: diary,
+            connections[1].label: "消す前のタイトルに戻る",
+            connections[0].label: "追加をキャンセル"
+          }
+        }
+
+        max-width: 620px
+      }
+    }
+  }
+}

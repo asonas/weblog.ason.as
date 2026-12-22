@@ -1,0 +1,102 @@
+import "docs/デザイン/トークン/Authoring.elyx" as ui
+import "docs/デザイン/素材/authoring/settings.svg" as gear
+import "docs/デザイン/素材/authoring/laptop.svg" as laptop
+import "docs/デザイン/素材/authoring/server.svg" as server
+
+@variants(pending)
+export tools = frame {
+  left: 0px,
+  top: 0px,
+  layout: {stack: {align-items: .center, item-gap: 16px}},
+  fill: ui.palette.paper,
+  children: [settings, sync, publish],
+
+  settings = frame {
+    meta: {label: "記事の設定"},
+    width: ui.size.touch,
+    height: ui.size.touch,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    corner-radius: ui.size.radius,
+    children: glyph,
+
+    glyph = asset {
+      width: 24px,
+      height: 24px,
+      fill: ui.palette.ink,
+      contents: gear
+    }
+  }
+
+  sync = frame {
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    children: [device, cloud, label],
+
+    device = asset {
+      width: 20px,
+      height: 20px,
+      fill: ui.palette.saved,
+      contents: laptop
+    }
+
+    cloud = asset {
+      width: 20px,
+      height: 20px,
+      fill: ui.palette.saved,
+      contents: server
+    }
+
+    label = text {
+      fill: ui.palette.ink,
+      contents: "保存済み",
+      font-size: 13
+    }
+  }
+
+  publish = frame {
+    min-height: ui.size.touch,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    fill: ui.palette.control,
+    corner-radius: ui.size.radius,
+    padding: [0px, 18px],
+    children: label,
+
+    label = text {
+      fill: ui.palette.paper,
+      contents: "更新する",
+      font-size: 15,
+      font-style: "Medium"
+    }
+  }
+}
+
+export pending = frame : tools {
+  left: 0px,
+  top: 120px,
+
+  publish {
+    fill[0].color: ui.palette.quiet,
+
+    label {
+      fill[0].color: ui.palette.muted
+    }
+
+    meta: {
+      disabled: .true,
+      label: "タイトルの編集を終えてから更新できます"
+    }
+  }
+
+  sync {
+    cloud {
+      fill[0].color: ui.palette.pending
+    }
+
+    device {
+      fill[0].color: ui.palette.pending
+    }
+
+    label {
+      contents: "編集中"
+    }
+  }
+}

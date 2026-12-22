@@ -1,0 +1,541 @@
+import "docs/デザイン/素材/cover1.jpg" as wall
+import "docs/デザイン/素材/cover2.jpg" as cover
+import "docs/デザイン/素材/cover7.jpg" as city
+import "docs/デザイン/素材/searchLens.svg" as lens
+import "docs/デザイン/素材/orbit.svg" as orbit
+import "docs/デザイン/トークン/Reader.elyx" as ui
+import "docs/デザイン/素材/up.svg" as up
+import "docs/デザイン/素材/listView.svg" as listGlyph
+import "docs/デザイン/素材/arrow.svg" as arrow
+import "docs/デザイン/素材/next.svg" as next
+import "docs/デザイン/素材/dateIcon.svg" as calendar
+
+export bar = frame {
+  left: 0px,
+  top: 0px,
+  width: 390px,
+  height: 60px,
+  layout: {stack: {justify-content: .space-between, align-items: .center}},
+  fill: ui.color.paper,
+  border: {color: ui.color.divider, sides: .bottom},
+  padding: [0px, 10px, 0px, 20px],
+  children: [brand, actions],
+
+  brand = text {
+    fill: ui.color.ink,
+    contents: "weblog.ason.as",
+    font-size: 18,
+    font-style: "Bold",
+    letter-spacing: -3%
+  }
+
+  actions = frame {
+    layout: {stack: {align-items: .center, item-gap: 8px}},
+    children: [anchor, search],
+
+    anchor = frame {
+      height: ui.spacing.hit,
+      layout: {stack: {align-items: .center, item-gap: 5px}},
+      children: [glyph, label],
+
+      glyph = asset {
+        width: 17px,
+        height: 17px,
+        fill: ui.color.link,
+        contents: up
+      }
+
+      label = text {
+        fill: ui.color.link,
+        contents: "本文に戻る",
+        font-size: 14,
+        font-style: "Medium"
+      }
+    }
+
+    search = frame {
+      width: ui.spacing.hit,
+      height: ui.spacing.hit,
+      layout: {stack: {justify-content: .center, align-items: .center}},
+      children: mark,
+
+      mark = asset {
+        width: 22px,
+        height: 22px,
+        fill: ui.color.ink,
+        contents: lens
+      }
+    }
+  }
+}
+
+export heading = frame {
+  left: 0px,
+  top: 112px,
+  width: 390px,
+  layout: {stack: {direction: .column, item-gap: 6px}},
+  fill: ui.color.paper,
+  padding: [12px, 20px, 0px],
+  children: [line, lanes],
+
+  line = frame {
+    width: 100%,
+    height: 44px,
+    layout: {stack: {justify-content: .space-between, align-items: .center}},
+    children: [title, view],
+
+    title = text {
+      fill: ui.color.ink,
+      contents: "この記事のつながり",
+      font-size: 22,
+      font-style: "Bold",
+      letter-spacing: -2%
+    }
+
+    view = frame {
+      height: ui.spacing.hit,
+      min-width: 44px,
+      layout: {stack: {align-items: .center, item-gap: 6px}},
+      children: [glyph, label],
+
+      glyph = asset {
+        width: 18px,
+        height: 18px,
+        fill: ui.color.link,
+        contents: listGlyph
+      }
+
+      label = text {
+        fill: ui.color.link,
+        contents: "一覧",
+        font-size: 14,
+        font-style: "Medium"
+      }
+    }
+  }
+
+  lanes = frame {
+    width: 100%,
+    height: 48px,
+    layout: {
+      grid: {
+        columns: [1fr, 1fr, 1fr],
+        rows: 48px,
+        justify-items: .stretch,
+        align-items: .stretch
+      }
+    },
+    children: [topic, date, source],
+
+    topic = frame {
+      layout: {stack: {justify-content: .center, align-items: .center}},
+      border: {color: ui.color.selected, width: 3px, sides: .bottom},
+      children: label,
+
+      label = text {
+        fill: ui.color.selected,
+        contents: "話題",
+        font-size: 16,
+        font-style: "Bold"
+      }
+    }
+
+    date = frame {
+      layout: {stack: {justify-content: .center, align-items: .center}},
+      children: label,
+
+      label = text {
+        fill: ui.color.secondary,
+        contents: "日付",
+        font-size: 16,
+        font-style: "Medium"
+      }
+    }
+
+    source = frame {
+      layout: {stack: {justify-content: .center, align-items: .center}},
+      children: label,
+
+      label = text {
+        fill: ui.color.secondary,
+        contents: "リンク元",
+        font-size: 16,
+        font-style: "Medium"
+      }
+    }
+  }
+}
+
+export preview = frame {
+  left: 480px,
+  top: 0px,
+  width: 390px,
+  layout: {stack: {direction: .column, item-gap: 15px}},
+  fill: ui.color.paper,
+  padding: 20px,
+  children: [photo, description],
+
+  photo = frame {
+    width: 100%,
+    height: 148px,
+    fill: {image: {ref: wall}},
+    corner-radius: 8px
+  }
+
+  description = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 7px}},
+    children: [connection, title, excerpt, read],
+
+    connection = frame {
+      width: 100%,
+      layout: {stack: {align-items: .center, item-gap: 7px}},
+      children: [glyph, caption],
+
+      glyph = asset {
+        width: 17px,
+        height: 17px,
+        fill: ui.color.topic,
+        contents: orbit
+      }
+
+      caption = text {
+        fill: ui.color.topic,
+        contents: "同じ話題  /  KOJIMA PRODUCTIONS 10周年記念展",
+        font-size: 13,
+        font-style: "Medium"
+      }
+    }
+
+    title = text {
+      fill: ui.color.ink,
+      contents: "2026年12月19日（土）",
+      font-size: 22,
+      font-style: "Bold",
+      letter-spacing: -1%
+    }
+
+    excerpt = text {
+      width: 100%,
+      fill: ui.color.body,
+      contents: "展示の出口あたりにあったメッセージボード。グッとくるものがある。",
+      font-size: 16,
+      line-height: 1.65
+    }
+
+    read = frame {
+      width: 100%,
+      height: ui.spacing.hit,
+      layout: {stack: {align-items: .center, item-gap: 10px}},
+      children: [label, glyph],
+
+      label = text {
+        fill: ui.color.link,
+        contents: "この記事を読む",
+        font-size: 16,
+        font-style: "Bold"
+      }
+
+      glyph = asset {
+        width: 20px,
+        height: 20px,
+        fill: ui.color.link,
+        contents: arrow
+      }
+    }
+  }
+}
+
+export entry = frame {
+  left: 480px,
+  top: 458px,
+  width: 350px,
+  layout: {
+    grid: {columns: [78px, 1fr, 18px], column-gap: 14px, align-items: .center}
+  },
+  fill: ui.color.paper,
+  border: {color: ui.color.divider, sides: .top},
+  padding: [16px, 0px],
+  children: [thumbnail, copy, go],
+
+  thumbnail = frame {
+    width: 78px,
+    height: 66px,
+    fill: {image: {ref: wall}},
+    corner-radius: 6px
+  }
+
+  copy = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 5px}},
+    children: [day, excerpt],
+
+    day = text {
+      fill: ui.color.ink,
+      contents: "12月19日（土）",
+      font-size: 16,
+      font-style: "Bold"
+    }
+
+    excerpt = text {
+      width: 100%,
+      fill: ui.color.secondary,
+      contents: "展示の出口あたりにあったメッセージボード。",
+      font-size: 14,
+      line-height: 1.5
+    }
+  }
+
+  go = asset {
+    width: 18px,
+    height: 18px,
+    fill: ui.color.link,
+    contents: next
+  }
+}
+
+@variants(selectedNode)
+export node = frame {
+  left: 0px,
+  top: 282px,
+  width: 100px,
+  layout: {stack: {direction: .column, align-items: .center, item-gap: 7px}},
+  children: [portrait, date],
+
+  portrait = shape {
+    width: 66px,
+    height: 66px,
+    fill: {image: {ref: cover}},
+    border: {color: ui.color.paper, width: 3px},
+    type: .ellipse
+  }
+
+  date = frame {
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    fill: ui.color.ink,
+    corner-radius: 5px,
+    padding: [4px, 9px],
+    children: label,
+
+    label = text {
+      fill: ui.color.paper,
+      contents: "12/18（金）",
+      font-size: 13,
+      font-style: "Bold"
+    }
+  }
+}
+
+export selectedNode = frame : node {
+  left: 166px,
+  top: 282px,
+  overrides: [insert(tick, after = node.date)],
+
+  date {
+    fill[0].color: ui.color.map,
+
+    label {
+      fill[0].color: ui.color.selected,
+      contents: "12/19（土）",
+      font-size: 14
+    }
+  }
+
+  portrait {
+    border[1].color: ui.color.selected,
+    fill[0].image.ref: wall,
+    border[1].width: 3px,
+    border[1].position: .outside
+  }
+
+  tick = frame {
+    left: 63px,
+    top: 46px,
+    width: 22px,
+    height: 22px,
+    ignore-stack: .true,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    fill: ui.color.selected,
+    border: {color: ui.color.paper, width: 1.5px},
+    corner-radius: 11px,
+    children: check,
+
+    check = text {
+      fill: ui.color.paper,
+      contents: "✓",
+      font-size: 13,
+      font-style: "Bold"
+    }
+  }
+}
+
+export dateFilters = frame {
+  left: 0px,
+  top: 460px,
+  width: 390px,
+  layout: {stack: {justify-content: .space-between, align-items: .center}},
+  fill: ui.color.paper,
+  padding: [4px, 20px],
+  children: [weekday, month, day, journal],
+
+  weekday = frame {
+    height: ui.spacing.hit,
+    layout: {stack: {align-items: .center}},
+    children: choice,
+
+    choice = frame {
+      layout: {stack: {}},
+      fill: ui.color.soft,
+      corner-radius: 4px,
+      padding: [6px, 10px],
+      children: label,
+
+      label = text {
+        fill: ui.color.link,
+        contents: "金曜日",
+        font-size: 14,
+        font-style: "Bold"
+      }
+    }
+  }
+
+  month = frame {
+    width: 64px,
+    height: ui.spacing.hit,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    children: label,
+
+    label = text {
+      fill: ui.color.body,
+      contents: "12月",
+      font-size: 14
+    }
+  }
+
+  day = frame {
+    width: 74px,
+    height: ui.spacing.hit,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    children: label,
+
+    label = text {
+      fill: ui.color.body,
+      contents: "12月18日",
+      font-size: 14
+    }
+  }
+
+  journal = frame {
+    width: 44px,
+    height: ui.spacing.hit,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    children: label,
+
+    label = text {
+      fill: ui.color.body,
+      contents: "日記",
+      font-size: 14
+    }
+  }
+}
+
+export dateHeading = frame : heading {
+  left: 0px,
+  top: 582px,
+
+  lanes {
+    source {
+      border[0].color: ui.color.divider,
+      border[0].sides: .bottom
+    }
+
+    date {
+      border[0].color: ui.color.selected,
+
+      label {
+        fill[0].color: ui.color.selected,
+        font-style: "Bold"
+      }
+
+      border[0].width: 3px,
+      border[0].sides: .bottom
+    }
+
+    topic {
+      border[0].color: ui.color.divider,
+
+      label {
+        fill[0].color: ui.color.secondary,
+        font-style: "Medium"
+      }
+
+      border[0].width: 1
+    }
+  }
+}
+
+export dateEntry = frame : entry {
+  left: 480px,
+  top: 630px,
+  width: 280px,
+  layout.grid.column-gap: 10px,
+  layout.grid.columns: [64px, 1fr, 16px],
+
+  thumbnail {
+    fill[0].image.ref: city,
+    width: 64px,
+    height: 58px
+  }
+
+  copy {
+    excerpt {
+      contents: "Persona Identities のプロダクトの話を聞けてかなりよかった"
+    }
+
+    day {
+      contents: "12月11日（金）"
+    }
+  }
+}
+
+export more = frame {
+  left: 0px,
+  top: 785px,
+  width: 320px,
+  height: 56px,
+  layout: {stack: {justify-content: .center, align-items: .center}},
+  fill: ui.color.paper,
+  border: {color: ui.color.divider, sides: .top},
+  children: label,
+
+  label = text {
+    fill: ui.color.link,
+    contents: "さらに日記を表示  ＋",
+    font-size: 15,
+    font-style: "Medium"
+  }
+}
+
+export calendarLine = frame {
+  left: 480px,
+  top: 785px,
+  width: 280px,
+  layout: {stack: {align-items: .center, item-gap: 8px}},
+  fill: ui.color.paper,
+  padding: [16px, 0px],
+  children: [mark, title],
+
+  mark = asset {
+    width: 18px,
+    height: 18px,
+    fill: ui.color.calendar,
+    contents: calendar
+  }
+
+  title = text {
+    fill: ui.color.calendar,
+    contents: "2026年の金曜日",
+    font-size: 15,
+    font-style: "Bold"
+  }
+}

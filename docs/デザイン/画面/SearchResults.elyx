@@ -1,0 +1,15 @@
+import "frontend/authoring/elyx/PublicScreens.tsx" as pages
+
+export search = frame {
+  meta: {code: "frontend/authoring/search.tsx#SearchPage"},
+  left: 0px,
+  top: 0px,
+  width: 1440px,
+  layout: {stack: {direction: .column}},
+  fill: .white,
+  children: results,
+
+  results = frame : pages.SearchResults {
+    width: 1440px
+  }
+}

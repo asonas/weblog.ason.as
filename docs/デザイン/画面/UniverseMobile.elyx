@@ -1,0 +1,956 @@
+import "docs/デザイン/素材/cover1.jpg" as wall
+import "docs/デザイン/素材/cover7.jpg" as city
+import "docs/デザイン/素材/cover10.jpg" as desk
+import "docs/デザイン/素材/orbit.svg" as orbit
+import "docs/デザイン/トークン/Reader.elyx" as ui
+import "docs/デザイン/ブロック/ReaderMobile.elyx" as mobile
+import "docs/デザイン/素材/next.svg" as next
+import "docs/デザイン/素材/currentTopic.png" as beforeTopic
+import "docs/デザイン/素材/currentDates.png" as beforeDate
+import "docs/デザイン/素材/topicRoutes.svg" as topicPaths
+import "docs/デザイン/素材/outbound.svg" as external
+import "docs/デザイン/素材/dateIcon.svg" as calendar
+import "docs/デザイン/素材/friday27.jpg" as blog
+import "docs/デザイン/素材/friday20.jpg" as mat
+import "docs/デザイン/素材/friday13.jpg" as library
+import "docs/デザイン/ブロック/CalendarMap.elyx" as CalendarMap
+import "docs/デザイン/素材/earlierRoutes.svg" as earlierLines
+
+currentTopic = frame {
+  doc: "現状｜話題をタップ\n公開中の12月18日の日記を幅390pxで表示。長い名前に線が重なり、下から開くパネルがほかの点を隠します。",
+  meta: {
+    code: "frontend/authoring/UniverseGraph.tsx#UniverseGraph",
+    url: "https://weblog.ason.as/2026-12-18"
+  },
+  left: 0px,
+  top: 0px,
+  width: 390px,
+  height: 844px,
+  fill: {image: {ref: beforeTopic}}
+}
+
+currentDates = frame {
+  doc: "現状｜日付\n同じ曜日の日記が小さな点に密集。個別の日記を開く前に、まず曜日を選ぶ必要があります。",
+  meta: {
+    code: "frontend/authoring/UniverseGraph.tsx#UniverseGraph",
+    url: "https://weblog.ason.as/2026-12-18"
+  },
+  left: 0px,
+  top: 1000px,
+  width: 390px,
+  height: 844px,
+  fill: {image: {ref: beforeDate}}
+}
+
+export topics = frame {
+  doc: "改善案｜同じ話題から読む\n次の日記の抜粋を最初から表示。写真と日付をまとめてタップでき、切り替わるのは下のプレビューだけ。縦スクロールを妨げず、「本文に戻る」で読んでいた位置へ戻れます。",
+  left: 710px,
+  top: 0px,
+  width: 390px,
+  height: 844px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, explore],
+
+  bar = frame : mobile.bar {
+    width: 100%
+  }
+
+  explore = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    children: [heading, map, preview],
+
+    heading = frame : mobile.heading {
+      width: 100%,
+
+      lanes {
+        source {
+          connections[0].target: incoming,
+          connections[0].label: "リンク元"
+        }
+
+        date {
+          connections[0].target: dates,
+          connections[0].label: "日付"
+        }
+      }
+
+      line {
+        view {
+          connections[0].target: topicList,
+          connections[0].label: "一覧"
+        }
+      }
+    }
+
+    map = frame {
+      width: 100%,
+      height: 248px,
+      fill: [ui.color.map, {image: {ref: topicPaths}}],
+      border: {color: ui.color.divider, sides: [.top, .bottom]},
+      children: [from, to, topic, gtd, site],
+
+      from = frame : mobile.node {
+        left: 12px,
+        top: 74px
+      }
+
+      to = frame : mobile.selectedNode {
+        left: 278px,
+        top: 74px
+      }
+
+      topic = frame {
+        left: 96px,
+        top: 11px,
+        width: 198px,
+        height: 81px,
+        layout: {
+          stack: {
+            direction: .column,
+            justify-content: .space-between,
+            align-items: .center
+          }
+        },
+        children: [name, marker],
+
+        name = text {
+          width: 100%,
+          fill: ui.color.topic,
+          contents: "KOJIMA PRODUCTIONS\n10周年記念展",
+          font-size: 14,
+          font-style: "Bold",
+          line-height: 1.38,
+          align: .center
+        }
+
+        marker = shape {
+          width: 26px,
+          height: 26px,
+          fill: ui.color.topic,
+          border: {color: ui.color.paper, width: 4px},
+          type: .ellipse
+        }
+      }
+
+      gtd = frame {
+        left: 126px,
+        top: 181px,
+        width: 60px,
+        height: 51px,
+        layout: {
+          stack: {direction: .column, align-items: .center, item-gap: 5px}
+        },
+        children: [point, label],
+
+        point = shape {
+          width: 22px,
+          height: 22px,
+          fill: ui.color.topic,
+          border: {color: ui.color.paper, width: 3px},
+          type: .ellipse
+        }
+
+        label = text {
+          fill: ui.color.topic,
+          contents: "GTD",
+          font-size: 14,
+          font-style: "Bold"
+        }
+      }
+
+      site = frame {
+        left: 228px,
+        top: 181px,
+        width: 104px,
+        height: 51px,
+        layout: {
+          stack: {direction: .column, align-items: .center, item-gap: 5px}
+        },
+        children: [point, caption],
+
+        point = shape {
+          width: 22px,
+          height: 22px,
+          fill: ui.color.paper,
+          border: {color: ui.color.topic, width: 2px},
+          type: .ellipse
+        }
+
+        caption = frame {
+          layout: {stack: {align-items: .center, item-gap: 3px}},
+          children: [label, mark],
+
+          label = text {
+            fill: ui.color.topic,
+            contents: "公式サイト",
+            font-size: 14,
+            font-style: "Medium"
+          }
+
+          mark = asset {
+            width: 14px,
+            height: 14px,
+            fill: ui.color.topic,
+            contents: external
+          }
+        }
+      }
+    }
+
+    preview = frame : mobile.preview {
+      width: 100%
+    }
+  }
+}
+
+export dates = frame {
+  doc: "改善案｜金曜日をたどる\n同じ金曜日の直近2件に絞ります。青い輪が選択中の日記。「一覧」では、図に収まらない日記も日付順で探せます。",
+  left: 710px,
+  top: 1000px,
+  width: 390px,
+  height: 844px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, heading, period, map, preview],
+
+  bar = frame : mobile.bar {
+    width: 100%
+  }
+
+  heading = frame : mobile.dateHeading {
+    width: 100%,
+
+    lanes {
+      source {
+        connections[0].target: incoming
+      }
+
+      topic {
+        connections[0].target: topics,
+        connections[0].label: "話題"
+      }
+    }
+
+    line {
+      view {
+        connections[0].target: dateList,
+        connections[0].label: "一覧"
+      }
+    }
+  }
+
+  period = frame : mobile.dateFilters {
+    width: 100%
+  }
+
+  preview = frame : mobile.preview {
+    width: 100%,
+
+    description {
+      connection {
+        caption {
+          fill[0].color: ui.color.calendar,
+          contents: "同じ金曜日  /  1週間前"
+        }
+
+        glyph {
+          fill[0].color: ui.color.calendar,
+          contents: calendar
+        }
+      }
+
+      excerpt {
+        min-height: 79px,
+        contents: "Persona Identities のプロダクトの話を聞けてかなりよかった。"
+      }
+
+      title {
+        contents: "2026年12月11日（金）"
+      }
+    }
+
+    photo {
+      fill[0].image.ref: city,
+      height: 135px
+    }
+  }
+
+  map = frame : CalendarMap.map {
+    earlier {
+      connections[0].target: earlier,
+      connections[0].label: "2週間前を選択"
+    }
+  }
+}
+
+export topicList = frame {
+  doc: "一覧｜話題を見渡す\n図と同じ行き先を、タイトルと抜粋から直接開けます。長い固有名詞は折り返し、外部サイトにはドメインを添えます。",
+  left: 1420px,
+  top: 0px,
+  width: 390px,
+  min-height: 844px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, heading, content],
+
+  bar = frame : mobile.bar {
+    width: 100%
+  }
+
+  heading = frame : mobile.heading {
+    width: 100%,
+
+    lanes {
+      source {
+        connections[0].target: incoming
+      }
+
+      date {
+        connections[0].target: dateList
+      }
+    }
+
+    line {
+      view {
+        connections[0].target: topics,
+
+        glyph {
+          contents: orbit
+        }
+
+        label {
+          contents: "関係図"
+        }
+      }
+    }
+  }
+
+  content = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 24px}},
+    border: {color: ui.color.divider, sides: .top},
+    padding: [24px, 20px],
+    children: [focus, other, web],
+
+    focus = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 10px}},
+      children: [category, title, link, photo, diary],
+
+      category = frame {
+        layout: {stack: {align-items: .center, item-gap: 6px}},
+        children: [mark, name],
+
+        mark = asset {
+          width: 17px,
+          height: 17px,
+          fill: ui.color.topic,
+          contents: orbit
+        }
+
+        name = text {
+          fill: ui.color.topic,
+          contents: "同じ話題",
+          font-size: 14,
+          font-style: "Bold"
+        }
+      }
+
+      title = text {
+        width: 100%,
+        fill: ui.color.ink,
+        contents: "KOJIMA PRODUCTIONS\n10th ANNIVERSARY EXHIBITION",
+        font-size: 19,
+        font-style: "Bold",
+        line-height: 1.3
+      }
+
+      link = frame {
+        width: 100%,
+        min-height: 44px,
+        layout: {stack: {justify-content: .space-between, align-items: .center}},
+        children: [title, go],
+
+        title = text {
+          fill: ui.color.topic,
+          contents: "BEYOND THE STRAND：創造と挑戦の航路",
+          font-size: 15
+        }
+
+        go = asset {
+          width: 16px,
+          height: 16px,
+          fill: ui.color.topic,
+          contents: next
+        }
+      }
+
+      photo = frame {
+        width: 100%,
+        height: 132px,
+        fill: {image: {ref: wall}},
+        corner-radius: 7px
+      }
+
+      diary = frame {
+        width: 100%,
+        layout: {stack: {direction: .column, item-gap: 8px}},
+        padding-top: 5px,
+        children: [date, excerpt],
+
+        date = frame {
+          width: 100%,
+          layout: {
+            stack: {justify-content: .space-between, align-items: .center}
+          },
+          children: [title, go],
+
+          title = text {
+            fill: ui.color.link,
+            contents: "2026年12月19日（土）",
+            font-size: 18,
+            font-style: "Bold"
+          }
+
+          go = asset {
+            width: 18px,
+            height: 18px,
+            fill: ui.color.link,
+            contents: next
+          }
+        }
+
+        excerpt = text {
+          width: 100%,
+          fill: ui.color.body,
+          contents: "展示の出口あたりにあったメッセージボード。グッとくるものがある。",
+          font-size: 16,
+          line-height: 1.6
+        }
+      }
+    }
+
+    other = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 9px}},
+      border: {color: ui.color.divider, sides: .top},
+      padding-top: 18px,
+      children: [heading, row],
+
+      heading = text {
+        fill: ui.color.topic,
+        contents: "ほかの話題",
+        font-size: 14,
+        font-style: "Bold"
+      }
+
+      row = frame {
+        width: 100%,
+        min-height: 44px,
+        layout: {stack: {justify-content: .space-between, align-items: .center}},
+        children: [name, go],
+
+        name = text {
+          fill: ui.color.topic,
+          contents: "GTD",
+          font-size: 18,
+          font-style: "Bold"
+        }
+
+        go = asset {
+          width: 18px,
+          height: 18px,
+          fill: ui.color.topic,
+          contents: next
+        }
+      }
+    }
+
+    web = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 10px}},
+      border: {color: ui.color.divider, sides: .top},
+      padding-top: 18px,
+      children: [heading, row],
+
+      heading = text {
+        fill: ui.color.secondary,
+        contents: "外部リンク",
+        font-size: 14,
+        font-style: "Medium"
+      }
+
+      row = frame {
+        width: 100%,
+        min-height: 48px,
+        layout: {stack: {justify-content: .space-between, align-items: .center}},
+        children: [copy, mark],
+
+        copy = frame {
+          layout: {stack: {direction: .column, item-gap: 5px}},
+          children: [label, domain],
+
+          label = text {
+            fill: ui.color.link,
+            contents: "展示会公式サイト",
+            font-size: 16,
+            font-style: "Bold"
+          }
+
+          domain = text {
+            fill: ui.color.secondary,
+            contents: "beyondthestrand.kojimaproductions.jp",
+            font-size: 14
+          }
+        }
+
+        mark = asset {
+          width: 18px,
+          height: 18px,
+          fill: ui.color.link,
+          contents: external
+        }
+      }
+    }
+  }
+}
+
+export dateList = frame {
+  doc: "一覧｜幅320px\n狭い画面や文字を拡大したときは一覧を優先。横スクロールさせず、選択した曜日と読んでいた位置を戻ったときにも保ちます。",
+  left: 2130px,
+  top: 1000px,
+  width: 320px,
+  min-height: 844px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, heading, period, items],
+
+  bar = frame : mobile.bar {
+    width: 100%,
+    padding-left: 16px,
+
+    actions {
+      layout.stack.item-gap: 4px
+    }
+
+    brand {
+      font-size: 16
+    }
+  }
+
+  heading = frame : mobile.dateHeading {
+    width: 100%,
+    padding-left: 16px,
+    padding-right: 16px,
+
+    lanes {
+      source {
+        connections[0].target: incoming
+      }
+
+      topic {
+        connections[0].target: topicList
+      }
+    }
+
+    line {
+      view {
+        connections[0].target: dates,
+
+        glyph {
+          contents: orbit
+        }
+
+        label {
+          contents: "関係図"
+        }
+      }
+
+      title {
+        font-size: 20
+      }
+    }
+  }
+
+  period = frame : mobile.dateFilters {
+    width: 100%,
+    padding-left: 16px,
+    padding-right: 16px
+  }
+
+  items = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    padding: [0px, 16px, 6px],
+    children: [year, one, two, three, four, five, more],
+
+    year = frame : mobile.calendarLine {
+      width: 100%
+    }
+
+    one = frame : mobile.dateEntry {
+      width: 100%,
+
+      copy {
+        day {
+          fill[0].color: ui.color.link
+        }
+
+        excerpt {
+          contents: "Persona Identities のプロダクトの話"
+        }
+      }
+    }
+
+    two = frame : mobile.dateEntry {
+      width: 100%,
+
+      thumbnail {
+        fill[0].image.ref: desk
+      }
+
+      copy {
+        excerpt {
+          contents: "今日もオフィスに行ってきた。"
+        }
+
+        day {
+          contents: "12月4日（金）"
+        }
+      }
+    }
+
+    three = frame : mobile.dateEntry {
+      width: 100%,
+
+      thumbnail {
+        fill[0].image.ref: blog
+      }
+
+      copy {
+        excerpt {
+          contents: "ブログブームに乗って数多くのサービスが立ち上がった"
+        }
+
+        day {
+          contents: "11月27日（金）"
+        }
+      }
+    }
+
+    four = frame : mobile.dateEntry {
+      width: 100%,
+
+      thumbnail {
+        fill[0].image.ref: mat
+      }
+
+      copy {
+        excerpt {
+          contents: "デスクマットを取っ払った。"
+        }
+
+        day {
+          contents: "11月20日（金）"
+        }
+      }
+    }
+
+    five = frame : mobile.dateEntry {
+      width: 100%,
+
+      thumbnail {
+        fill[0].image.ref: library
+      }
+
+      copy {
+        excerpt {
+          contents: "今週はKikimimiの実装とかをしていてカツカツだった。"
+        }
+
+        day {
+          contents: "11月13日（金）"
+        }
+      }
+    }
+
+    more = frame : mobile.more {
+      width: 100%
+    }
+  }
+}
+
+export earlier = frame {
+  doc: "選択後｜2週間前の日記\n写真と日付はまとめて押せます。点の位置は動かさず、経路・チェック・抜粋を同時に更新。開いた記事から戻る際も選択を残します。",
+  left: 1420px,
+  top: 1000px,
+  width: 390px,
+  height: 844px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, heading, period, map, preview],
+
+  bar = frame : mobile.bar {
+    width: 100%
+  }
+
+  heading = frame : mobile.dateHeading {
+    width: 100%,
+
+    lanes {
+      source {
+        connections[0].target: incoming
+      }
+
+      topic {
+        connections[0].target: topics
+      }
+    }
+
+    line {
+      view {
+        connections[0].target: dateList
+      }
+    }
+  }
+
+  period = frame : mobile.dateFilters {
+    width: 100%
+  }
+
+  map = frame : CalendarMap.map {
+    fill[1].image.ref: earlierLines,
+
+    second {
+      fill[0].color: ui.color.link
+    }
+
+    first {
+      fill[0].color: ui.color.calendar
+    }
+
+    @with-variant(mobile.selectedNode)
+    earlier {
+      date {
+        label {
+          fill[0].color: ui.color.link
+        }
+      }
+    }
+
+    @with-variant(mobile.node)
+    lastWeek {
+      connections[0].target: dates,
+
+      date {
+        fill[0].color: ui.color.map,
+
+        label {
+          fill[0].color: ui.color.ink
+        }
+      }
+
+      connections[0].label: "1週間前を選択"
+    }
+  }
+
+  preview = frame : mobile.preview {
+    width: 100%,
+
+    description {
+      connection {
+        caption {
+          fill[0].color: ui.color.calendar,
+          contents: "同じ金曜日  /  2週間前"
+        }
+
+        glyph {
+          fill[0].color: ui.color.calendar,
+          contents: calendar
+        }
+      }
+
+      excerpt {
+        min-height: 79px,
+        contents: "今日もオフィスに行ってきた。ものすごい勢いで情報が流れ込んでくるのだが、自分が吸収できる速度にAIが整理してくれるので助かっている。"
+      }
+
+      title {
+        contents: "2026年12月4日（金）"
+      }
+    }
+
+    photo {
+      fill[0].image.ref: desk,
+      height: 135px
+    }
+  }
+}
+
+export incoming = frame {
+  doc: "リンク元｜まだ見つからないとき\nすべての記事を確認する前に「0件」とは表示しません。続きがあれば読み込みを促し、話題や曜日からも次へ進めます。",
+  left: 2130px,
+  top: 0px,
+  width: 390px,
+  min-height: 844px,
+  layout: {stack: {direction: .column}},
+  fill: ui.color.paper,
+  children: [bar, heading, message, recommendations],
+
+  bar = frame : mobile.bar {
+    width: 100%
+  }
+
+  heading = frame : mobile.heading {
+    width: 100%,
+
+    lanes {
+      source {
+        border[0].color: ui.color.link,
+
+        label {
+          fill[0].color: ui.color.link,
+          font-style: "Bold"
+        }
+
+        border[0].width: 3px,
+        border[0].sides: .bottom
+      }
+
+      date {
+        border[0].color: ui.color.divider,
+        connections[0].target: dates,
+        border[0].sides: .bottom
+      }
+
+      topic {
+        border[0].color: ui.color.divider,
+        connections[0].target: topics,
+
+        label {
+          fill[0].color: ui.color.secondary,
+          font-style: "Medium"
+        }
+
+        border[0].width: 1
+      }
+    }
+
+    line {
+      view {
+        display: .none
+      }
+    }
+  }
+
+  message = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 12px}},
+    fill: ui.color.map,
+    padding: [30px, 20px, 24px],
+    children: [title, copy, action],
+
+    title = text {
+      fill: ui.color.ink,
+      contents: "この記事へのリンク元",
+      font-size: 19,
+      font-style: "Bold"
+    }
+
+    copy = text {
+      width: 100%,
+      fill: ui.color.body,
+      contents: "読み込んだ記事の中には、12月18日の日記にリンクしている記事がありません。",
+      font-size: 16,
+      line-height: 1.65
+    }
+
+    action = frame {
+      height: 48px,
+      layout: {stack: {align-items: .center, item-gap: 10px}},
+      children: [label, glyph],
+
+      label = text {
+        fill: ui.color.link,
+        contents: "続きを読み込む",
+        font-size: 16,
+        font-style: "Bold"
+      }
+
+      glyph = text {
+        fill: ui.color.link,
+        contents: "＋",
+        font-size: 17
+      }
+    }
+  }
+
+  recommendations = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    padding: [32px, 20px, 24px],
+    children: [title, shared, wallPost, weekday, fridayPost],
+
+    title = text {
+      fill: ui.color.ink,
+      contents: "ほかのつながり",
+      font-size: 20,
+      font-style: "Bold"
+    }
+
+    shared = frame {
+      width: 100%,
+      height: 62px,
+      layout: {stack: {align-items: .center, item-gap: 7px}},
+      connections: {target: topics},
+      children: [glyph, caption],
+
+      glyph = asset {
+        width: 18px,
+        height: 18px,
+        fill: ui.color.topic,
+        contents: orbit
+      }
+
+      caption = text {
+        fill: ui.color.topic,
+        contents: "同じ話題  /  KOJIMA PRODUCTIONS 10周年記念展",
+        font-size: 13,
+        font-style: "Medium"
+      }
+    }
+
+    wallPost = frame : mobile.entry {
+      width: 100%
+    }
+
+    weekday = frame : mobile.calendarLine {
+      width: 100%,
+      connections[0].target: dates,
+
+      title {
+        contents: "同じ金曜日"
+      }
+    }
+
+    fridayPost = frame : mobile.entry {
+      width: 100%,
+
+      thumbnail {
+        fill[0].image.ref: city
+      }
+
+      copy {
+        excerpt {
+          contents: "Persona Identities のプロダクトの話を聞けてかなりよかった。"
+        }
+
+        day {
+          contents: "12月11日（金）"
+        }
+      }
+    }
+  }
+}

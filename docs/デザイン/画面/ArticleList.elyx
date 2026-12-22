@@ -1,0 +1,37 @@
+import "docs/デザイン/画面/ArticleDetail.elyx" as publicPage
+import "docs/デザイン/画面/DraftEditor.elyx" as draft
+import "frontend/authoring/elyx/AuthoringScreens.tsx" as pages
+
+@variants(titled)
+export articles = frame {
+  doc: "現状｜記事の管理\n日記は「記事タイトル」に日付、下に /日付 が並びます。",
+  meta: {code: "frontend/authoring/DraftAdministration.tsx#DraftAdministration"},
+  left: 0px,
+  top: 0px,
+  width: 1440px,
+  layout: {stack: {direction: .column}},
+  children: ledger,
+
+  ledger = frame : pages.Articles {
+    width: 1440px,
+    connections[0].label: "朝の商店街を歩く",
+    connections[0].target: draft.editor,
+    connections[1].label: "2026-12-18 を開く",
+    connections[1].target: publicPage.article
+  }
+}
+
+export titled = frame : articles {
+  doc: "改善案｜12月18日の日記にタイトルを追加\nタイトルがあれば編集リンクに使い、直下に日付のURLを残します。検索はタイトルでも日付でも。公開前の変更なので、右端から開く公開ページはまだ日付だけです。",
+  left: 1800px,
+  top: 0px,
+
+  ledger {
+    connections[2].target: draft.editor,
+    connections[0].target: draft.titled,
+    connections[2].label: "通常の記事を編集",
+    connections[1].label: "公開中の12月18日を開く",
+    connections[0].label: "12月18日の日記を編集",
+    props: {diaryTitle: "寄り道と、開きすぎたタブ"}
+  }
+}

@@ -1,0 +1,126 @@
+import "docs/デザイン/トークン/Authoring.elyx" as ui
+import "docs/デザイン/素材/authoring/plus.svg" as plus
+import "docs/デザイン/素材/authoring/close.svg" as cross
+import "docs/デザイン/素材/authoring/dots.svg" as dots
+
+export source = frame {
+  left: 0px,
+  top: 0px,
+  width: 512px,
+  layout: {stack: {direction: .column}},
+  fill: ui.palette.paper,
+  children: [bar, first, second, append],
+
+  bar = frame {
+    width: 100%,
+    height: 52px,
+    layout: {stack: {justify-content: .space-between, align-items: .center}},
+    fill: ui.palette.subtle,
+    border: {color: ui.palette.divider, sides: .bottom},
+    padding: [0px, 24px],
+    children: label,
+
+    label = text {
+      fill: ui.palette.ink,
+      contents: "本文",
+      font-size: 14
+    }
+  }
+
+  first = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 16px}},
+    border: [
+      {color: ui.palette.divider, sides: .bottom},
+      {color: ui.palette.active, width: 2px, sides: .left}
+    ],
+    padding: [24px, 24px, 24px, 52px],
+    children: [tools, copy],
+
+    tools = frame {
+      left: 4px,
+      top: 14px,
+      ignore-stack: .true,
+      layout: {stack: {direction: .column}},
+      children: [drag, removePiece],
+
+      drag = frame {
+        meta: {label: "かけらを移動"},
+        width: ui.size.touch,
+        height: ui.size.touch,
+        layout: {stack: {justify-content: .center, align-items: .center}},
+        children: mark,
+
+        mark = asset {
+          width: 20px,
+          height: 20px,
+          fill: ui.palette.muted,
+          contents: dots
+        }
+      }
+
+      removePiece = frame {
+        meta: {label: "かけらを削除"},
+        width: ui.size.touch,
+        height: ui.size.touch,
+        layout: {stack: {justify-content: .center, align-items: .center}},
+        children: mark,
+
+        mark = asset {
+          width: 18px,
+          height: 18px,
+          fill: ui.palette.muted,
+          contents: cross
+        }
+      }
+    }
+
+    copy = text {
+      width: 100%,
+      fill: ui.palette.ink,
+      contents: "[[KOJIMA PRODUCTIONS 10th ANNIVERSARY EXHIBITION BEYOND THE STRAND：創造と挑戦の航路]]\nhttps://beyondthestrand.kojimaproductions.jp/ja/\n行ってきた12月20日までなので健康診断のついでに行ってきた。\n\n![](https://weblog.ason.as/assets/uploads/2026/12/ea8091c34f7546b0a39429b9d101b79c.webp)\n\n![](https://weblog.ason.as/assets/uploads/2026/12/08dd523cf3294d85b028339f14d9c7a2.webp)\n\n細かい感想は後日かな（ねむい…）",
+      font-size: 15,
+      font-family: "Menlo",
+      line-height: 1.5
+    }
+  }
+
+  second = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 16px}},
+    border: {color: ui.palette.divider, sides: .bottom},
+    padding: [24px, 24px, 24px, 52px],
+    children: copy,
+
+    copy = text {
+      width: 100%,
+      fill: ui.palette.ink,
+      contents: "![](https://weblog.ason.as/assets/uploads/2026/12/fa31f6fd-ee98-4492-b324-cad173d11625.webp)\n\n仕事、やっぱ認知の仕方に問題があるなぁとおもってまずはブラウザのタブを整理する拡張をつくってみた。\nできることは、\n\n- ホスト名でまずはタブグループを作っておくと一致するホスト名のタブを自動でそのグループにいれる\n- すでに開いているタブがあれば同じタブは開かない\n- 開かないがタブグループの中では上に移動する。\n\nぐらい、かなぁ。こういうツールは仕事の片手間に作ってしまうことがおおい。ToDoにいれてあとでやるってよりもシュッとpaneを起動してやりたいことを伝えるとだいたい揃う。\n\nあとタブの検索もしたいのだけど、タブがすでに閉じられていることもあるのでAlfredから仕事で使っているブラウザの履歴から過去開いたタブを曖昧検索できるようにしてみたりとか。\n\nタブを開くことで記憶を維持することは諦めて仕事はすべてMarkdownで管理するようにしていてSSDが破壊されることが無い限りは大丈夫。ブラウザがタブを揮発させても問題ないという状態。\n\n[[GTD]]を徹底するような感じでとにかく頭に乗っかり続けるとつらいのでどんどん外部記憶装置においていく。\n\n次は外部記憶装置に出したときにその次のアクションを考えるのをAIにやらせたい。",
+      font-size: 15,
+      font-family: "Menlo",
+      line-height: 1.5
+    }
+  }
+
+  append = frame {
+    width: 100%,
+    height: 56px,
+    layout: {
+      stack: {justify-content: .center, align-items: .center, item-gap: 4px}
+    },
+    children: [glyph, label],
+
+    glyph = asset {
+      width: 18px,
+      height: 18px,
+      fill: ui.palette.muted,
+      contents: plus
+    }
+
+    label = text {
+      fill: ui.palette.muted,
+      contents: "かけらを追加",
+      font-size: 14
+    }
+  }
+}

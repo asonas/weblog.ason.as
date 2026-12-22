@@ -1,0 +1,494 @@
+import "frontend/authoring/elyx/PublicScreens.tsx" as pages
+import "docs/デザイン/素材/constellation.svg" as sky
+import "docs/デザイン/素材/cover1.jpg" as wall
+import "docs/デザイン/素材/cover2.jpg" as current
+import "docs/デザイン/素材/cover7.jpg" as city
+import "docs/デザイン/素材/cover10.jpg" as desk
+
+export selected = frame {
+  doc: "現状｜点を選ぶと、グラフの上に記事のプレビューが重なります。",
+  meta: {code: "frontend/authoring/UniverseGraph.tsx#UniverseGraph"},
+  left: 0px,
+  top: 0px,
+  width: 1440px,
+  layout: {stack: {direction: .column}},
+  fill: .white,
+  children: graph,
+
+  graph = frame : pages.Universe {
+    props: {selected: .true},
+    width: 1440px
+  }
+}
+
+export discovery = frame {
+  doc: "改善案｜選択中の記事をグラフの右に固定。写真と抜粋に加え、どの話題や日付でつながっているかを示します。",
+  left: 1800px,
+  top: 0px,
+  width: 1440px,
+  layout: {stack: {direction: .column, item-gap: 32px}},
+  fill: .white,
+  padding: [56px, 120px, 72px],
+  children: [heading, columns],
+
+  heading = frame {
+    width: 100%,
+    layout: {stack: {justify-content: .space-between, align-items: .center}},
+    children: [caption, filters],
+
+    caption = frame {
+      layout: {stack: {direction: .column, item-gap: 9px}},
+      children: [title, hint],
+
+      title = text {
+        fill: rgb(7.8431%, 9.8039%, 13.3333%),
+        contents: "この記事のつながり",
+        font-size: 30,
+        font-style: "Bold"
+      }
+
+      hint = text {
+        fill: rgb(35.6863%, 39.2157%, 44.3137%),
+        contents: "写真を選ぶと記事の一部を読めます。話題や日付からもたどれます。",
+        font-size: 15
+      }
+    }
+
+    filters = frame {
+      layout: {stack: {align-items: .center, item-gap: 30px}},
+      border: {color: rgb(87.451%, 89.4118%, 91.7647%), sides: .bottom},
+      children: [all, topic, time],
+
+      all = frame {
+        layout: {stack: {}},
+        border: {
+          color: rgb(9.0196%, 26.6667%, 83.5294%),
+          width: 2px,
+          sides: .bottom
+        },
+        padding: [14px, 3px],
+        children: label,
+
+        label = text {
+          fill: rgb(9.0196%, 26.6667%, 83.5294%),
+          contents: "すべて",
+          font-size: 16,
+          font-style: "Bold"
+        }
+      }
+
+      topic = text {
+        fill: rgb(31.3726%, 35.2941%, 40%),
+        contents: "話題で探す",
+        font-size: 16
+      }
+
+      time = text {
+        fill: rgb(31.3726%, 35.2941%, 40%),
+        contents: "日付で探す",
+        font-size: 16
+      }
+    }
+  }
+
+  columns = frame {
+    layout: {stack: {item-gap: 44px}},
+    children: [visual, preview],
+
+    visual = frame {
+      layout: {stack: {direction: .column, item-gap: 20px}},
+      children: [map, key],
+
+      map = frame {
+        width: 760px,
+        height: 520px,
+        fill: [rgb(97.2549%, 98.0392%, 99.2157%), {image: {ref: sky}}],
+        children: [
+          center,
+          centerDate,
+          active,
+          chosen,
+          exhibition,
+          exhibitionName,
+          site,
+          siteName,
+          gtd,
+          task,
+          friday,
+          weekday,
+          month,
+          december,
+          eleven,
+          elevenDate,
+          four,
+          fourDate
+        ],
+
+        center = shape {
+          left: 326px,
+          top: 202px,
+          width: 88px,
+          height: 88px,
+          fill: {image: {ref: current}},
+          border: {color: .white, width: 4px, position: .outside},
+          type: .ellipse
+        }
+
+        centerDate = frame {
+          left: 312px,
+          top: 299px,
+          width: 116px,
+          layout: {stack: {justify-content: .center}},
+          fill: rgb(9.0196%, 12.1569%, 18.4314%),
+          corner-radius: 5px,
+          padding: 6px,
+          children: date,
+
+          date = text {
+            fill: .white,
+            contents: "2026-12-18",
+            font-size: 15,
+            font-style: "Bold"
+          }
+        }
+
+        active = shape {
+          left: 72px,
+          top: 232px,
+          width: 82px,
+          height: 82px,
+          fill: {image: {ref: wall}},
+          border: [
+            {color: .white, width: 4px},
+            {
+              color: rgb(9.0196%, 26.6667%, 83.5294%),
+              width: 3px,
+              position: .outside
+            }
+          ],
+          type: .ellipse
+        }
+
+        chosen = text {
+          left: 52px,
+          top: 325px,
+          width: 122px,
+          fill: rgb(9.0196%, 26.6667%, 83.5294%),
+          contents: "2026-12-19",
+          font-size: 16,
+          font-style: "Bold",
+          align: .center
+        }
+
+        exhibition = shape {
+          left: 199px,
+          top: 137px,
+          width: 22px,
+          height: 22px,
+          fill: rgb(0%, 46.6667%, 41.5686%),
+          border: {color: .white, width: 3px, position: .outside},
+          type: .ellipse
+        }
+
+        exhibitionName = text {
+          left: 88px,
+          top: 81px,
+          width: 244px,
+          fill: rgb(0%, 40%, 36.0784%),
+          contents: "KOJIMA PRODUCTIONS\n10周年記念展",
+          font-size: 15,
+          font-style: "Bold",
+          line-height: 1.4,
+          align: .center
+        }
+
+        site = shape {
+          left: 338px,
+          top: 56px,
+          width: 12px,
+          height: 12px,
+          fill: rgb(0%, 46.6667%, 41.5686%),
+          type: .ellipse
+        }
+
+        siteName = text {
+          left: 361px,
+          top: 52px,
+          fill: rgb(0%, 40%, 36.0784%),
+          contents: "展示会公式サイト ↗",
+          font-size: 14
+        }
+
+        gtd = shape {
+          left: 211px,
+          top: 380px,
+          width: 18px,
+          height: 18px,
+          fill: rgb(0%, 46.6667%, 41.5686%),
+          border: {color: .white, width: 3px, position: .outside},
+          type: .ellipse
+        }
+
+        task = text {
+          left: 205px,
+          top: 412px,
+          fill: rgb(0%, 40%, 36.0784%),
+          contents: "GTD",
+          font-size: 15,
+          font-style: "Bold"
+        }
+
+        friday = shape {
+          left: 530px,
+          top: 162px,
+          width: 20px,
+          height: 20px,
+          fill: rgb(67.451%, 47.451%, 20%),
+          border: {color: .white, width: 3px, position: .outside},
+          type: .ellipse
+        }
+
+        weekday = text {
+          left: 476px,
+          top: 188px,
+          fill: rgb(51.7647%, 34.902%, 11.3725%),
+          contents: "金曜日",
+          font-size: 15,
+          font-style: "Bold"
+        }
+
+        month = shape {
+          left: 542px,
+          top: 350px,
+          width: 20px,
+          height: 20px,
+          fill: rgb(67.451%, 47.451%, 20%),
+          border: {color: .white, width: 3px, position: .outside},
+          type: .ellipse
+        }
+
+        december = text {
+          left: 406px,
+          top: 405px,
+          width: 112px,
+          fill: rgb(51.7647%, 34.902%, 11.3725%),
+          contents: "2026年12月",
+          font-size: 15,
+          font-style: "Bold",
+          align: .center
+        }
+
+        eleven = shape {
+          left: 604px,
+          top: 58px,
+          width: 52px,
+          height: 52px,
+          fill: {image: {ref: city}},
+          border: {color: .white, width: 3px, position: .outside},
+          type: .ellipse
+        }
+
+        elevenDate = text {
+          left: 575px,
+          top: 118px,
+          width: 110px,
+          fill: rgb(16.0784%, 20.3922%, 26.6667%),
+          contents: "2026-12-11",
+          font-size: 14,
+          align: .center
+        }
+
+        four = shape {
+          left: 650px,
+          top: 236px,
+          width: 50px,
+          height: 50px,
+          fill: {image: {ref: desk}},
+          border: {color: .white, width: 3px, position: .outside},
+          type: .ellipse
+        }
+
+        fourDate = text {
+          left: 620px,
+          top: 295px,
+          width: 110px,
+          fill: rgb(16.0784%, 20.3922%, 26.6667%),
+          contents: "2026-12-04",
+          font-size: 14,
+          align: .center
+        }
+      }
+
+      key = frame {
+        width: 100%,
+        layout: {stack: {align-items: .center, item-gap: 12px}},
+        children: [green, topics, gold, dates, blue, selection, more],
+
+        green = shape {
+          width: 10px,
+          height: 10px,
+          fill: rgb(0%, 46.6667%, 41.5686%),
+          type: .ellipse
+        }
+
+        topics = text {
+          width: 98px,
+          fill: rgb(31.3726%, 35.2941%, 40%),
+          contents: "共通の話題",
+          font-size: 14
+        }
+
+        gold = shape {
+          width: 10px,
+          height: 10px,
+          fill: rgb(67.451%, 47.451%, 20%),
+          type: .ellipse
+        }
+
+        dates = text {
+          width: 98px,
+          fill: rgb(31.3726%, 35.2941%, 40%),
+          contents: "日付・曜日",
+          font-size: 14
+        }
+
+        blue = shape {
+          width: 13px,
+          height: 13px,
+          border: {color: rgb(9.0196%, 26.6667%, 83.5294%), width: 2px},
+          type: .ellipse
+        }
+
+        selection = text {
+          width: 295px,
+          fill: rgb(31.3726%, 35.2941%, 40%),
+          contents: "選択中の記事",
+          font-size: 14
+        }
+
+        more = text {
+          fill: rgb(9.0196%, 26.6667%, 83.5294%),
+          contents: "さらに表示  ＋",
+          font-size: 15
+        }
+      }
+    }
+
+    preview = frame {
+      width: 396px,
+      layout: {stack: {direction: .column, item-gap: 16px}},
+      children: [photo, info, excerpt, open, others],
+
+      photo = frame {
+        width: 396px,
+        height: 178px,
+        fill: {image: {ref: wall}}
+      }
+
+      info = frame {
+        layout: {stack: {direction: .column, item-gap: 7px}},
+        children: [reason, date],
+
+        reason = text {
+          fill: rgb(0%, 40%, 36.0784%),
+          contents: "同じ話題  /  KOJIMA PRODUCTIONS 10周年記念展",
+          font-size: 13,
+          font-style: "Medium"
+        }
+
+        date = text {
+          fill: rgb(7.451%, 10.5882%, 15.2941%),
+          contents: "2026年12月19日（土）",
+          font-size: 23,
+          font-style: "Bold"
+        }
+      }
+
+      excerpt = text {
+        width: 100%,
+        fill: rgb(20%, 23.1373%, 28.2353%),
+        contents: "展示の出口あたりにあったメッセージボード。グッとくるものがある。",
+        font-size: 16,
+        line-height: 1.65
+      }
+
+      open = text {
+        fill: rgb(9.0196%, 26.6667%, 83.5294%),
+        contents: "この記事を読む  →",
+        font-size: 16,
+        font-style: "Bold"
+      }
+
+      others = frame {
+        width: 100%,
+        layout: {stack: {direction: .column, item-gap: 14px}},
+        border: {color: rgb(87.8431%, 89.8039%, 92.1569%), sides: .top},
+        padding-top: 16px,
+        children: [title, first, second],
+
+        title = text {
+          fill: rgb(9.0196%, 12.1569%, 18.4314%),
+          contents: "同じ金曜日の日記",
+          font-size: 15,
+          font-style: "Bold"
+        }
+
+        first = frame {
+          layout: {stack: {align-items: .center, item-gap: 14px}},
+          children: [thumb, copy],
+
+          thumb = frame {
+            width: 72px,
+            height: 51px,
+            fill: {image: {ref: city}}
+          }
+
+          copy = frame {
+            layout: {stack: {direction: .column, item-gap: 4px}},
+            children: [day, line],
+
+            day = text {
+              fill: rgb(35.6863%, 39.2157%, 44.3137%),
+              contents: "2026-12-11",
+              font-size: 14
+            }
+
+            line = text {
+              fill: rgb(8.2353%, 11.7647%, 16.4706%),
+              contents: "Persona Identities のプロダクトの話",
+              font-size: 15
+            }
+          }
+        }
+
+        second = frame {
+          layout: {stack: {align-items: .center, item-gap: 14px}},
+          children: [thumb, copy],
+
+          thumb = frame {
+            width: 72px,
+            height: 51px,
+            fill: {image: {ref: desk}}
+          }
+
+          copy = frame {
+            layout: {stack: {direction: .column, item-gap: 4px}},
+            children: [day, line],
+
+            day = text {
+              fill: rgb(35.6863%, 39.2157%, 44.3137%),
+              contents: "2026-12-04",
+              font-size: 14
+            }
+
+            line = text {
+              fill: rgb(8.2353%, 11.7647%, 16.4706%),
+              contents: "今日もオフィスに行ってきた。",
+              font-size: 15
+            }
+          }
+        }
+      }
+    }
+  }
+}
