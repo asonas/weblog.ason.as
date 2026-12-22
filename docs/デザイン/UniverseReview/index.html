@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>リンクをたどる</title>
+<style>
+*{box-sizing:border-box}body{background:#f7f9fd;color:#141922;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif;margin:0;line-height:1.65}main{max-width:1344px;margin:auto;padding:2.75rem 4vw 4rem}header{padding-block-end:1.5rem;border-bottom:1px solid #d2dae6}header p{color:#006d62;font-size:.875rem;font-weight:700;margin:0 0 .5rem;letter-spacing:.05em}h1{font-size:clamp(2rem,4vw,3rem);line-height:1.3;letter-spacing:-.025em;margin:0 0 .65rem}header div{font-size:1.05rem}section{margin-top:2.5rem}h2{display:flex;gap:1rem;flex-wrap:wrap;align-items:baseline;font-size:1.25rem;margin:0 0 1rem}small{font-size:.85rem;font-weight:500;color:#586373}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2rem 1.6rem}.mobile{grid-template-columns:390fr 390fr 390fr 320fr;gap:1rem}.states{grid-template-columns:repeat(3,minmax(0,1fr))}figure{margin:0;min-width:0}figure a{display:block;border:1px solid #dfe4ec;background:white}figure a:hover,figure a:focus-visible{outline:2px solid #1744d5;outline-offset:3px}img{display:block;width:100%;height:auto}figcaption{display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:.75rem;margin-block-start:.625rem}figcaption b{color:#1744d5;font-size:.875rem;font-variant-numeric:tabular-nums;grid-row:1/3}figcaption span{font-size:.875rem;color:#465364}figcaption strong{font-size:1rem}.actions a{display:grid;place-items:center;padding:1.25rem;min-height:18rem}.actions img{max-width:397px}footer{margin-top:2rem;font-size:.875rem;color:#586373}footer a{color:#1744d5}
+@media(max-width:760px){main{padding:1.5rem 5vw}.grid{grid-template-columns:1fr}.mobile{grid-template-columns:1fr 1fr}.mobile figure:last-child img{width:82.05%;margin:auto}figcaption span{grid-column:1/-1}.actions a{min-height:0}h2{gap:.25rem .75rem}}
+@media(max-width:450px){.mobile{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header><p>weblog.ason.as　/　ユニバース　　2026.12.22</p>
+<h1>リンクをたどる</h1>
+<div>いま読んでいる記事がどこへリンクし、どの記事からリンクされているか。矢印はリンク先に向かいます。</div></header>
+<section><h2>PC<small>1440 × 960</small></h2>
+<div class="grid desktop">
+<figure><a href="images/01-desktop-map.png"><img src="images/01-desktop-map.png" width="1440" height="960" alt="すべて"></a>
+<figcaption><b>01</b><strong>すべて</strong><span>10月1日と9月23日の記事から「猫」へ向かう2本のリンク。</span></figcaption></figure>
+<figure><a href="images/02-desktop-links.png"><img src="images/02-desktop-links.png" width="1440" height="960" alt="本文のリンク先"></a>
+<figcaption><b>02</b><strong>本文のリンク先</strong><span>「猫」を選ぶ。青い線がこの記事からのリンクを示す。</span></figcaption></figure>
+<figure><a href="images/03-desktop-tag.png"><img src="images/03-desktop-tag.png" width="1440" height="960" alt="日付のタグ"></a>
+<figcaption><b>03</b><strong>日付のタグ</strong><span>「202610」を選択。図の位置とタグの表記を保つ。</span></figcaption></figure>
+<figure><a href="images/04-desktop-list.png"><img src="images/04-desktop-list.png" width="1440" height="960" alt="続きを一覧で見る"></a>
+<figcaption><b>04</b><strong>続きを一覧で見る</strong><span>同じタグを保ち、該当件数と記事をまとめて表示。</span></figcaption></figure>
+<figure><a href="images/05-desktop-web.png"><img src="images/05-desktop-web.png" width="1440" height="960" alt="外部へのリンク"></a>
+<figcaption><b>05</b><strong>外部へのリンク</strong><span>個人サイトから jnbk.app の記事へ。</span></figcaption></figure>
+<figure><a href="images/06-desktop-incoming.png"><img src="images/06-desktop-incoming.png" width="1440" height="960" alt="この記事へのリンク元"></a>
+<figcaption><b>06</b><strong>この記事へのリンク元</strong><span>別の記事から、今読んでいる記事へ。</span></figcaption></figure>
+</div></section>
+<section><h2>スマートフォン<small>390 × 844 と 320 × 844</small></h2>
+<div class="grid mobile">
+<figure><a href="images/07-mobile-map.png"><img src="images/07-mobile-map.png" width="390" height="844" alt="リンク先"></a>
+<figcaption><b>07</b><strong>リンク先</strong><span>図の下に、選んだ記事の抜粋。</span></figcaption></figure>
+<figure><a href="images/08-mobile-date.png"><img src="images/08-mobile-date.png" width="390" height="844" alt="日付"></a>
+<figcaption><b>08</b><strong>日付</strong><span>図の下で曜日やタグを選ぶ。</span></figcaption></figure>
+<figure><a href="images/09-mobile-list.png"><img src="images/09-mobile-list.png" width="390" height="844" alt="一覧"></a>
+<figcaption><b>09</b><strong>一覧</strong><span>関係図と同じ条件で読む。</span></figcaption></figure>
+<figure><a href="images/10-small-list.png"><img src="images/10-small-list.png" width="320" height="844" alt="幅320px"></a>
+<figcaption><b>10</b><strong>幅320px</strong><span>最初に一覧を開く。</span></figcaption></figure>
+</div></section>
+<section><h2>点の操作<small>押した状態、選択、フォーカス</small></h2>
+<div class="grid states">
+<figure><a href="images/11-pressed.png"><img src="images/11-pressed.png" width="314" height="134" alt="押している間"></a>
+<figcaption><b>11</b><strong>押している間</strong><span>丸のまわりだけ色が変わる。</span></figcaption></figure>
+<figure><a href="images/12-selected.png"><img src="images/12-selected.png" width="314" height="134" alt="選択中"></a>
+<figcaption><b>12</b><strong>選択中</strong><span>青い輪と経路で選択を示す。</span></figcaption></figure>
+<figure><a href="images/13-focused.png"><img src="images/13-focused.png" width="314" height="134" alt="キーボードフォーカス"></a>
+<figcaption><b>13</b><strong>キーボードフォーカス</strong><span>外側の輪が操作対象を示す。</span></figcaption></figure>
+</div></section>
+<section><h2>カードのホバー<small>カード全体をクリック可能</small></h2>
+<div class="grid actions">
+<figure><a href="images/14-hover-link.png"><img src="images/14-hover-link.png" width="397" height="133" alt="リンク先のカード"></a>
+<figcaption><b>14</b><strong>リンク先のカード</strong><span>「関連する記事を見る」だけに下線。</span></figcaption></figure>
+<figure><a href="images/15-hover-article.png"><img src="images/15-hover-article.png" width="397" height="248" alt="記事のカード"></a>
+<figcaption><b>15</b><strong>記事のカード</strong><span>「この記事を読む」だけに下線。</span></figcaption></figure>
+</div></section>
+<footer>画像をクリックすると原寸で開きます。　<a href="README.md">設計の意図と確認項目</a>　<a href="Elyx.md">Elyxへの依頼文</a></footer>
+</main>
+</body>
+</html>
