@@ -25,6 +25,44 @@ const layout = `
 .elyx-preview .draft-admin-table,.elyx-preview .draft-admin-table thead,.elyx-preview .draft-admin-table tbody {display:block;width:100%}
 .elyx-preview .draft-admin-table tr {display:grid;grid-template-columns:1fr 48px 144px 208px 128px 160px 160px 48px;width:100%;border-bottom:1px solid var(--separator)}
 .elyx-preview .draft-admin-table tr>* {display:block;min-width:0}
+/* Mirror draftAdministration.css in the preview's grid-based table. */
+@media (56rem < width <= 70rem) {
+  .elyx-preview .draft-admin.screen {padding-left:192px}
+  .elyx-preview .draft-admin.screen .draft-navigation {width:192px}
+}
+@media (max-width:56rem) {
+  .elyx-preview .draft-admin.screen {padding-left:0;height:auto}
+  .elyx-preview .draft-admin.screen .draft-navigation {position:static;width:100%;height:auto}
+}
+@container (58rem <= width < 69rem) {
+  .elyx-preview .draft-admin-table tr {grid-template-columns:1fr 48px 130px 190px 105px 120px 120px 48px}
+}
+/* Render the labels explicitly: the canvas does not paint attr(data-label). */
+.elyx-preview .draft-admin-table .cell-label {display:none}
+.elyx-preview .draft-admin-table [data-label]::before {content:none}
+@media (max-width:42rem) {
+  .elyx-preview .draft-admin-tools {flex-direction:column;align-items:stretch}
+  .elyx-preview .draft-admin-tools > button {align-self:flex-end}
+}
+@container (width < 58rem) {
+  .elyx-preview .draft-admin-table .cell-label {display:block;min-width:60px;color:var(--muted-ink);font-family:var(--authoring-font-ui);font-size:12px}
+
+  .elyx-preview .draft-admin-table thead {display:none}
+  .elyx-preview .draft-admin-table tr>[data-label] {display:flex}
+  .elyx-preview .draft-admin-table tr {grid-template-columns:1fr 44px 44px}
+  .elyx-preview .draft-admin-date time {font-size:12px;line-height:1.5}
+}
+@container (width < 45rem) {
+  .elyx-preview .draft-admin-table .cell-label {min-width:152px}
+}
+@container (45rem <= width < 58rem) {
+  .elyx-preview .draft-admin-table tbody tr {grid-template-columns:1fr 272px 192px 44px 44px}
+  .elyx-preview .draft-admin-status-cell {grid-area:1/2}
+  .elyx-preview .draft-admin-publication-cell {grid-area:2/2}
+  .elyx-preview .draft-admin-mentions {grid-area:3/2}
+  .elyx-preview .draft-admin-date {grid-area:1/3}
+  .elyx-preview .draft-admin-date + .draft-admin-date {grid-area:2/3}
+}
 .elyx-preview .draft-editor .site-header {position:relative;color:var(--ink);background:white}
 .elyx-preview .draft-editor .header-nav {display:flex;align-items:center;justify-content:space-between}
 .elyx-preview .draft-editor .site-search {width:48%}
@@ -37,9 +75,10 @@ const layout = `
 .elyx-preview .diary-example .article-reading-header--covered:after {background:linear-gradient(transparent,rgba(0,0,0,.85))}
 .elyx-preview .diary-example .article-reading-header--covered h1 {position:absolute;left:0;bottom:0;width:100%;font-size:50px;padding:40px 40px 30px;line-height:1.2;font-weight:400;letter-spacing:normal}
 `;
-function DateCell({ index }: { index: number }) {
+function DateCell({ index, label }: { index: number; label: string }) {
   return (
-    <td className="draft-admin-date">
+    <td className="draft-admin-date" data-label={label}>
+      <span className="cell-label">{label}</span>
       <time>
         <span>
           {index === 0 ? "2026/12/22" : rows[index].title.replaceAll("-", "/")}
@@ -129,7 +168,11 @@ export function Articles({ diaryTitle = "" }: { diaryTitle?: string }) {
                       busy={false}
                     />
                   </td>
-                  <td className="draft-admin-status-cell">
+                  <td
+                    className="draft-admin-status-cell"
+                    data-label="ステータス"
+                  >
+                    <span className="cell-label">ステータス</span>
                     <div className="draft-admin-row-status">
                       <span className="draft-admin-state" data-state={state}>
                         {i === 0
@@ -147,14 +190,28 @@ export function Articles({ diaryTitle = "" }: { diaryTitle?: string }) {
                       </span>
                     </div>
                   </td>
-                  <td className="draft-admin-publication-cell">—</td>
-                  <td className="draft-admin-mentions">{i === 4 ? 2 : 0}</td>
+                  <td
+                    className="draft-admin-publication-cell"
+                    data-label="公開処理"
+                  >
+                    <span className="cell-label">公開処理</span>—
+                  </td>
+                  <td
+                    className="draft-admin-mentions"
+                    data-label="Webmention（承認済み）"
+                  >
+                    <span className="cell-label">Webmention（承認済み）</span>
+                    {i === 4 ? 2 : 0}
+                  </td>
                   {i === 0 ? (
-                    <td className="draft-admin-date">未公開</td>
+                    <td className="draft-admin-date" data-label="投稿日">
+                      <span className="cell-label">投稿日</span>
+                      未公開
+                    </td>
                   ) : (
-                    <DateCell index={i} />
+                    <DateCell index={i} label="投稿日" />
                   )}
-                  <DateCell index={i === 3 ? 1 : i} />
+                  <DateCell index={i === 3 ? 1 : i} label="最終更新日" />
                   <td className="draft-admin-open">
                     {i > 0 && (
                       <a className="draft-admin-icon" href={`/${page.route}`}>

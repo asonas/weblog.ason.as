@@ -1,32 +1,42 @@
 import "docs/デザイン/トークン/Authoring.elyx" as ui
 import "docs/デザイン/素材/authoring/calendar.svg" as calendar
 import "docs/デザイン/素材/authoring/plus.svg" as plus
-import "docs/デザイン/素材/authoring/check.svg" as tick
 import "docs/デザイン/素材/authoring/close.svg" as cross
 import "docs/デザイン/素材/authoring/edit.svg" as pencil
 
 @variants(editing, named)
 export dateOnly = frame {
+  doc: "日付と任意の表題\n＋で右隣の入力欄にフォーカス。タグ欄は通常時に枠線を出しません。",
   left: 0px,
   top: 0px,
-  width: 560px,
-  layout: {stack: {direction: .column}},
+  width: 892px,
+  layout: {
+    grid: {columns: [1fr, 286px], column-gap: 16px, align-items: .center}
+  },
   fill: ui.palette.paper,
-  children: [row, form, title],
+  children: [row, tags],
 
   row = frame {
+    meta: {code: "frontend/authoring/DraftDiaryTitle.tsx#DraftDiaryTitle"},
     width: 100%,
     min-height: ui.size.touch,
-    layout: {stack: {align-items: .center, item-gap: 24px, wrap: .true}},
-    children: [stamp, discard, action],
+    layout: {
+      grid: {
+        columns: [.auto, 1fr],
+        rows: 44px,
+        column-gap: 16px,
+        align-items: .center
+      }
+    },
+    children: [stamp, action, form],
 
     stamp = frame {
       layout: {stack: {align-items: .center, item-gap: 10px}},
       children: [mark, date],
 
       mark = asset {
-        width: 22px,
-        height: 22px,
+        width: 20px,
+        height: 20px,
         fill: ui.palette.active,
         contents: calendar
       }
@@ -34,9 +44,8 @@ export dateOnly = frame {
       date = text {
         fill: ui.palette.ink,
         contents: "2026-12-18",
-        font-size: 21,
-        font-family: "Menlo",
-        letter-spacing: -3%
+        font-size: 22,
+        font-family: "Menlo"
       }
     }
 
@@ -44,6 +53,7 @@ export dateOnly = frame {
       min-width: ui.size.touch,
       min-height: ui.size.touch,
       layout: {stack: {align-items: .center, item-gap: 6px}},
+      padding: [0px, 8px],
       children: [mark, label],
 
       mark = asset {
@@ -63,41 +73,45 @@ export dateOnly = frame {
   }
 
   form = frame {
+    left: 0px,
+    top: 0px,
     width: 100%,
     display: .none,
     layout: {stack: {direction: .column, item-gap: 8px}},
-    padding: [4px, 0px, 8px],
+    padding: 0px,
     children: field,
 
     field = frame {
       meta: {label: "日記のタイトル（任意）"},
       width: 100%,
-      min-height: 52px,
+      height: 44px,
+      min-height: 44px,
       layout: {grid: {columns: [1fr, 44px], align-items: .center}},
       border: {color: ui.palette.focus, width: 2px},
       corner-radius: ui.size.radius,
-      padding: [4px, 4px, 4px, 14px],
+      padding: [0px, 0px, 0px, 12px],
       children: [value, clear],
 
       value = text {
         width: 100%,
+        height: 26px,
         fill: ui.palette.ink,
         contents: "寄り道と、開きすぎたタブ",
-        font-size: 22,
+        font-size: 18,
         font-style: "Regular",
         line-height: 1.4
       }
 
       clear = frame {
-        meta: {label: "タイトル欄を空にする"},
+        meta: {label: "日記のタイトルをクリア"},
         width: ui.size.touch,
         height: ui.size.touch,
         layout: {stack: {justify-content: .center, align-items: .center}},
         children: mark,
 
         mark = asset {
-          width: 20px,
-          height: 20px,
+          width: 18px,
+          height: 18px,
           fill: ui.palette.muted,
           contents: cross
         }
@@ -105,96 +119,169 @@ export dateOnly = frame {
     }
   }
 
-  title = text {
+  tags = frame {
+    meta: {
+      code: "frontend/authoring/PieceControls.tsx#DraftTagInput",
+      label: "タグを編集"
+    },
     width: 100%,
-    display: .none,
-    fill: ui.palette.ink,
-    contents: "寄り道と、開きすぎたタブ",
-    font-size: 26,
-    font-style: "Regular",
-    line-height: 1.3,
-    letter-spacing: -1.2%
-  }
+    height: 44px,
+    layout: {stack: {align-items: .center, item-gap: 4px}},
+    children: [summary, input],
 
-  discard = frame {
-    min-width: ui.size.touch,
-    min-height: ui.size.touch,
-    display: .none,
-    layout: {stack: {align-items: .center}},
-    children: cancelLabel,
+    summary = frame {
+      layout: {stack: {align-items: .center, item-gap: 4px}},
+      children: [weekday, month, day, kind, edit],
 
-    cancelLabel = text {
-      fill: ui.palette.muted,
-      contents: "キャンセル",
-      font-size: 13
+      weekday = frame : chip {}
+
+      month = frame : chip {
+        label {
+          contents: "202612"
+        }
+      }
+
+      day = frame : chip {
+        label {
+          contents: "1218"
+        }
+      }
+
+      kind = frame : chip {
+        label {
+          contents: "日記"
+        }
+      }
+
+      edit = frame {
+        layout: {stack: {}},
+        padding-left: 4px,
+        children: mark,
+
+        mark = asset {
+          width: 16px,
+          height: 16px,
+          fill: ui.palette.muted,
+          contents: pencil
+        }
+      }
+    }
+
+    input = frame {
+      width: 100%,
+      height: 44px,
+      display: .none,
+      layout: {stack: {align-items: .center}},
+      border: {color: ui.palette.focus, width: 2px},
+      corner-radius: ui.size.radius,
+      padding: [0px, 12px],
+      children: value,
+
+      value = text {
+        fill: ui.palette.ink,
+        contents: "金曜日, 202612, 1218, 日記",
+        font-size: 16
+      }
     }
   }
 }
 
 export editing = frame : dateOnly {
+  doc: "タイトルにフォーカス\n入力は本文と同様に自動保存。×で表題のみ削除し本文に戻ります。",
   left: 0px,
-  top: 112px,
+  top: 170px,
 
   row {
-    stamp {
-      mark {
-        width: 19px,
-        height: 19px
-      }
+    action {
+      display: .none
+    }
 
+    stamp {
       date {
         font-size: 16
       }
     }
 
-    action {
-      mark {
-        contents: tick
-      }
-
-      label {
-        contents: "完了"
-      }
-    }
-
-    discard {
+    form {
       display: .visible
     }
-  }
-
-  form {
-    display: .visible
   }
 }
 
 export named = frame : dateOnly {
+  doc: "保存後\n文字列を直接編集。フォーカスが外れても×は同じ位置に残ります。",
   left: 0px,
-  top: 336px,
+  top: 340px,
 
   row {
-    stamp {
-      mark {
-        width: 19px,
-        height: 19px
+    form {
+      field {
+        border[0].color: ui.palette.driftwood,
+        border[0].width: 1
       }
 
+      display: .visible
+    }
+
+    action {
+      display: .none
+    }
+
+    stamp {
       date {
         font-size: 16
       }
     }
+  }
+}
 
-    action {
-      mark {
-        contents: pencil
-      }
+export chip = frame {
+  left: 0px,
+  top: 1020px,
+  height: 24px,
+  layout: {stack: {align-items: .center}},
+  fill: ui.palette.quiet,
+  corner-radius: ui.size.radius,
+  padding: [0px, 6px],
+  children: label,
 
-      label {
-        contents: "タイトルを編集"
-      }
+  label = text {
+    fill: ui.palette.ink,
+    contents: "金曜日",
+    font-size: 14
+  }
+}
+
+export tagFocus = frame : named {
+  doc: "タグにフォーカス\nカンマまたは読点で区切り、フォーカスが外れたら変更を反映。",
+  left: 0px,
+  top: 510px,
+
+  tags {
+    summary {
+      display: .none
+    }
+
+    input {
+      display: .visible
     }
   }
+}
 
-  title {
-    display: .visible
-  }
+export folded = frame : named {
+  doc: "幅に余裕がない場合\nタイトルは日付の右側に保ち、タグ欄全体を次の行に移します。",
+  left: 0px,
+  top: 690px,
+  width: 511px,
+  layout.grid.align-content: .start,
+  layout.grid.align-items: .start,
+  layout.grid.column-gap: 0,
+  layout.grid.columns: 1fr,
+  layout.grid.flow: .row,
+  layout.grid.include-borders: .false,
+  layout.grid.justify-content: .start,
+  layout.grid.reverse-overlap: .false,
+  layout.grid.row-gap: 8px,
+  layout.grid.rows: [44px, 44px],
+  layout.stack.wrap: .false
 }

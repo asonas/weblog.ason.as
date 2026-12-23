@@ -1,10 +1,10 @@
-import "docs/デザイン/画面/ArticleDetail.elyx" as publicPage
 import "docs/デザイン/画面/DraftEditor.elyx" as draft
 import "frontend/authoring/elyx/AuthoringScreens.tsx" as pages
+import "docs/デザイン/画面/ArticleDetail.elyx" as publicPage
 
 @variants(titled)
 export articles = frame {
-  doc: "現状｜記事の管理\n日記は「記事タイトル」に日付、下に /日付 が並びます。",
+  doc: "記事の管理｜日付だけの日記\nタイトルから編集。右端の公開リンクは公開中の版を開きます。",
   meta: {code: "frontend/authoring/DraftAdministration.tsx#DraftAdministration"},
   left: 0px,
   top: 0px,
@@ -22,16 +22,49 @@ export articles = frame {
 }
 
 export titled = frame : articles {
-  doc: "改善案｜12月18日の日記にタイトルを追加\nタイトルがあれば編集リンクに使い、直下に日付のURLを残します。検索はタイトルでも日付でも。公開前の変更なので、右端から開く公開ページはまだ日付だけです。",
+  doc: "表題あり｜一覧幅1168px\nタイトルは編集リンク、下には日付URL。未公開の変更は公開版に反映されません。",
   left: 1800px,
   top: 0px,
 
   ledger {
-    connections[2].target: draft.editor,
     connections[0].target: draft.titled,
-    connections[2].label: "通常の記事を編集",
-    connections[1].label: "公開中の12月18日を開く",
+    connections[2].target: draft.editor,
     connections[0].label: "12月18日の日記を編集",
+    connections[1].label: "公開中の12月18日を開く",
+    connections[2].label: "通常の記事を編集",
     props: {diaryTitle: "寄り道と、開きすぎたタブ"}
+  }
+}
+
+export table = frame : titled {
+  doc: "一覧幅1018px｜通常の表\n928px以上。サイドバーと左右の余白を引いた幅で判断し、列見出しを共有します。",
+  left: 0px,
+  top: 1370px,
+  width: 1290px,
+
+  ledger {
+    width: 100%
+  }
+}
+
+export grouped = frame : titled {
+  doc: "一覧幅800px｜横並び\n720〜927px。記事名とURL、状態と公開処理とWebmention、日時をまとめ、操作は右端に残します。",
+  left: 1650px,
+  top: 1370px,
+  width: 1024px,
+
+  ledger {
+    width: 100%
+  }
+}
+
+export stacked = frame : titled {
+  doc: "一覧幅358px｜縦積み\n720px未満。タイトルの右に操作を置き、各項目にラベルを添えます。ナビは画面上部に移動。",
+  left: 3040px,
+  top: 1370px,
+  width: 390px,
+
+  ledger {
+    width: 100%
   }
 }

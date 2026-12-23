@@ -23,7 +23,7 @@ export editor = frame {
 
 @variants(editing, titled, empty)
 export diary = frame {
-  doc: "01　日付が既定のタイトル",
+  doc: "日付のみ｜本文から書く\nタイトルは任意。タグは鉛筆またはラベルを押して編集します。",
   left: 3600px,
   top: 0px,
   width: 1440px,
@@ -37,17 +37,19 @@ export diary = frame {
   }
 
   writing = frame {
-    left: ui.size.sidebar,
+    left: 224px,
     top: 0px,
     width: 1216px,
     height: 784px,
     layout: {grid: {columns: 1fr, rows: [.auto, 1fr]}},
     overflow: .clip,
-    children: [header, panes],
+    children: [header, diary.panes],
 
     header = frame {
       width: 100%,
-      layout: {grid: {columns: [1fr, .auto], column-gap: 48px}},
+      layout: {
+        grid: {columns: [1fr, .auto], column-gap: 12px, align-items: .center}
+      },
       fill: ui.palette.paper,
       border: {color: ui.palette.divider, sides: .bottom},
       padding: [16px, 24px],
@@ -55,6 +57,13 @@ export diary = frame {
 
       heading = frame : titles.dateOnly {
         width: 100%,
+
+        tags {
+          summary {
+            connections[0].target: tagsOnly,
+            connections[0].label: "タグ欄にフォーカス"
+          }
+        }
 
         row {
           action {
@@ -64,128 +73,137 @@ export diary = frame {
         }
       }
 
-      tools = frame : actions.tools {}
-    }
+      tools = frame : actions.tools {
+        layout.stack.item-gap: 10px,
 
-    panes = frame {
+        settings {
+          border[0].color: ui.palette.ink
+        }
+
+        publish {
+          padding-left: 16px,
+          padding-right: 16px
+        }
+      }
+    }
+  }
+
+  panes = frame {
+    width: 100%,
+    height: 100%,
+    layout: {grid: {columns: [544px, 8px, 1fr], rows: 1fr}},
+    overflow: .clip,
+    children: [source, handle, preview],
+
+    source = frame : manuscript.source {
       width: 100%,
       height: 100%,
-      layout: {grid: {columns: [544px, 8px, 1fr], rows: 1fr}},
-      overflow: .clip,
-      children: [source, handle, preview],
+      overflow: .scroll,
 
-      source = frame : manuscript.source {
+      second {
+        layout.stack.item-gap: 12px,
+        padding-top: 20px
+      }
+    }
+
+    handle = frame {
+      width: 100%,
+      height: 100%,
+      layout: {stack: {justify-content: .center, align-items: .center}},
+      fill: ui.palette.paper,
+      border: {color: ui.palette.divider, sides: [.left, .right]},
+      children: grip,
+
+      grip = shape {
+        width: 2px,
+        height: 36px,
+        fill: ui.palette.driftwood,
+        type: .rect,
+        corner-radius: 1px
+      }
+    }
+
+    preview = frame {
+      width: 100%,
+      height: 100%,
+      layout: {stack: {direction: .column}},
+      overflow: .scroll,
+      children: [label, page],
+
+      label = frame {
         width: 100%,
-        height: 100%,
-        overflow: .scroll,
+        height: 52px,
+        layout: {stack: {justify-content: .space-between, align-items: .center}},
+        fill: ui.palette.subtle,
+        border: {color: ui.palette.divider, sides: .bottom},
+        padding: [0px, 24px],
+        children: [name, address],
+
+        name = text {
+          fill: ui.palette.ink,
+          contents: "プレビュー",
+          font-size: 14
+        }
+
+        address = text {
+          fill: ui.palette.muted,
+          contents: "weblog.ason.as/2026-12-18",
+          font-size: 13,
+          font-family: "Menlo"
+        }
+      }
+
+      page = frame : article.reading {
+        width: 100%,
+
+        first {
+          photo {
+            height: 333px
+          }
+
+          padding-top: 32px,
+          padding-left: 36px,
+          padding-bottom: 32px,
+          padding-right: 36px
+        }
+
+        hero {
+          min-height: 252px,
+
+          title {
+            font-size: 36
+          }
+
+          line {
+            date {
+              font-size: 52
+            }
+          }
+
+          padding-top: 28px,
+          padding-left: 36px,
+          padding-bottom: 28px,
+          padding-right: 36px
+        }
+
+        discovery {
+          display: .none
+        }
+
+        nav {
+          display: .none
+        }
 
         second {
-          layout.stack.item-gap: 12px,
-          padding-top: 20px
-        }
-      }
-
-      handle = frame {
-        width: 100%,
-        height: 100%,
-        layout: {stack: {justify-content: .center, align-items: .center}},
-        fill: ui.palette.paper,
-        border: {color: ui.palette.divider, sides: [.left, .right]},
-        children: grip,
-
-        grip = shape {
-          width: 2px,
-          height: 36px,
-          fill: ui.palette.driftwood,
-          type: .rect,
-          corner-radius: 1px
-        }
-      }
-
-      preview = frame {
-        width: 100%,
-        height: 100%,
-        layout: {stack: {direction: .column}},
-        overflow: .scroll,
-        children: [label, page],
-
-        label = frame {
-          width: 100%,
-          height: 52px,
-          layout: {
-            stack: {justify-content: .space-between, align-items: .center}
-          },
-          fill: ui.palette.subtle,
-          border: {color: ui.palette.divider, sides: .bottom},
-          padding: [0px, 24px],
-          children: [name, address],
-
-          name = text {
-            fill: ui.palette.ink,
-            contents: "プレビュー",
-            font-size: 14
-          }
-
-          address = text {
-            fill: ui.palette.muted,
-            contents: "weblog.ason.as/2026-12-18",
-            font-size: 13,
-            font-family: "Menlo"
-          }
+          padding-top: 32px,
+          padding-left: 36px,
+          padding-right: 36px
         }
 
-        page = frame : article.reading {
-          width: 100%,
-
-          first {
-            photo {
-              height: 333px
-            }
-
-            padding-top: 32px,
-            padding-left: 36px,
-            padding-bottom: 32px,
-            padding-right: 36px
-          }
-
-          hero {
-            min-height: 252px,
-
-            title {
-              font-size: 36
-            }
-
-            line {
-              date {
-                font-size: 52
-              }
-            }
-
-            padding-top: 28px,
-            padding-left: 36px,
-            padding-bottom: 28px,
-            padding-right: 36px
-          }
-
-          discovery {
-            display: .none
-          }
-
-          nav {
-            display: .none
-          }
-
-          second {
-            padding-top: 32px,
-            padding-left: 36px,
-            padding-right: 36px
-          }
-
-          footer {
-            padding-left: 36px,
-            padding-bottom: 32px,
-            padding-right: 36px
-          }
+        footer {
+          padding-left: 36px,
+          padding-bottom: 32px,
+          padding-right: 36px
         }
       }
     }
@@ -193,7 +211,7 @@ export diary = frame {
 }
 
 export editing = frame : diary {
-  doc: "03　タイトルを入力",
+  doc: "入力中｜自動保存\n通常の入力はその都度プレビューへ反映。IME変換中は確定を待ちます。保存後もフォーカスを維持できます。",
   left: 1800px,
   top: 1180px,
 
@@ -202,7 +220,7 @@ export editing = frame : diary {
       preview {
         page {
           @with-variant(cover.named)
-          hero {
+          article.reading.hero {
             line {
               date {
                 font-size: 18
@@ -214,42 +232,36 @@ export editing = frame : diary {
     }
 
     header {
-      @with-variant(actions.pending)
-      tools {}
-
       @with-variant(titles.editing)
       heading {
-        form {
-          field {
-            clear {
-              connections[0].target: empty,
-              connections[0].label: "入力欄だけをクリア"
-            }
+        tags {
+          summary {
+            connections[0].target: tagsEditing,
+            connections[0].label: "表題を保ってタグを編集"
           }
         }
 
         row {
-          action {
-            connections[0].target: titled,
-            connections[0].label: "完了"
-          }
+          form {
+            field {
+              connections[0].target: titled,
 
-          discard {
-            connections[1].target: titled,
-            connections[0].target: diary,
-            connections[1].label: "編集前のタイトルに戻る",
-            connections[0].label: "追加をキャンセル"
+              clear {
+                connections[0].target: diary,
+                connections[0].label: "表題を削除して自動保存"
+              }
+
+              connections[0].label: "フォーカスを外す"
+            }
           }
         }
-
-        max-width: 620px
       }
     }
   }
 }
 
 export titled = frame : diary {
-  doc: "04　タイトルつきで保存",
+  doc: "保存済み｜その場で編集\n表題は常に入力欄。公開中の記事は「更新する」まで変わりません。",
   left: 3600px,
   top: 1180px,
 
@@ -258,7 +270,7 @@ export titled = frame : diary {
       preview {
         page {
           @with-variant(cover.named)
-          hero {
+          article.reading.hero {
             line {
               date {
                 font-size: 18
@@ -272,10 +284,24 @@ export titled = frame : diary {
     header {
       @with-variant(titles.named)
       heading {
+        tags {
+          summary {
+            connections[0].target: tagsEditing
+          }
+        }
+
         row {
-          action {
-            connections[0].target: editing,
-            connections[0].label: "タイトルを編集"
+          form {
+            field {
+              connections[0].target: editing,
+
+              clear {
+                connections[0].target: diary,
+                connections[0].label: "表題を削除して自動保存"
+              }
+
+              connections[0].label: "直接入力"
+            }
           }
         }
       }
@@ -284,7 +310,7 @@ export titled = frame : diary {
 }
 
 currentDiary = frame : editor {
-  doc: "現状｜日記の場合\n12月18日の日記での再現。タイトル欄は日付そのもの。ここに日付以外を入力すると通常の記事に切り替わり、日付のURLを保ったまま表題だけをつけることはできません。",
+  doc: "変更前の比較用｜旧日記エディタ\n日付自体が編集欄だった旧仕様。現在の操作は右の画面を参照。",
   left: 1800px,
   top: 0px,
 
@@ -294,52 +320,118 @@ currentDiary = frame : editor {
 }
 
 export empty = frame : diary {
-  doc: "02　タイトル欄を開く",
+  doc: "タイトル欄にフォーカス\n欄を開いただけでは変更なし。未入力のまま離れると日付だけに戻ります。",
   left: 0px,
   top: 1180px,
 
   writing {
     header {
-      @with-variant(actions.pending)
-      tools {}
-
       @with-variant(titles.editing)
       heading {
-        form {
-          field {
-            connections[0].target: editing,
-
-            value {
-              fill[0].color: ui.palette.muted,
-              contents: "日記のタイトル（任意）"
-            }
-
-            connections[0].label: "表題を入力",
-
-            clear {
-              display: .none
-            }
-
-            layout.grid.rows: 44px
-          }
-        }
-
         row {
-          action {
-            connections[0].target: diary,
-            connections[0].label: "日付に戻す"
-          }
+          form {
+            field {
+              connections[0].target: editing,
 
-          discard {
-            connections[1].target: titled,
-            connections[0].target: diary,
-            connections[1].label: "消す前のタイトルに戻る",
-            connections[0].label: "追加をキャンセル"
+              clear {
+                connections[0].target: diary,
+                connections[0].label: "本文に戻る"
+              }
+
+              value {
+                fill[0].color: ui.palette.muted,
+                contents: "日記のタイトル（任意）"
+              }
+
+              connections[0].label: "入力すると自動保存"
+            }
           }
         }
-
-        max-width: 620px
       }
     }
+  }
+}
+
+export tagsEditing = frame : titled {
+  doc: "タグの編集\nラベルと鉛筆が一行の入力欄に切り替わります。カンマ、読点で区切り、離れたときに保存します。",
+  left: 3600px,
+  top: 2360px,
+
+  writing {
+    header {
+      heading {
+        tags {
+          input {
+            connections[0].target: titled,
+            connections[0].label: "フォーカスを外す",
+            display: .visible
+          }
+
+          summary {
+            display: .none
+          }
+        }
+      }
+    }
+  }
+}
+
+export tagsOnly = frame : diary {
+  doc: "表題なしでタグを編集\n日付だけの日記でも、タグは独立して変更できます。",
+  left: 1800px,
+  top: 2360px,
+
+  writing {
+    header {
+      heading {
+        tags {
+          input {
+            connections[0].target: diary,
+            connections[0].label: "フォーカスを外す",
+            display: .visible
+          }
+
+          summary {
+            display: .none
+          }
+        }
+      }
+    }
+  }
+}
+
+export compactHeader = frame : diary.writing.header {
+  doc: "1024px幅｜ヘッダー抜粋\n192pxのナビを除く。タグだけが次の行に移り、公開操作は右側に残ります。",
+  left: 0px,
+  top: 2360px,
+  width: 832px,
+
+  @with-variant(titles.named)
+  heading {
+    tags {
+      summary {
+        connections[0].target: tagsEditing,
+        connections[0].label: "表題を保ってタグを編集"
+      }
+    }
+
+    row {
+      form {
+        field {
+          connections[0].target: editing,
+
+          clear {
+            connections[0].target: diary,
+            connections[0].label: "表題を削除して自動保存"
+          }
+
+          connections[0].label: "直接入力"
+        }
+      }
+    }
+
+    layout.grid.columns: 1fr,
+    layout.grid.rows: [44px, 44px],
+    layout.grid.row-gap: 8px
   }
 }
