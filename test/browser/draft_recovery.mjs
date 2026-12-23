@@ -38,8 +38,6 @@ try {
   await page.getByRole("textbox", { name: "1番目のかけら", exact: true }).fill("piece one text");
   await page.getByRole("button", { name: "かけらを追加" }).click();
   await page.getByRole("textbox", { name: "2番目のかけら", exact: true }).fill("piece two text");
-  // Use the unchanged compact editor to supply pre-existing custom tags.
-  await page.setViewportSize({ width: 740, height: 900 });
   await page.getByRole("textbox", { name: "タグ", exact: true }).fill("旅行, 写真");
   await page.getByRole("textbox", { name: "2番目のかけら", exact: true }).focus();
   await until(async () => (await status.textContent()).includes("サーバーに保存済み"));
@@ -47,7 +45,6 @@ try {
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.getByRole("button", { name: "タイトルをつける" }).click();
   await page.getByLabel("日記のタイトル（任意）").fill("旅の記録");
-  await page.getByRole("button", { name: "完了", exact: true }).click();
   await until(async () => (await status.textContent()).includes("サーバーに保存済み"));
 
   // A dropped connection heals by itself, so it is no reason to copy the draft.
@@ -69,10 +66,10 @@ try {
   await page.unroute("**/uploads/*/commit");
   await until(async () => await page.getByRole("textbox", { name: "2番目のかけら", exact: true }).count() === 1);
   assert.equal(await page.locator(".draft-diary-title time").textContent(), "2026-12-01");
-  assert.equal(await page.locator(".draft-diary-title__value").textContent(), "旅の記録");
+  assert.equal(await page.getByLabel("日記のタイトル（任意）").inputValue(), "旅の記録");
   assert.equal(await page.getByRole("textbox", { name: "1番目のかけら", exact: true }).inputValue(), "piece one text");
   assert.equal(await page.getByRole("textbox", { name: "2番目のかけら", exact: true }).inputValue(), "piece two text, written offline");
-  assert.equal(await page.getByRole("textbox", { name: "タグ", exact: true }).count(), 0);
+  assert.equal(await page.getByRole("textbox", { name: "タグ", exact: true }).inputValue(), "旅行, 写真");
   await until(async () => (await status.textContent()).includes("サーバーに保存済み"));
   const recoveredUrl = page.url();
   assert.ok(!new URL(recoveredUrl).searchParams.has("recovery"));
@@ -82,7 +79,7 @@ try {
   await until(async () => await check.getByRole("textbox", { name: "2番目のかけら", exact: true }).count() === 1);
   assert.equal(await check.getByRole("textbox", { name: "1番目のかけら", exact: true }).inputValue(), "piece one text");
   assert.equal(await check.getByRole("textbox", { name: "2番目のかけら", exact: true }).inputValue(), "piece two text, written offline");
-  assert.equal(await check.locator(".draft-diary-title__value").textContent(), "旅の記録");
+  assert.equal(await check.getByLabel("日記のタイトル（任意）").inputValue(), "旅の記録");
   await check.setViewportSize({ width: 740, height: 900 });
   assert.equal(await check.getByRole("textbox", { name: "タグ", exact: true }).inputValue(), "旅行, 写真");
   await check.goto(sourceUrl);

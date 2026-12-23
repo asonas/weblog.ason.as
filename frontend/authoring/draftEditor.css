@@ -201,14 +201,50 @@ html[data-draft-workspace="true"] body {
   min-inline-size: min(16rem, 100%);
 }
 
-.draft-editor .draft-editor__titlebar .draft-editor__tags {
-  flex: 1 1 18rem;
-  min-inline-size: min(18rem, 100%);
-  border-inline-start: 1px solid var(--separator);
-  padding-inline: var(--space-3);
-  font-size: 1rem;
-  line-height: 1.5;
-  min-block-size: 2.75rem;
+.draft-editor__tag-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  flex: 0 1 clamp(16rem, 20vw, 20rem);
+  min-inline-size: 0;
+}
+.draft-editor__tag-field > * {
+  grid-area: 1 / 1;
+}
+.draft-editor__tag-summary {
+  display: flex;
+  min-inline-size: 0;
+  overflow: hidden;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--muted-ink);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.draft-editor__tag-summary span {
+  padding-inline: 0.375rem;
+  border-radius: var(--radius-control);
+  background: var(--authoring-linen);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.draft-editor__tag-summary svg {
+  flex: none;
+  margin-inline-start: 0.25rem;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.draft-editor__tag-field:hover .draft-editor__tag-summary {
+  color: var(--authoring-diary-action);
+}
+.draft-editor__tag-field input:not(:focus) {
+  opacity: 0;
+}
+.draft-editor__tag-field input:focus + .draft-editor__tag-summary {
+  visibility: hidden;
 }
 
 @media (max-width: 72rem) {
@@ -217,15 +253,11 @@ html[data-draft-workspace="true"] body {
     align-items: stretch;
   }
   .draft-editor .draft-editor__heading-fields #draft-title,
-  .draft-editor .draft-editor__titlebar .draft-editor__tags {
+  .draft-editor__tag-field,
+  .draft-editor__heading-fields .draft-diary-title {
     flex: none;
     inline-size: 100%;
     min-inline-size: 0;
-  }
-  .draft-editor .draft-editor__titlebar .draft-editor__tags {
-    border-inline-start: 0;
-    border-block-start: 1px solid var(--separator);
-    padding-inline: 0;
   }
 }
 
@@ -237,8 +269,11 @@ html[data-draft-workspace="true"] body {
   --pane-header-height: 3.25rem;
   & .draft-editor__titlebar {
     padding: 1rem 1.5rem;
-    align-items: flex-start;
     justify-content: space-between;
+  }
+  & .draft-editor__heading-fields {
+    flex-basis: 23rem;
+    gap: 0.5rem 1rem;
   }
   & .draft-editor__status:not(:has(> :not(p:empty))),
   & .draft-editor__save-actions:empty,
@@ -263,19 +298,19 @@ html[data-draft-workspace="true"] body {
 
 .draft-diary-title {
   min-inline-size: 0;
-  flex: 1 1 21rem;
+  flex: 1 1 22rem;
   margin: 0;
   padding: 0;
   border: 0;
 }
 .draft-diary-title__row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.5rem;
+  gap: 0.5rem;
   align-items: center;
 }
 .draft-diary-title__row time {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 0.625rem;
   margin-inline-end: 0.5rem;
@@ -311,7 +346,6 @@ html[data-draft-workspace="true"] body {
   color: var(--authoring-diary-action);
   font-size: 0.875rem;
 }
-.draft-editor .draft-diary-title .draft-diary-title__cancel,
 .draft-editor .draft-diary-title__field button {
   color: var(--muted-ink);
 }
@@ -320,16 +354,22 @@ html[data-draft-workspace="true"] body {
 }
 .draft-diary-title__field {
   position: relative;
-  max-inline-size: 38.75rem;
-  margin-block-start: 0.5rem;
+  flex: 1;
+  min-inline-size: 0;
 }
+.draft-editor .draft-editor__titlebar .draft-editor__tags,
 .draft-editor .draft-diary-title__field input {
   border: 1px solid var(--authoring-input-border);
   border-radius: var(--radius-control);
-  padding: 0.5rem 3.25rem 0.5rem 0.875rem;
-  min-block-size: 3.25rem;
-  font-size: 1.375rem;
+  padding: 0.5rem 0.75rem;
+  min-block-size: 2.75rem;
+  font-size: 1rem;
 }
+.draft-editor .draft-diary-title__field input {
+  padding-inline-end: 2.875rem;
+  font-size: 1.125rem;
+}
+.draft-editor .draft-editor__tags:focus,
 .draft-editor .draft-diary-title__field input:focus {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
@@ -337,16 +377,12 @@ html[data-draft-workspace="true"] body {
 .draft-diary-title__field button {
   position: absolute;
   inset-block-start: 50%;
-  inset-inline-end: 0.25rem;
+  inset-inline-end: 0;
   transform: translateY(-50%);
 }
-.draft-diary-title__value {
-  margin-block-start: 0.375rem;
-  font-size: 1.625rem;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-  max-block-size: 20dvh;
-  overflow-y: auto;
+.draft-diary-title [role="alert"] {
+  color: var(--danger);
+  font-size: var(--text-meta);
 }
 .draft-editor__pane-title {
   position: sticky;

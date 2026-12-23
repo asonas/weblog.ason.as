@@ -162,9 +162,8 @@ try {
   await page.getByRole("button", { name: "タイトルをつける" }).click();
   const diaryTitle = page.getByRole("textbox", { name: "日記のタイトル（任意）" });
   await diaryTitle.fill("日付とは別の日記タイトル");
-  assert.ok(await page.getByRole("button", { name: "公開する", exact: true }).isDisabled());
   assert.equal(await page.locator(".draft-preview h1").textContent(), "日付とは別の日記タイトル");
-  await diaryTitle.press("Enter");
+  // Keep the title focused until the server has the edit.
   const diaryId = new URL(page.url()).searchParams.get("id");
   await until(async () => {
     const response = await page.request.get(
@@ -175,8 +174,9 @@ try {
     return metadata.diary_heading.value === "日付とは別の日記タイトル" && metadata.title.value === diaryDate && metadata.page_type.value === "date";
   });
   const titledDiary = page.url();
+  assert.ok(await diaryTitle.evaluate(field => field === document.activeElement));
   await page.reload();
-  await page.locator(".draft-diary-title__value").filter({ hasText: "日付とは別の日記タイトル" }).waitFor();
+  assert.equal(await diaryTitle.inputValue(), "日付とは別の日記タイトル");
   await page.getByRole("link", { name: /記事一覧/ }).click();
   const diaryRow = ledger.getByRole("row").filter({ has: page.getByRole("link", { name: "日付とは別の日記タイトル", exact: true }) });
   await diaryRow.waitFor();
@@ -336,11 +336,12 @@ try {
     await currentRow.getByText("公開中", { exact: true }).waitFor();
     await currentRow.getByRole("link", { name: publishedTitle, exact: true }).click();
     assert.equal(new URL(page.url()).searchParams.get("id"), diaryId);
-    await page.getByRole("button", { name: publishedTitle === diaryDate ? "タイトルをつける" : "タイトルを編集" }).click();
-    assert.ok(await page.getByRole("button", { name: "更新する", exact: true }).isDisabled());
-    await diaryTitle.fill(next);
-    await diaryTitle.press("Enter");
+    if (publishedTitle === diaryDate)
+      await page.getByRole("button", { name: "タイトルをつける" }).click();
+    if (next) await diaryTitle.fill(next);
+    else await page.getByRole("button", { name: "日記のタイトルをクリア" }).click();
     await page.locator(".draft-editor__sync-status").filter({ hasText: "サーバーに保存済み" }).waitFor();
+    assert.ok(await page.getByRole("button", { name: "更新する", exact: true }).isEnabled());
     await page.getByRole("link", { name: /記事一覧/ }).click();
     const editedRow = ledger.getByRole("row").filter({ has: page.getByRole("link", { name: next || diaryDate, exact: true }) });
     await editedRow.getByText("未公開の変更あり", { exact: true }).waitFor();

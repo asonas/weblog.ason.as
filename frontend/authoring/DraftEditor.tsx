@@ -323,6 +323,7 @@ export function DraftEditor({
   const draggedPiece = useRef<string | undefined>(undefined);
   const pieceDiary = Boolean(session?.pieces);
   const [headingEdit, setHeadingEdit] = useState<HeadingEdit>();
+  const headingPending = !!headingEdit?.problem || !!headingEdit?.composing;
   const [compact, setCompact] = useState(
     () => window.matchMedia("(max-width: 52rem)").matches,
   );
@@ -383,17 +384,17 @@ export function DraftEditor({
     return () => media.removeEventListener("change", changed);
   }, []);
 
-  function editHeading(next?: HeadingEdit) {
+  function editHeading(next?: HeadingEdit, focusBody = false) {
     if (next && !headingEdit && preview.current) {
       savedPreviewScroll.current = preview.current.scrollTop;
       preview.current.scrollTop = 0;
       setWikiLinkQuery(null);
     }
     setHeadingEdit(next);
+    if (focusBody) textarea.current?.focus({ preventScroll: true });
   }
   useLayoutEffect(() => {
     if (headingEdit || savedPreviewScroll.current === null) return;
-    textarea.current?.focus({ preventScroll: true });
     if (preview.current) preview.current.scrollTop = savedPreviewScroll.current;
     savedPreviewScroll.current = null;
   }, [headingEdit]);
@@ -1075,7 +1076,7 @@ export function DraftEditor({
   }
 
   async function publish() {
-    if (!session || session.isPublishing || headingEdit) return;
+    if (!session || session.isPublishing || headingPending) return;
     const titleProblem = titleUrlProblem(session.metadata.title);
     if (titleProblem) {
       setPublicationError(titleProblem);
@@ -1214,33 +1215,37 @@ export function DraftEditor({
         )}
       </DraftNavigation>
       <div className="draft-editor__titlebar">
-        {diary && session ? (
-          <DraftDiaryTitle
-            session={session}
-            edit={headingEdit}
-            onEdit={editHeading}
-          />
-        ) : (
-          <div className="draft-editor__heading-fields">
-            <label className="visually-hidden" htmlFor="draft-title">
-              タイトル
-            </label>
-            <input
-              id="draft-title"
-              placeholder="タイトル"
-              value={session?.metadata.title || ""}
-              disabled={!session || session.isPublishing}
-              onChange={(event) => {
-                setEditingRoute(true);
-                session?.setMetadata(draftMetadataForTitle(event.target.value));
-              }}
-              onBlur={() => setEditingRoute(false)}
-              onCompositionStart={() => session?.setComposing(true)}
-              onCompositionEnd={() => session?.setComposing(false)}
+        <div className="draft-editor__heading-fields">
+          {diary && session ? (
+            <DraftDiaryTitle
+              session={session}
+              edit={headingEdit}
+              onEdit={editHeading}
             />
-            {compact && session && <DraftTagInput session={session} />}
-          </div>
-        )}
+          ) : (
+            <>
+              <label className="visually-hidden" htmlFor="draft-title">
+                タイトル
+              </label>
+              <input
+                id="draft-title"
+                placeholder="タイトル"
+                value={session?.metadata.title || ""}
+                disabled={!session || session.isPublishing}
+                onChange={(event) => {
+                  setEditingRoute(true);
+                  session?.setMetadata(
+                    draftMetadataForTitle(event.target.value),
+                  );
+                }}
+                onBlur={() => setEditingRoute(false)}
+                onCompositionStart={() => session?.setComposing(true)}
+                onCompositionEnd={() => session?.setComposing(false)}
+              />
+            </>
+          )}
+          {session && <DraftTagInput session={session} />}
+        </div>
         <div className="draft-editor__controls">
           {session && (
             <DraftArticleSettings
@@ -1267,11 +1272,11 @@ export function DraftEditor({
               <>
                 <DraftStatusIcon
                   kind="device"
-                  status={headingEdit ? "編集中" : session.localStatus}
+                  status={headingPending ? "編集中" : session.localStatus}
                 />
                 <DraftStatusIcon
                   kind="server"
-                  status={headingEdit ? "編集中" : session.serverStatus}
+                  status={headingPending ? "編集中" : session.serverStatus}
                 />
                 {session.publicationStatus && (
                   <DraftStatusIcon
@@ -1317,7 +1322,7 @@ export function DraftEditor({
             disabled={
               !session ||
               session.isPublishing ||
-              !!headingEdit ||
+              headingPending ||
               !!imageUploadStatus
             }
             onClick={() => void publish()}
@@ -1751,7 +1756,7 @@ export function DraftEditor({
               pieces={previewSource.pieces}
               tags={previewSource.tags}
               metadata={
-                headingEdit
+                headingEdit && headingPending
                   ? { ...session.metadata, diary_heading: headingEdit.value }
                   : session.metadata
               }

@@ -1,20 +1,33 @@
+import { AuthoringIcon } from "./AuthoringIcon";
 import type { DraftSession } from "./draftSession";
 
 export function DraftTagInput({ session }: { session: DraftSession }) {
   const pieces = session.pieces;
   if (!pieces || session.metadata.page_type !== "date") return null;
+  const tags = pieces.local.tags;
+  const value = tags.join(", ");
   return (
-    <input
-      className="draft-editor__tags"
-      aria-label="タグ"
-      placeholder="タグ"
-      key={pieces.local.tags.join(",")}
-      defaultValue={pieces.local.tags.join(", ")}
-      disabled={session.isPublishing}
-      onBlur={(event) =>
-        session.setTags(event.currentTarget.value.split(/[,、]/))
-      }
-    />
+    <div className="draft-editor__tag-field">
+      <input
+        className="draft-editor__tags"
+        aria-label="タグ"
+        title="タグを編集"
+        placeholder="タグ"
+        key={value}
+        defaultValue={value}
+        disabled={session.isPublishing}
+        onBlur={(event) => {
+          const input = event.currentTarget;
+          if (input.value === value) return;
+          session.setTags(input.value.split(/[,、]/));
+          input.value = pieces.local.tags.join(", ");
+        }}
+      />
+      <div className="draft-editor__tag-summary" aria-hidden="true">
+        {tags.length ? tags.map((tag) => <span key={tag}>{tag}</span>) : "タグ"}
+        <AuthoringIcon name="edit" />
+      </div>
+    </div>
   );
 }
 

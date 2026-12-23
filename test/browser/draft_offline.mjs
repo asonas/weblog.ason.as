@@ -107,12 +107,11 @@ try {
   const page = await context.newPage();
   await page.goto(`${origin}/draft-editor?title=2026-10-11`);
   const body = page.getByRole("textbox", { name: "1番目のかけら", exact: true });
-  // Opening a suggested date and cancelling a heading must leave no new draft.
+  // Opening a suggested date and closing the empty heading must leave no new draft.
   await page.getByRole("button", { name: "タイトルをつける" }).click();
   const heading = page.getByRole("textbox", { name: "日記のタイトル（任意）" });
-  await heading.fill("キャンセルする表題");
-  await heading.press("Escape");
-  assert.equal(await page.getByRole("textbox", { name: "タグ", exact: true }).count(), 0);
+  await page.getByRole("button", { name: "日記のタイトルをクリア" }).click();
+  assert.equal(await page.getByRole("textbox", { name: "タグ", exact: true }).inputValue(), "");
   assert.ok(await body.evaluate(field => field === document.activeElement));
   assert.equal(new URL(page.url()).searchParams.has("id"), false);
   await body.fill("オンラインで保存した本文");
@@ -127,12 +126,12 @@ try {
   await body.fill("通信断の間に書いた本文");
   await page.getByRole("button", { name: "タイトルをつける" }).click();
   await heading.fill("通信断の間につけた表題");
-  await heading.press("Enter");
   await saved(page, "端末に保存済み");
+  assert.ok(await heading.evaluate(field => field === document.activeElement));
   await page.reload();
   await ready(page);
   assert.equal(await body.inputValue(), "通信断の間に書いた本文");
-  assert.equal(await page.locator(".draft-diary-title__value").textContent(), "通信断の間につけた表題");
+  assert.equal(await heading.inputValue(), "通信断の間につけた表題");
   await body.fill("オフライン再開後の追記も保持");
   await saved(page, "端末に保存済み");
 
@@ -157,7 +156,7 @@ try {
   const reopened = await context.newPage();
   await reopened.goto(savedUrl);
   await ready(reopened);
-  assert.equal(await reopened.locator(".draft-diary-title__value").textContent(), "通信断の間につけた表題");
+  assert.equal(await reopened.getByLabel("日記のタイトル（任意）").inputValue(), "通信断の間につけた表題");
   const reopenedBody = reopened.getByRole("textbox", { name: "1番目のかけら", exact: true });
   assert.equal(await reopenedBody.inputValue(), "オフライン再開後の追記も保持、再接続中の追記");
   await reopenedBody.fill("閉じたタブを開き直して書いた本文");
@@ -172,7 +171,7 @@ try {
   await remote.getByRole("textbox", { name: "1番目のかけら", exact: true }).waitFor();
   await ready(remote);
   assert.equal(await remote.locator(".draft-diary-title time").textContent(), "2026-10-11");
-  assert.equal(await remote.locator(".draft-diary-title__value").textContent(), "通信断の間につけた表題");
+  assert.equal(await remote.getByLabel("日記のタイトル（任意）").inputValue(), "通信断の間につけた表題");
   assert.equal(await remote.getByRole("textbox", { name: "1番目のかけら", exact: true }).inputValue(), "閉じたタブを開き直して書いた本文");
   assert.equal(rejectedWrites, 0, "reconnect must wait for the fresh CSRF token");
   console.log("PASS: legacy IndexedDB and cached receipt, offline heading, closed-tab reopen, typing during reconnect, reconnect after an offline save attempt");

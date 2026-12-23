@@ -28,13 +28,23 @@ export default async ({ page, context, webBase, evidence, shot, step }) => {
   const body = page.getByRole("textbox", { name: pieces ? "1番目のかけら" : "本文", exact: true });
   const preview = page.getByRole("complementary", { name: "作業版の表示" });
   const publish = button(page, "公開する");
-  assert.equal(await page.getByRole("textbox", { name: "タグ", exact: true }).count(), 0);
+  const tags = page.getByRole("textbox", { name: "タグ", exact: true });
   assert.equal(await preview.getByRole("heading", { level: 1 }).textContent(), day);
   assert.ok(await body.evaluate(field => field === document.activeElement));
   const original = await body.inputValue();
   if (pieces) {
     assert.equal(new Set(first.structure.tags).size, 4);
     assert.ok(first.structure.tags.includes("日記"));
+    assert.equal(await tags.inputValue(), first.structure.tags.join(", "));
+    await shot("daily-tags");
+    await tags.click();
+    await shot("edit-tags");
+    await tags.fill(first.structure.tags.join(", ") + "、散歩");
+    await body.focus();
+    await saved(page);
+    assert.deepEqual((await read()).structure.tags, [...first.structure.tags, "散歩"]);
+  } else {
+    assert.equal(await tags.count(), 0);
   }
   const imageUrl = "/assets/uploads/2026/12/diary.webp";
   const servePhoto = route => route.fulfill({
@@ -86,63 +96,65 @@ export default async ({ page, context, webBase, evidence, shot, step }) => {
   const input = heading(page);
   assert.ok(await input.evaluate(field => field === document.activeElement));
   assert.equal(await preview.getByRole("heading", { level: 1 }).textContent(), day);
-  assert.ok(await publish.isDisabled());
+  const dateBox = await page.getByRole("group", { name: "日記のタイトル", exact: true }).getByText(day, { exact: true }).boundingBox();
+  const inputBox = await input.boundingBox();
+  assert.ok(inputBox.x > dateBox.x + dateBox.width);
+  assert.ok(Math.abs(inputBox.y + inputBox.height / 2 - dateBox.y - dateBox.height / 2) < 2);
+  assert.equal(await button(page, "完了").count(), 0);
+  assert.equal(await button(page, "キャンセル").count(), 0);
   await shot("empty");
   const title = "散歩の途中で考えたこと #1?";
   await input.fill("題".repeat(1400));
-  assert.ok(await button(page, "完了").isDisabled());
+  assert.ok(await publish.isDisabled());
+  assert.equal(await input.getAttribute("aria-invalid"), "true");
   await input.press("Enter");
   assert.ok(await input.isVisible());
-  await input.fill(title);
+  await input.dispatchEvent("compositionstart");
+  await input.fill("さんぽ");
   await input.evaluate(field => {
-    field.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
     field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
+  });
+  await page.getByRole("status").filter({ hasText: "編集中" }).waitFor();
+  assert.equal((await read()).metadata.diary_heading.value, "");
+  await input.fill("散歩");
+  await input.evaluate(field => {
     field.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
     field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true }));
   });
-  await page.getByRole("status").filter({ hasText: "編集中" }).waitFor();
+  await saved(page);
+  assert.equal((await read()).metadata.diary_heading.value, "散歩");
+  await input.fill("散歩の途中で考えたこと ");
+  await input.pressSequentially("#1?");
   assert.equal(await input.inputValue(), title);
   await preview.getByRole("heading", { name: title, exact: true }).waitFor();
   await preview.getByText(day, { exact: true }).waitFor();
-  assert.equal((await read()).metadata.diary_heading.value, "");
-  await shot("editing");
 
-  step("editor-save。Enterで確定し、本文、選択位置、記事ID、日付、かけら、タグを確認");
-  await input.press("Enter");
-  assert.deepEqual(await fieldState(body), selection);
-  assert.ok(await body.evaluate(field => field === document.activeElement));
+  step("editor-save。入力欄にフォーカスしたまま自動保存を待ち、本文、記事ID、日付、かけら、タグを確認");
   await saved(page);
+  assert.ok(await input.evaluate(field => field === document.activeElement));
+  assert.ok(await page.evaluate(() => dispatchEvent(new Event("beforeunload", { cancelable: true }))));
   assert.ok(await publish.isEnabled());
   const after = await read();
   assert.equal(after.metadata.diary_heading.value, title);
-  assert.equal(after.metadata.diary_heading.revision, 1);
   assert.deepEqual(after.structure, baseline.structure);
   for (const key of ["title", "page_type", "page_date", "cover_mode", "cover_image_url"])
     assert.deepEqual(after.metadata[key], baseline.metadata[key]);
   assert.equal(await body.inputValue(), text);
   await writeFile(resolve(evidence, "metadata.json"), JSON.stringify({ id, metadata: after.metadata, structure: after.structure }, null, 2));
-  await shot("titled");
-  const edit = button(page, "タイトルを編集");
-  await edit.click();
-  await button(page, "日記のタイトルをクリア").click();
-  assert.equal(await input.inputValue(), "");
-  await input.press("Escape");
-  await edit.click();
-  assert.equal(await input.inputValue(), title);
-  await input.fill("キーボードで取り消す");
-  await input.press("Tab");
-  assert.ok(await button(page, "日記のタイトルをクリア").evaluate(control => control === document.activeElement));
-  await page.keyboard.press("Escape");
+  await shot("editing");
+  await input.press("Enter");
+  assert.deepEqual(await fieldState(body), selection);
   assert.ok(await body.evaluate(field => field === document.activeElement));
-  await edit.click();
+  await shot("titled");
+  await input.fill("無効な\u2028表題");
+  assert.ok(await publish.isDisabled());
+  await input.press("Escape");
   assert.equal(await input.inputValue(), title);
-  await input.fill("取り消す変更");
-  await button(page, "キャンセル").click();
-  assert.equal((await read()).metadata.diary_heading.revision, 1);
 
   step("editor-reload、admin-list。再読込と記事一覧の編集リンクから同じ日記を開く");
   await page.reload();
-  await edit.waitFor();
+  assert.equal(await input.inputValue(), title);
+  if (pieces) assert.equal(await tags.inputValue(), baseline.structure.tags.join(", "));
   await preview.getByRole("heading", { name: title, exact: true }).waitFor();
   assert.equal(await body.inputValue(), text);
   await page.getByRole("link", { name: "記事の管理（記事一覧）", exact: true }).click();
@@ -150,7 +162,7 @@ export default async ({ page, context, webBase, evidence, shot, step }) => {
   await row.waitFor();
   await shot("listed");
   await row.click();
-  await edit.waitFor();
+  await input.waitFor();
   assert.equal(new URL(page.url()).searchParams.get("id"), id);
 
   step("editor-restore。別端末で表題を変更し、本文の保存と競合した場合の選択を確認");
@@ -159,7 +171,6 @@ export default async ({ page, context, webBase, evidence, shot, step }) => {
     await other.route("**" + imageUrl, servePhoto);
     const device = await other.newPage();
     await device.goto(page.url());
-    await button(device, "タイトルを編集").click();
     assert.equal(await heading(device).inputValue(), title);
     await saved(page);
     let release;
@@ -173,11 +184,8 @@ export default async ({ page, context, webBase, evidence, shot, step }) => {
     await body.fill(changedBody);
     await started;
     try {
-      await edit.click();
       await input.fill("手元の表題");
-      await button(page, "完了").click();
       await heading(device).fill("別端末の表題");
-      await heading(device).press("Enter");
       await saved(device);
     } finally {
       release();
@@ -193,10 +201,11 @@ export default async ({ page, context, webBase, evidence, shot, step }) => {
     await saved(page);
     await preview.getByRole("heading", { name: "別端末の表題", exact: true }).waitFor();
     assert.equal(await body.inputValue(), changedBody);
-    step("空白で確定し、元の日付と既存の本文とタグに戻る");
-    await edit.click();
-    await input.fill(" 　");
-    await button(page, "完了").click();
+    step("クリアボタンで表題だけを消し、日付と既存の本文とタグが残る");
+    await input.focus();
+    await input.press("Tab");
+    assert.ok(await button(page, "日記のタイトルをクリア").evaluate(control => control === document.activeElement));
+    await page.keyboard.press("Enter");
     await saved(page);
     await button(page, "タイトルをつける").waitFor();
     await preview.getByRole("heading", { name: day, exact: true }).waitFor();
@@ -204,6 +213,7 @@ export default async ({ page, context, webBase, evidence, shot, step }) => {
     assert.equal(cleared.metadata.diary_heading.value, "");
     assert.equal(cleared.metadata.title.value, day);
     assert.deepEqual(cleared.structure, baseline.structure);
+    if (pieces) assert.equal(await tags.inputValue(), baseline.structure.tags.join(", "));
     assert.equal(await body.inputValue(), changedBody);
     await device.reload();
     await button(device, "タイトルをつける").waitFor();
@@ -246,7 +256,7 @@ export default async ({ page, context, webBase, evidence, shot, step }) => {
   await saved(page);
   assert.equal(await body.inputValue(), firstBody);
 
-  step("かけらを移動してから表題だけを確定し、順序、ID、タグを確認。追加分を削除");
+  step("かけらを移動してから表題だけを自動保存し、順序、ID、タグを確認。追加分を削除");
   const piece = index => page.getByRole("group", { name: index + "番目のかけら", exact: true });
   await button(piece(2), "かけらを移動").press("ArrowUp");
   await saved(page);
@@ -256,7 +266,6 @@ export default async ({ page, context, webBase, evidence, shot, step }) => {
   assert.equal(await second.inputValue(), firstBody);
   await button(page, "タイトルをつける").click();
   await input.fill("二つのかけらを並べた日");
-  await input.press("Enter");
   await saved(page);
   assert.deepEqual((await read()).structure, moved);
   assert.equal(await body.inputValue(), inserted);

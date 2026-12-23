@@ -2,7 +2,19 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { AuthoringIcon } from "./AuthoringIcon";
 import type { DraftSession } from "./draftSession";
 
-export type HeadingEdit = { original: string; value: string };
+export type HeadingEdit = {
+  value: string;
+  base: string;
+  problem?: string;
+  composing?: boolean;
+};
+
+function headingProblem(value: string) {
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value.replaceAll("\t", "")))
+    return "日記のタイトルは1行の文字列で指定してください。";
+  if (new TextEncoder().encode(value.trim()).length > 4096)
+    return "タイトルを4,096バイト以内にしてください。";
+}
 
 export function DraftDiaryTitle({
   session,
@@ -11,22 +23,16 @@ export function DraftDiaryTitle({
 }: {
   session: DraftSession;
   edit?: HeadingEdit;
-  onEdit: (edit?: HeadingEdit) => void;
+  onEdit: (edit?: HeadingEdit, focusBody?: boolean) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
   const editing = !!edit;
   const day = session.metadata.page_date || session.metadata.title;
   const heading = session.metadata.diary_heading;
-  const tooLong =
-    edit && new TextEncoder().encode(edit.value.trim()).length > 4096;
-  const invalidLine =
-    edit && /[\p{Cc}\p{Zl}\p{Zp}]/u.test(edit.value.replaceAll("\t", ""));
-  const problem = invalidLine
-    ? "日記のタイトルは1行の文字列で指定してください。"
-    : tooLong
-      ? "タイトルを4,096バイト以内にしてください。"
-      : "";
+  const pending = !!edit?.problem || !!edit?.composing;
+  // A synced change can arrive while the field is still focused.
+  const currentEdit = pending || edit?.base === heading ? edit : undefined;
   const conflict = session.metadataConflicts.some(
     ({ field }) => field === "diary_heading",
   );
@@ -37,16 +43,23 @@ export function DraftDiaryTitle({
   }, [editing]);
 
   useEffect(() => {
-    if (!edit || edit.value === edit.original) return;
+    if (!pending) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [edit]);
+  }, [pending]);
 
-  function complete() {
-    if (!edit || problem || composing.current) return;
-    session.commitDiaryHeading(edit.original, edit.value);
-    onEdit();
+  function update(value: string) {
+    const base = currentEdit?.base ?? heading;
+    const problem = headingProblem(value);
+    if (composing.current || problem) {
+      onEdit({ base, value, problem, composing: composing.current });
+      return;
+    }
+    // Keep spaces in the input, but compare against our last normalized edit
+    // so only changes from another tab or device trigger a conflict.
+    session.commitDiaryHeading(base, value);
+    onEdit({ base: value.trim(), value });
   }
 
   return (
@@ -54,6 +67,10 @@ export function DraftDiaryTitle({
       className="draft-diary-title"
       aria-label="日記のタイトル"
       data-compact={!!heading || editing}
+      onBlur={(event) => {
+        if (!pending && !event.currentTarget.contains(event.relatedTarget))
+          onEdit();
+      }}
       onKeyDown={(event) => {
         if (
           !editing ||
@@ -62,12 +79,12 @@ export function DraftDiaryTitle({
           event.keyCode === 229
         )
           return;
-        if (event.key === "Escape") {
+        if (
+          event.key === "Escape" ||
+          (event.key === "Enter" && event.target === input.current && !pending)
+        ) {
           event.preventDefault();
-          onEdit();
-        } else if (event.key === "Enter" && event.target === input.current) {
-          event.preventDefault();
-          complete();
+          onEdit(undefined, true);
         }
       }}
     >
@@ -76,68 +93,54 @@ export function DraftDiaryTitle({
           <AuthoringIcon name="calendar" />
           {day}
         </time>
-        {edit ? (
-          <>
-            <button
-              type="button"
-              className="draft-diary-title__cancel"
-              onClick={() => onEdit()}
-            >
-              キャンセル
-            </button>
-            <button type="button" disabled={!!problem} onClick={complete}>
-              <AuthoringIcon name="check" />
-              完了
-            </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            disabled={session.isPublishing || conflict}
-            onClick={() => onEdit({ original: heading, value: heading })}
-          >
-            <AuthoringIcon name={heading ? "edit" : "plus"} />
-            {heading ? "タイトルを編集" : "タイトルをつける"}
-          </button>
-        )}
-      </div>
-      {edit ? (
-        <>
+        {edit || heading ? (
           <div className="draft-diary-title__field">
             <input
               ref={input}
               aria-label="日記のタイトル（任意）"
               placeholder="日記のタイトル（任意）"
-              value={edit.value}
-              aria-invalid={!!problem}
-              onChange={(event) =>
-                onEdit({ ...edit, value: event.target.value })
-              }
-              onCompositionStart={() => {
-                composing.current = true;
+              value={currentEdit?.value ?? heading}
+              disabled={session.isPublishing || conflict}
+              aria-invalid={!!edit?.problem}
+              onFocus={() => {
+                if (!edit) onEdit({ base: heading, value: heading });
               }}
-              onCompositionEnd={() => {
+              onChange={(event) => update(event.currentTarget.value)}
+              onCompositionStart={(event) => {
+                composing.current = true;
+                update(event.currentTarget.value);
+              }}
+              onCompositionEnd={(event) => {
                 composing.current = false;
+                update(event.currentTarget.value);
               }}
             />
-            {edit.value && (
-              <button
-                type="button"
-                aria-label="日記のタイトルをクリア"
-                onClick={() => {
-                  onEdit({ ...edit, value: "" });
-                  input.current?.focus({ preventScroll: true });
-                }}
-              >
-                <AuthoringIcon name="close" />
-              </button>
-            )}
+            <button
+              type="button"
+              aria-label="日記のタイトルをクリア"
+              title="日記のタイトルをクリア"
+              disabled={session.isPublishing || conflict}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                session.commitDiaryHeading(currentEdit?.base ?? heading, "");
+                onEdit(undefined, true);
+              }}
+            >
+              <AuthoringIcon name="close" />
+            </button>
           </div>
-          {problem && <p role="alert">{problem}</p>}
-        </>
-      ) : (
-        heading && <div className="draft-diary-title__value">{heading}</div>
-      )}
+        ) : (
+          <button
+            type="button"
+            disabled={session.isPublishing || conflict}
+            onClick={() => onEdit({ base: heading, value: heading })}
+          >
+            <AuthoringIcon name="plus" />
+            タイトルをつける
+          </button>
+        )}
+      </div>
+      {edit?.problem && <p role="alert">{edit.problem}</p>}
     </fieldset>
   );
 }

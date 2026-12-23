@@ -24,7 +24,7 @@ Preconditions:
 - **一覧.** `page.goto(\`${webBase}/authoring/articles\`)` の後、`getByRole("region", { name: "記事一覧", exact: true }).getByRole("link", { name: <タイトル>, exact: true })` が見える。
 - **削除を取り消す.** `page.on("dialog", ...)` で `dismiss()` を返すようにし、行 `page.locator("tbody tr").filter({ hasText: <タイトル> })` の `getByRole("button", { name: \`${タイトル}の操作\` })` を押し、`getByRole("menuitem", { name: "削除", exact: true })` を押す。行が残る。
 - **削除する.** ダイアログを `accept()` にして同じ操作をする。行がdetachedになり、`fetch(\`/api/authoring/drafts/${id}?format=auto\`)` が404を返し、再読み込み後も行がない。
-- **今日の日記.** 執筆メニューの `getByRole("link", { name: "今日の日記を書く", exact: true })` を押す。PCでは本文にフォーカスが移り、「タイトルをつける」が表示される。表題を付けた後は「タイトルを編集」に変わる。一覧では表題と日付のどちらで検索しても、同じ日付URLの行を開ける。
+- **今日の日記.** 執筆メニューの `getByRole("link", { name: "今日の日記を書く", exact: true })` を押す。PCでは本文にフォーカスが移り、「タイトルをつける」が表示される。表題を付けた後は日付の横の入力欄で直接編集できる。一覧では表題と日付のどちらで検索しても、同じ日付URLの行を開ける。
 
 ## Gotchas
 
