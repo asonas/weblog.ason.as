@@ -31,8 +31,9 @@ html[data-view="reading"]:has([data-public-article]) {
       white-space: normal;
       overflow-wrap: anywhere;
       min-block-size: 44px;
+      font-family: var(--public-font-family);
       font-size: 1.4375rem;
-      font-weight: 700;
+      font-weight: var(--site-name-weight);
     }
     & .header-nav .reader-jump:not([hidden]) {
       display: inline-flex;

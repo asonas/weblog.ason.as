@@ -2035,6 +2035,10 @@ html[data-universe="on"] .linked-pages {
   --atlas-navy: #000;
   --category-coral: #ff8389;
   --category-teal: #00d2be;
+  --public-font-family:
+    "Futura PT", Futura, "Avenir Next", "Hiragino Kaku Gothic ProN",
+    "Yu Gothic", sans-serif;
+  --site-name-weight: 400;
   --radius-control: 0;
   --radius-media: 0;
   --radius-round: 0;
@@ -2061,9 +2065,7 @@ html[data-universe="on"] .linked-pages {
   }
   color-scheme: light;
   color: var(--ink);
-  font-family:
-    "Futura PT", Futura, "Avenir Next", "Hiragino Kaku Gothic ProN",
-    "Yu Gothic", sans-serif;
+  font-family: var(--public-font-family);
 
   :is(
       button,
@@ -2339,7 +2341,7 @@ html[data-header-scrolled="true"]
 .cover-journal__hero .atlas-header h1 {
   margin: 0;
   font-size: clamp(1.15rem, 2vw, 1.6rem);
-  font-weight: 400;
+  font-weight: var(--site-name-weight);
 }
 
 .cover-journal__hero .atlas-header__search {

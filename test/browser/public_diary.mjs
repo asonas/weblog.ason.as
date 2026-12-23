@@ -11,6 +11,7 @@ const home = origin + "/2026-09-25";
 const evidence = resolve("tmp/verify-public-diary");
 await mkdir(evidence, { recursive: true });
 const photo = await readFile("test/fixtures/article_comparison/assets/rubykaigi-follow-up.webp");
+const { api: homeData } = JSON.parse(await readFile("test/fixtures/home_comparison/home.json", "utf8"));
 const related = (route, related_by, excerpt, title = route) => ({
   id: route, route, title, related_by, related_urls: [], created_at: route + "T00:00:00Z",
   is_diary: route.startsWith("2026-"), excerpt, image_url: "/assets/" + route + ".webp",
@@ -43,7 +44,11 @@ async function newReader(width, variant = "titled", editor = false, large = fals
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
     assert.equal(url.origin, origin);
-    if (url.pathname.startsWith("/static/authoring/assets/")) {
+    if (url.pathname === "/") return route.fulfill({ path: "dist/site/index.html" });
+    if (url.pathname === "/api/pages") return route.fulfill({ json: homeData.pages });
+    if (url.pathname === "/api/tags") return route.fulfill({ json: homeData.tags });
+    if (url.pathname === "/api/archive") return route.fulfill({ json: homeData.archive });
+    if (url.pathname.startsWith("/static/authoring/")) {
       const type = url.pathname.endsWith(".css") ? "text/css" : "text/javascript";
       return route.fulfill({ contentType: type, path: "dist/site" + url.pathname });
     }
@@ -112,6 +117,16 @@ async function verifyReading(width, variant, editor = false) {
     await page.getByRole("dialog").getByText("確認用です。", { exact: true }).waitFor();
     await button(page, "閉じる").click();
     assert.equal(page.url(), home);
+  }
+  if (variant === "date") {
+    const siteNameFont = () => page.getByRole("link", { name: "weblog.ason.as", exact: true }).evaluate(link => {
+      const { fontFamily, fontWeight } = getComputedStyle(link);
+      return { fontFamily, fontWeight };
+    });
+    const readerFont = await siteNameFont();
+    await page.goto(origin);
+    await page.locator(".home-layout .atlas-header").waitFor();
+    assert.deepEqual(readerFont, await siteNameFont(), "site name matches the home page");
   }
   await page.close();
 }
