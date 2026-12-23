@@ -392,7 +392,10 @@ try {
     public_route: state === "draft" ? null : title, public_hash: state === "draft" ? null : "published",
     webmention_count: count, state,
     state_error: state === "unknown" ? "公開状態を確認できません。再読み込みしてください。" : null,
-    publication: null,
+    publication: index === 0 ? {
+      id: "published", status: "completed",
+      stages: ["atom", "html", "search"].map(stage => ({ stage, status: "completed" })),
+    } : null,
   }));
   await page.route("**/api/authoring/drafts?*", route => route.fulfill({ json: { articles: examples, cursor: null } }));
   await page.setViewportSize({ width: 1440, height: 960 });
@@ -428,9 +431,20 @@ try {
     return (Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05);
   });
   assert.ok(contrast >= 4.5);
-  for (const width of [1440, 1280, 1200, 390, 320]) {
+  for (const width of [1440, 1290, 1280, 1200, 1199, 1024, 944, 943, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const aligned = await exampleRow.evaluate(row => [...row.cells].every(cell =>
+      Math.abs(cell.getBoundingClientRect().top - row.cells[0].getBoundingClientRect().top) < 1));
+    assert.equal(aligned, width >= 1200, `article columns at ${width}px`);
+    const statusBesideTitle = await exampleRow.evaluate(row =>
+      row.cells[2].getBoundingClientRect().left >= row.cells[0].getBoundingClientRect().right);
+    assert.equal(statusBesideTitle, width >= 944, `status beside title at ${width}px`);
+    if (width >= 944)
+      assert.equal((await pastDiaryAction.boundingBox()).height, 44, `past diary fits one line at ${width}px`);
+    const stagesAligned = await exampleRow.locator(".draft-admin-stages").evaluate(stages =>
+      [...stages.children].every(item => item.offsetTop === stages.firstElementChild.offsetTop));
+    assert.ok(stagesAligned, `publication stages at ${width}px`);
     // A title in the 1120-1360px range once shrank to a few dozen pixels and broke per character.
     assert.ok((await exampleRow.locator(".draft-admin-title").boundingBox()).width >= 160, `title column at ${width}px`);
     assert.ok(await exampleRow.locator("time").evaluateAll(elements => elements.every(element => {
@@ -442,6 +456,7 @@ try {
     const bounds = await page.getByRole("menu", { name: `${examples[0].metadata.title}の操作` }).boundingBox();
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width);
     await page.keyboard.press("Escape");
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: `/tmp/weblog-authoring-list-${width}.png`, fullPage: true });
   }
   await page.route("**/api/auth/session", route => route.fulfill({ json: { can_edit: false, authenticated: false, authentication_required: true, csrf_token: "" } }));
