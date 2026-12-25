@@ -114,7 +114,7 @@ object LocationRecording {
      */
     fun permissionWarnings(context: Context, recording: Boolean, locationDenied: Boolean): List<String> = buildList {
         if (!hasForegroundLocation(context)) {
-            if (recording || locationDenied) add("位置情報が許可されていません。写真とメモはそのまま使えます。")
+            if (recording || locationDenied) add("位置情報が許可されていません。写真はそのまま使えます。")
         } else if (recording && !hasBackgroundLocation(context)) {
             add("位置情報が「アプリの使用中のみ」です。再起動の後に自動で再開できません。設定で「常に許可」を選んでください。")
         }

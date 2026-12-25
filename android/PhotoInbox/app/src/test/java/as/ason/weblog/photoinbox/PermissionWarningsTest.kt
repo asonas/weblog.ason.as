@@ -22,7 +22,7 @@ class PermissionWarningsTest {
 
         assertTrue(LocationRecording.permissionWarnings(application, recording = false, locationDenied = false).isEmpty())
         assertEquals(
-            listOf("位置情報が許可されていません。写真とメモはそのまま使えます。"),
+            listOf("位置情報が許可されていません。写真はそのまま使えます。"),
             LocationRecording.permissionWarnings(application, recording = false, locationDenied = true),
         )
     }

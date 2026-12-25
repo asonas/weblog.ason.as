@@ -44,6 +44,9 @@ class MobileApiClientTest {
         val request = server.takeRequest()
         assertEquals("mobile-token", paired.token)
         assertEquals("/api/mobile/pairings/exchange", request.path)
+        assertEquals("POST", request.method)
+        assertEquals("application/json, application/problem+json", request.getHeader("Accept"))
+        assertTrue(request.getHeader("Content-Type")!!.startsWith("application/json"))
         assertEquals(null, request.getHeader("Authorization"))
         assertEquals(
             """{"code":"AB12CD34EF56","device_name":"Pixel"}""",
@@ -72,13 +75,21 @@ class MobileApiClientTest {
         client.complete(signed.uploadId)
 
         val create = server.takeRequest()
+        assertEquals("POST", create.method)
+        assertEquals("application/json, application/problem+json", create.getHeader("Accept"))
+        assertTrue(create.getHeader("Content-Type")!!.startsWith("application/json"))
         assertEquals("Bearer mobile-token", create.getHeader("Authorization"))
         assertEquals("/api/mobile/uploads", create.path)
         assertEquals(
             """{"client_upload_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","content_type":"image/jpeg","size":123,"sha256":"abc123","captured_at":"2026-08-28T01:02:03Z","captured_at_source":"photos","width":640,"height":480}""",
             create.body.readUtf8(),
         )
-        assertEquals("/api/mobile/uploads/server-id/complete", server.takeRequest().path)
+        val complete = server.takeRequest()
+        assertEquals("/api/mobile/uploads/server-id/complete", complete.path)
+        assertEquals("POST", complete.method)
+        assertEquals("Bearer mobile-token", complete.getHeader("Authorization"))
+        assertEquals("application/json, application/problem+json", complete.getHeader("Accept"))
+        assertEquals("{}", complete.body.readUtf8())
     }
 
     @Test

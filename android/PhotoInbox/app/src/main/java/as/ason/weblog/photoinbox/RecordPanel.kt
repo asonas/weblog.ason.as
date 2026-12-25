@@ -178,7 +178,7 @@ class RecordPanel(private val activity: ComponentActivity) : LinearLayout(activi
     }
 
     private fun reload() {
-        // 写真・メモを開いている間は日別ログを読み直さない
+        // 写真を開いている間は日別ログを読み直さない
         if (visibility != View.VISIBLE) return
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)

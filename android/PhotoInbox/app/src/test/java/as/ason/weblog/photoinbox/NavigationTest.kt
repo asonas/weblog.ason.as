@@ -6,7 +6,6 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.EditText
 import androidx.core.view.ViewCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -24,7 +23,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -41,27 +39,16 @@ class NavigationTest {
     }
 
     @Test
-    fun `back leaves the memo editor then the memo tab and only then closes the app`() {
+    fun `back leaves the record tab and then closes the app`() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
-            tab(activity, 1).performClick()
-            assertEquals(View.VISIBLE, memoPanel(activity).visibility)
-            button(memoPanel(activity), "メモを追加").performClick()
-            until { editor(memoPanel(activity)) != null }
-            assertNotNull(editor(memoPanel(activity)))
-
+            openRecord(activity)
+            assertEquals(View.VISIBLE, recordPanel(activity).visibility)
             activity.onBackPressedDispatcher.onBackPressed()
-            until { editor(memoPanel(activity)) == null }
-            assertNull(editor(memoPanel(activity)))
-            assertEquals(View.VISIBLE, memoPanel(activity).visibility)
-            assertTrue(!activity.isFinishing)
-
-            activity.onBackPressedDispatcher.onBackPressed()
-            assertEquals(View.GONE, memoPanel(activity).visibility)
+            assertEquals(View.GONE, recordPanel(activity).visibility)
             assertEquals(View.VISIBLE, photoPage(activity).visibility)
             assertTrue(!activity.isFinishing)
-
             activity.onBackPressedDispatcher.onBackPressed()
             assertTrue(activity.isFinishing)
         } finally { controller.pause().stop().destroy() }
@@ -73,7 +60,7 @@ class NavigationTest {
         try {
             val activity = controller.get()
             assertTrue(tab(activity, 0).isSelected)
-            tab(activity, 1).performClick()
+            openRecord(activity)
             assertTrue(tab(activity, 1).isSelected)
             assertTrue(!tab(activity, 0).isSelected)
             assertEquals("選択中", ViewCompat.getStateDescription(tab(activity, 1)))
@@ -82,39 +69,43 @@ class NavigationTest {
     }
 
     @Test
-    fun `rotation keeps the memo tab and reopens the memo being edited`() {
+    fun `rotation keeps the record tab`() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
         try {
-            tab(controller.get(), 1).performClick()
-            button(memoPanel(controller.get()), "メモを追加").performClick()
-            until { memoPanel(controller.get()).editingId != null }
-            val editing = memoPanel(controller.get()).editingId
-            assertNotNull(editing)
-
-            controller.recreate()
-            until { editor(memoPanel(controller.get())) != null }
-
+            openRecord(controller.get())
+            // 地図のネイティブライブラリは JVM では読めない。タブの復元はその前に済んでいる
+            try { controller.recreate() } catch (_: UnsatisfiedLinkError) { }
             val activity = controller.get()
-            assertEquals(View.VISIBLE, memoPanel(activity).visibility)
-            assertEquals(editing, memoPanel(activity).editingId)
-            assertNotNull(editor(memoPanel(activity)))
+            assertEquals(View.VISIBLE, recordPanel(activity).visibility)
+            assertEquals(View.GONE, photoPage(activity).visibility)
             assertTrue(tab(activity, 1).isSelected)
         } finally { controller.pause().stop().destroy() }
     }
 
     @Test
-    fun `writing a memo queues its delivery for when the app is closed`() {
+    fun `only photos and records tabs are shown`() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
         try {
-            val activity = controller.get()
-            tab(activity, 1).performClick()
-            button(memoPanel(activity), "メモを追加").performClick()
-            until { editor(memoPanel(activity)) != null }
-            editor(memoPanel(activity))!!.setText("書きかけのメモ")
-            until {
-                androidx.work.WorkManager.getInstance(application).getWorkInfosForUniqueWork(MemoSyncWorker.UNIQUE_WORK_NAME).get().size == 1
-            }
+            val tabs = root(controller.get()).getChildAt(1) as ViewGroup
+            assertEquals(2, tabs.childCount)
+            assertEquals(listOf("写真", "記録"), (0 until tabs.childCount).map { (tabs.getChildAt(it) as Button).text.toString() })
         } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun `old saved tab numbers open a single photo page`() {
+        for (index in listOf(1, 2)) {
+            val state = android.os.Bundle().apply { putInt("tab", index) }
+            val controller = Robolectric.buildActivity(MainActivity::class.java).setup(state).visible()
+            try {
+                val activity = controller.get()
+                val pages = root(activity).getChildAt(0) as ViewGroup
+                assertEquals(2, pages.childCount)
+                assertEquals(1, (0 until pages.childCount).count { pages.getChildAt(it).visibility == View.VISIBLE })
+                assertEquals(View.VISIBLE, photoPage(activity).visibility)
+                assertTrue(tab(activity, 0).isSelected)
+            } finally { controller.pause().stop().destroy() }
+        }
     }
 
     @Test
@@ -123,7 +114,7 @@ class NavigationTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
-            val record = (root(activity).getChildAt(0) as ViewGroup).getChildAt(2) as RecordPanel
+            val record = (root(activity).getChildAt(0) as ViewGroup).getChildAt(1) as RecordPanel
             val stop = button(record, "記録を停止")
             val export = button(record, "書き出す")
             val delete = button(record, "削除")
@@ -131,7 +122,6 @@ class NavigationTest {
             assertTrue(export.parent === delete.parent)
             assertEquals(32, record.paddingLeft)
             assertEquals(24, record.paddingTop)
-            assertEquals(32, memoPanel(activity).paddingLeft)
         } finally { controller.pause().stop().destroy() }
     }
 
@@ -140,7 +130,7 @@ class NavigationTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
-            val record = (root(activity).getChildAt(0) as ViewGroup).getChildAt(2) as RecordPanel
+            val record = (root(activity).getChildAt(0) as ViewGroup).getChildAt(1) as RecordPanel
             assertNotNull(button(record, "記録を停止"))
             assertNull(find(record) { it is Button && it.text.toString() == "記録を終了" })
 
@@ -156,7 +146,7 @@ class NavigationTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
-            val record = (root(activity).getChildAt(0) as ViewGroup).getChildAt(2) as RecordPanel
+            val record = (root(activity).getChildAt(0) as ViewGroup).getChildAt(1) as RecordPanel
             // 地図は JVM では作れないので、タブは切り替えずに表示だけ変えて確かめる
             record.showDay(java.time.LocalDate.now().minusDays(1).toString())
             record.visibility = View.VISIBLE
@@ -182,7 +172,7 @@ class NavigationTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
-            val recordPage = (root(activity).getChildAt(0) as ViewGroup).getChildAt(2) as ViewGroup
+            val recordPage = (root(activity).getChildAt(0) as ViewGroup).getChildAt(1) as ViewGroup
             val toggle = (recordPage.getChildAt(0) as ViewGroup).getChildAt(0)
             toggle.performClick()
             val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
@@ -208,31 +198,25 @@ class NavigationTest {
             // 地図のネイティブライブラリは JVM では読めない。タブの切り替えはその前に済んでいる
             try { controller.newIntent(MainActivity.openRecordIntent(application)) } catch (_: UnsatisfiedLinkError) { }
             val activity = controller.get()
-            assertEquals(View.VISIBLE, (root(activity).getChildAt(0) as ViewGroup).getChildAt(2).visibility)
-            assertTrue(tab(activity, 2).isSelected)
+            assertEquals(View.VISIBLE, (root(activity).getChildAt(0) as ViewGroup).getChildAt(1).visibility)
+            assertTrue(tab(activity, 1).isSelected)
         } finally { controller.pause().stop().destroy() }
     }
 
     private fun tab(activity: MainActivity, index: Int): Button = (root(activity).getChildAt(1) as ViewGroup).getChildAt(index) as Button
 
-    private fun until(check: () -> Boolean) {
-        repeat(100) {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (check()) return
-            Thread.sleep(10)
-        }
-        fail("Timed out waiting for activity state")
+    private fun openRecord(activity: MainActivity) {
+        // 地図のネイティブライブラリは JVM では読めない。タブの切り替えはその前に済んでいる
+        try { tab(activity, 1).performClick() } catch (_: UnsatisfiedLinkError) { }
     }
 
     private fun photoPage(activity: MainActivity) = (root(activity).getChildAt(0) as ViewGroup).getChildAt(0)
 
-    private fun memoPanel(activity: MainActivity) = (root(activity).getChildAt(0) as ViewGroup).getChildAt(1) as MemoPanel
+    private fun recordPanel(activity: MainActivity) = (root(activity).getChildAt(0) as ViewGroup).getChildAt(1) as RecordPanel
 
     private fun root(activity: MainActivity) = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
 
     private fun button(parent: ViewGroup, text: String): Button = find(parent) { it is Button && it.text.toString() == text } as? Button ?: fail("No button $text") as Nothing
-
-    private fun editor(parent: ViewGroup): EditText? = find(parent) { it is EditText } as? EditText
 
     private fun find(view: View, matches: (View) -> Boolean): View? {
         if (matches(view)) return view

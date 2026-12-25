@@ -69,7 +69,7 @@ class MainActivityTest {
 
     @Test
     @Config(sdk = [30, 35])
-    fun `photo and memo controls stay inside system bars cutouts and keyboard`() {
+    fun `photo controls stay inside system bars cutouts and keyboard`() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
@@ -105,13 +105,13 @@ class MainActivityTest {
             applyInsets(2400, 1080, Insets.of(0, 72, 96, 0), Insets.of(120, 0, 0, 0), 0)
             assertTrue(bounds(settings).right <= 2304)
             assertTrue(bounds(tabs).left >= 120)
-            (tabs.getChildAt(1) as Button).performClick()
-            val pages = root.getChildAt(0) as ViewGroup
-            val memo = pages.getChildAt(1) as MemoPanel
-            assertEquals(View.VISIBLE, memo.visibility)
+            val photo = (root.getChildAt(0) as ViewGroup).getChildAt(0)
+            assertEquals(View.VISIBLE, photo.visibility)
             applyInsets(1080, 2400, Insets.of(0, 72, 0, 48), Insets.NONE, 800)
-            assertTrue(bounds(memo).top >= 72)
-            assertTrue(bounds(memo).bottom <= bounds(tabs).top)
+            assertTrue(bounds(photo).top >= 72)
+            assertTrue(bounds(photo).bottom <= bounds(tabs).top)
+            assertTrue(bounds(settings).top >= 72)
+            assertTrue(bounds(activity.findViewById(R.id.sendButton)).bottom <= bounds(tabs).top)
             applyInsets(1080, 2400, Insets.of(0, 72, 0, 48), Insets.NONE, 0)
         } finally { controller.pause().stop().destroy() }
     }
