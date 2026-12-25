@@ -11,7 +11,7 @@ Scrapbox移行ツールと記事作成画面を管理するリポジトリです
 | 他サイトの公開済み記事の取り込み | [取り込み手順](docs/runbooks/external-article-import.md)、`bin/import-external-articles`、`lib/weblog_authoring/external_article_import.rb` |
 | 管理画面の見た目 | [管理画面DESIGN](frontend/authoring/DESIGN.md) |
 | 公開ページ・エディタ内の公開プレビュー | [公開デザイン](docs/design-system.md)、`frontend/authoring/publicArticle.ts`、`DraftPreview.tsx` |
-| メモ・写真のモバイルアプリ | [iOS](ios/PhotoInbox/README.md)、[Android](android/PhotoInbox/README.md) |
+| 写真の送信と位置の記録のモバイルアプリ | [iOS](ios/PhotoInbox/README.md)、[Android](android/PhotoInbox/README.md) |
 | Scrapboxの変換・修復 | [変換・修復手順](#scrapbox移行静的生成)、`package.json` の `convert:scrapbox:*` |
 | UIの検証 | [ブラウザテスト](docs/browser-testing.md)、`test/browser/`、`test/fixtures/drafts/` |
 | AIから公開記事を検索・読む | [MCP接続](docs/runbooks/mcp.md)、`lib/weblog_authoring/mcp.rb` |
