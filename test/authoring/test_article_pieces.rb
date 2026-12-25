@@ -353,7 +353,7 @@ class ArticlePiecesTest < Minitest::Test
   private
 
   def seed_piece(id, body)
-    output, error, status = Open3.capture3("node", "node_modules/tsx/dist/cli.mjs", "lambda/draft_worker/local.ts", stdin_data: JSON.generate(operation: "seed_piece", piece_id: id, body:))
+    output, error, status = Open3.capture3("node", "test/fixtures/drafts/piece-update.mjs", stdin_data: JSON.generate(piece_id: id, body:))
     raise error unless status.success?
     JSON.parse(output)
   end
