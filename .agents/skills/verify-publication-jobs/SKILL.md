@@ -110,7 +110,7 @@ description: 記事の公開処理（受付、公開ワーカーのstage、再�
 
 - 並行する `DraftJobs#run` やAPI要求の、メソッド内部での割り込み。特に `finish_publication` の `latest_id` 照合は、順に実行する範囲では `DraftPublication#complete` の失効済みjobの早期returnより後ろにあり、この検証では効いていない（壊して確かめた記録のB3）。この照合が守るのは、v1の処理中にv2が有効になる並行実行で、ここでは探索していない。
 - 5分を超えて止まった `running` stageの回収、Lambdaのタイムアウト。
-- 改名のまとめ処理（`finish_rename`）、日記からのリンク先記事（`linked_article_publications`）、memos stage。
+- 改名のまとめ処理（`finish_rename`）、日記からのリンク先記事（`linked_article_publications`）。
 - 公開前の確認（`preparePublication`）とエディタの表示。エディタ側の保存は `verify-draft-sync` スキルが扱う。
 - 公開キャッシュの中身。`verify-public-cache` スキルが扱う。
 

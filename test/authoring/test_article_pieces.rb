@@ -63,32 +63,6 @@ class ArticlePiecesTest < Minitest::Test
     assert_equal 409, assert_raises(WeblogAuthoring::DraftStore::Error) { @store.create(SecureRandom.uuid, { "protocol" => 1, "generation" => 1 }) }.status
   end
 
-  def test_import_is_atomic_retryable_and_keeps_original_until_publication
-    memo_id = SecureRandom.uuid
-    piece_id = SecureRandom.uuid
-    @store.save_memo(memo_id, { "operation_id" => SecureRandom.uuid, "expected_revision" => 0, "body" => "持ち込む文章" })
-    request = { "memo_id" => memo_id, "piece_id" => piece_id, "operation_id" => SecureRandom.uuid, "expected_revision" => 1, "structure_revision" => 0 }
-    result = @publication.adopt_memo(@id, request)
-    assert_equal result, @publication.adopt_memo(@id, request)
-    assert_empty @store.list_memos
-    assert_equal [@first, piece_id], @store.read(@id, { "format" => "pieces" }).dig("structure", "piece_ids")
-    assert_equal 409, assert_raises(WeblogAuthoring::DraftStore::Error) {
-      @store.delete_published_memo_bodies(@id, "not-published")
-    }.status
-    version = @publication.accept(@id, @publication.prepare(@id).merge("request_id" => "publish-memo"))
-    assert_raises(IOError) { @publication.complete(@id, version.fetch("id")) { raise IOError, "placement failed" } }
-    db = SQLite3::Database.new(@root.join("drafts.sqlite3").to_s)
-    assert_equal "持ち込む文章", db.get_first_value("SELECT body FROM inbox_memos WHERE id = ?", [memo_id])
-    @publication.complete(@id, version.fetch("id")) { "published/memo.html" }
-    assert @store.published_memos_pending?(@id, version.fetch("id"))
-    @store.delete_published_memo_bodies(@id, version.fetch("id"))
-    assert_nil db.get_first_value("SELECT body FROM inbox_memos WHERE id = ?", [memo_id])
-    assert_equal result, @publication.adopt_memo(@id, request)
-    assert_equal "持ち込む文章", @store.published_snapshot(@id).dig("metadata", "content", "pieces", 1, "body")
-  ensure
-    db&.close
-  end
-
   def test_old_clients_cannot_overwrite_piece_documents_or_convert_existing_articles
     assert_equal 409, assert_raises(WeblogAuthoring::DraftStore::Error) { @store.read(@id, {}) }.status
     seed = seed_piece(@first, "古い画面の本文")
@@ -100,15 +74,11 @@ class ArticlePiecesTest < Minitest::Test
     assert_equal "legacy", @store.read(legacy, {}).fetch("format")
   end
 
-  def test_deleting_an_unpublished_draft_restores_original_memos_without_recreating_the_draft
-    memo_id = SecureRandom.uuid
-    @store.save_memo(memo_id, { "operation_id" => SecureRandom.uuid, "expected_revision" => 0, "body" => "取り込み前の本文" })
-    @publication.adopt_memo(@id, { "memo_id" => memo_id, "piece_id" => SecureRandom.uuid, "operation_id" => SecureRandom.uuid, "expected_revision" => 1, "structure_revision" => 0 })
+  def test_deleting_an_unpublished_draft_is_retryable_and_prevents_recreation
     saved = @store.read(@id, { "format" => "pieces" })
-    request = SCOPE.merge("head" => saved.fetch("head"), "structure_revision" => 1)
+    request = SCOPE.merge("head" => saved.fetch("head"), "structure_revision" => 0)
     assert_equal({ "deleted" => true }, @store.delete_piece_draft(@id, request))
     assert_equal({ "deleted" => true }, @store.delete_piece_draft(@id, request))
-    assert_equal "取り込み前の本文", @store.find_memo(memo_id).fetch("body")
     assert_equal 410, assert_raises(WeblogAuthoring::DraftStore::Error) { @store.create(@id, SCOPE.merge("piece_id" => @first)) }.status
   end
 
@@ -129,43 +99,6 @@ class ArticlePiecesTest < Minitest::Test
     request = SCOPE.merge("head" => saved.fetch("head"), "structure_revision" => saved.dig("structure", "revision"))
     assert_equal 409, assert_raises(WeblogAuthoring::DraftStore::Error) { @store.delete_piece_draft(@id, request) }.status
     assert @store.published_snapshot(@id)
-  end
-
-  def test_unchanged_publication_also_releases_memos_removed_from_the_working_draft
-    publish
-    memo_id = SecureRandom.uuid
-    piece_id = SecureRandom.uuid
-    @store.save_memo(memo_id, { "operation_id" => SecureRandom.uuid, "expected_revision" => 0, "body" => "取り込んだあと削除した文章" })
-    @publication.adopt_memo(@id, { "memo_id" => memo_id, "piece_id" => piece_id, "operation_id" => SecureRandom.uuid, "expected_revision" => 1, "structure_revision" => 0 })
-    @store.update_structure(@id, SCOPE.merge("expected_revision" => 1, "piece_ids" => [@first], "tags" => ["日記"]))
-    accepted = @publication.accept(@id, @publication.prepare(@id).merge("request_id" => SecureRandom.uuid))
-    assert_equal "unchanged", accepted.fetch("status")
-    assert @store.published_memos_pending?(@id, accepted.fetch("id"))
-    publisher = Object.new
-    publisher.define_singleton_method(:current?) { |_snapshot| true }
-    publisher.define_singleton_method(:run) { |_id, _version| nil }
-    outputs = Object.new
-    outputs.define_singleton_method(:current?) { |_stage| true }
-    jobs = WeblogAuthoring::DraftJobs.new(store: @store, publisher:, outputs:)
-    result = jobs.run(@id, accepted.fetch("id"))
-    assert_equal "completed", result.fetch("stages").find { |stage| stage.fetch("stage") == "memos" }.fetch("status")
-    refute @store.published_memos_pending?(@id, accepted.fetch("id"))
-  end
-
-  def test_failed_import_rolls_back_both_the_new_piece_and_its_body
-    memo_id = SecureRandom.uuid
-    @store.save_memo(memo_id, { "operation_id" => SecureRandom.uuid, "expected_revision" => 0, "body" => "失敗しても残す" })
-    db = SQLite3::Database.new(@root.join("drafts.sqlite3").to_s)
-    db.execute("CREATE TRIGGER reject_adoption BEFORE UPDATE OF state ON inbox_memos WHEN NEW.state = 'consumed' BEGIN SELECT RAISE(ABORT, 'test storage rejection'); END")
-    before = @store.read(@id, { "format" => "pieces" })
-    request = { "memo_id" => memo_id, "piece_id" => SecureRandom.uuid, "operation_id" => SecureRandom.uuid, "expected_revision" => 1, "structure_revision" => 0 }
-    assert_raises(SQLite3::ConstraintException) { @publication.adopt_memo(@id, request) }
-    assert_equal before, @store.read(@id, { "format" => "pieces" })
-    assert_equal "失敗しても残す", @store.find_memo(memo_id).fetch("body")
-    db.execute("DROP TRIGGER reject_adoption")
-    assert_equal "consumed", @publication.adopt_memo(@id, request).fetch("state")
-  ensure
-    db&.close
   end
 
   def test_diary_heading_preserves_order_tags_bodies_and_mention_anchors

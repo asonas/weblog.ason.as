@@ -45,6 +45,28 @@ class MobileUploadApiTest < Minitest::Test
     FileUtils.remove_entry(@tmpdir)
   end
 
+  def test_removed_memo_routes_return_not_found_so_old_apps_keep_device_text
+    headers = { "authorization" => "Bearer #{paired_device_token}" }
+    id = SecureRandom.uuid
+    store = WeblogAuthoring::DraftStore.sqlite(@tmpdir.join("drafts.sqlite3"))
+    store.setup!
+    api = WeblogAuthoring::LambdaApi.new(database: @database, draft_store: store, session_codec: @codec, allowed_github_user_id: 630_181)
+    [
+      ["GET", "/api/mobile/memos"], ["PUT", "/api/mobile/memos/#{id}"],
+      ["GET", "/api/inbox/memos"], ["PUT", "/api/inbox/memos/#{id}"],
+    ].each do |method, path|
+      [[], [session_cookie]].each do |cookies|
+        [{}, headers].each do |request_headers|
+          response = api.call(json_event(method, path, {}, cookies:, headers: request_headers))
+          assert_equal 404, response.fetch(:statusCode)
+          body = JSON.parse(response.fetch(:body))
+          refute body.key?("memos")
+          assert_equal({ "error" => "Not Found" }, body)
+        end
+      end
+    end
+  end
+
   def test_allowed_user_issues_and_exchanges_a_one_time_pairing_code
     issued = @api.call(json_event(
       "POST",

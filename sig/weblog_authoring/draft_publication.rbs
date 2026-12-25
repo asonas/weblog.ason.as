@@ -6,7 +6,6 @@ module WeblogAuthoring
   end
   class DraftPublication
     def migrate_article: (String, Hash[String, untyped]) -> Hash[String, untyped]
-    def adopt_memo: (String, Hash[String, untyped]) -> Hash[String, untyped]
     def prepare: (String) -> Hash[String, untyped]
     def accept: (String, Hash[String, untyped]) -> Hash[String, untyped]
   end

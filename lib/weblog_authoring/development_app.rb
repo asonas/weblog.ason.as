@@ -501,10 +501,6 @@ module WeblogAuthoring
       api_response { |payload| settings.draft_store.update_structure(params.fetch("id"), payload) }
     end
 
-    post "/api/authoring/drafts/:id/memos" do
-      api_response { |payload| settings.draft_publication.adopt_memo(params.fetch("id"), payload) }
-    end
-
     delete "/api/authoring/drafts/:id" do
       api_response { |payload| settings.draft_store.delete_piece_draft(params.fetch("id"), payload) }
     end
@@ -602,18 +598,6 @@ module WeblogAuthoring
 
         { "revoked" => true }
       end
-    end
-
-    get %r{/api/(inbox|mobile)/memos(?:/([^/]+))?} do
-      memo_api_response
-    end
-
-    put %r{/api/(inbox|mobile)/memos/([^/]+)} do
-      memo_api_response
-    end
-
-    delete %r{/api/(inbox|mobile)/memos/([^/]+)} do
-      memo_api_response
     end
 
     get "/api/inbox" do
@@ -841,28 +825,7 @@ module WeblogAuthoring
     end
 
     def mobile_device_request?
-      request.path_info == "/api/mobile/pairings/exchange" || request.path_info.start_with?("/api/mobile/uploads", "/api/mobile/memos")
-    end
-
-    def memo_api_response
-      headers "Cache-Control" => "private, no-store"
-      halt 404 unless settings.draft_store
-      if request.path_info.start_with?("/api/mobile/")
-        halt 401, json_error(401, "A valid device token is required") unless mobile_upload.authenticate(mobile_bearer_token)
-      elsif settings.authentication_required
-        require_authenticated!
-        require_csrf! if mutation_request?
-      end
-      id = request.path_info.split("/")[4]
-      return json_response({ "memos" => settings.draft_store.list_memos }) if request.get? && !id
-      result = case request.request_method
-               when "GET" then settings.draft_store.find_memo(id)
-               when "PUT" then settings.draft_store.save_memo(id, parse_json)
-               when "DELETE" then settings.draft_store.delete_memo(id, parse_json)
-               end
-      json_response(result)
-    rescue DevelopmentInputError => error
-      json_error(error.status, error.message)
+      request.path_info == "/api/mobile/pairings/exchange" || request.path_info.start_with?("/api/mobile/uploads")
     end
 
     def mobile_bearer_token

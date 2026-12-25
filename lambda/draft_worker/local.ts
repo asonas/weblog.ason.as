@@ -1,5 +1,4 @@
 import { migrateArticle } from "./migrateArticle.js";
-import { seedPiece } from "./reconstruct.js";
 import { reconstructStoredDraft } from "./storedInput.js";
 
 // Local process transport only; production invocation requires an authenticated internal path.
@@ -13,8 +12,6 @@ process.stdout.write(
           const result = reconstructStoredDraft(job);
           return migrateArticle(result.data, result.through, job.diary);
         })()
-      : job.operation === "seed_piece"
-        ? seedPiece(job.piece_id, job.body)
-        : reconstructStoredDraft(job),
+      : reconstructStoredDraft(job),
   ),
 );

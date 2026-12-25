@@ -1,4 +1,4 @@
-# Piece形式の記事とInboxメモの導入
+# Piece形式の記事の導入
 
 仕様の根拠は [#194](https://github.com/asonas/weblog.ason.as/issues/194) と、その子IssueのResolution。
 設計IssueのCloseと、実装・本番導入の完了を区別する。
@@ -10,9 +10,8 @@
   本文は既存のDraft Y.Doc内の `piece:<UUID>`。並び順をYjsに重複保存しない。
 - PublishedVersionのmetadata.contentにPiece ID・本文・順序・タグを固定する。
   結合したMarkdownはフィードなど既存出力用の派生値。
-- `inbox_memos` は本文と更新番号、`inbox_memo_operations` は再送の結果を保持する。
-  取り込み後は一覧から隠し、公開成功後に元本文を削除する。公開失敗では保持する。
-  未公開の下書き全体の削除で元メモを戻す。Pieceの削除では戻さない。
+- `inbox_memos` と `inbox_memo_operations` は、2026年12月に廃止したInboxメモの表。
+  読み書きするコードは無く、bootstrapも作らない。本番には行を残してあり、廃止前の版へ戻すとそのまま使われる。
 - `article_piece_links` は公開候補版から作る言及の索引。公開中のバージョンと結合して読むので、
   公開前・失敗版の内容は表示しない。旧形式の日記は索引へ入れない。
 
@@ -85,13 +84,10 @@ mise exec -- ruby scripts/migrate-development-diary-pieces.rb --apply ARTICLE_ID
 作成済みのPiece形式を読み書きするAPI・Workerは残す。旧コードへ巻き戻して編集を再開しない。
 旧クライアントによるPiece形式の書き込みは409で拒否する。未送信の文章を退避し、対応した画面を使う。
 
-公開後の元メモ削除は既存の公開ジョブの `memos` 段階で再試行する。
-記事の公開が成功してもこの段階が失敗していれば、公開結果の再試行または定期修復で処理する。
-
 ## 費用の観察
 
 新しい常駐サーバーや専用Lambdaは増やさない。既存API・Draft Worker・DSQLに処理とテーブルを追加する。
-追加の使用量はメモ保存/一覧、言及取得、Piece初期化、DB行と再送結果の保持、公開出力の更新に生じる。
+追加の使用量は言及取得、DB行の保持、公開出力の更新に生じる。
 金額は未計測。実際の有効化日・アプリ配布日・初回HTML更新件数を
 [#151](https://github.com/asonas/weblog.ason.as/issues/151) の観察記録へ追加し、API/Lambda/DSQLの使用量を導入前後で比較する。
 設計やローカル実装の日を本番課金の開始日として記録しない。
@@ -99,11 +95,13 @@ mise exec -- ruby scripts/migrate-development-diary-pieces.rb --apply ARTICLE_ID
 ## 残す検証証跡
 
 - 改名前後の行数・内容ダイジェスト、対象環境、Git SHA、Terraform plan。
-- 既存本文の維持、新形式の保存・公開、取り込み再送、競合コピー、公開失敗時の元メモ保持。
+- 既存本文の維持、新形式の保存・公開。
 - 公開されたPieceだけの言及、10日単位の追加取得、改名、未作成の記事への言及。
 - ブラウザと端末の実操作結果。ユニットテストやシミュレータの成功を実機確認として扱わない。
 
 ## 実装と受け入れ確認の状況（2026-10-01）
+
+導入時の記録。このうちInboxメモ（#197と、#195・#196・#198・#199・#203のメモに関わる部分）は、2026年12月に廃止した。
 
 | Issue | ローカル実装 | 残る確認・作業 |
 | --- | --- | --- |

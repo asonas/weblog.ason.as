@@ -3,7 +3,7 @@
 対象は Issue #202。`PageDocument` を `ArticleDocument`、`DraftReader` を
 `PublishedArticleReader` に改名し、記事・公開関連の17テーブルを改名する。
 対応表は `ArticleTableRename::TABLES` を正とする。本文、ID、公開経路、日時、
-編集中の同期データは変更しない。Piece や Inbox メモの導入は別工程。
+編集中の同期データは変更しない。Piece の導入は別工程。
 
 ## 実行条件
 

@@ -174,9 +174,6 @@ module WeblogAuthoring
 
         return { statusCode: 200, headers: AGENTS_HEADERS, body: JSON.generate(mcp.discovery) }
       end
-      if %r{\A/api/(?:inbox|mobile)/memos(?:/[^/]+)?\z}.match?(path)
-        return memo_response(event, method, path)
-      end
       return proofreading_response(event) if method == "POST" && path == "/api/authoring/proofread"
       return writing_suggestions_response(event) if method == "POST" && path == "/api/authoring/suggestions"
       return draft_response(event, method, path) if path == "/api/authoring/drafts" || path.start_with?("/api/authoring/drafts/")
@@ -605,12 +602,6 @@ module WeblogAuthoring
       if structure && method == "PATCH"
         return json_response(200, store.update_structure(structure[1].to_s, parse_json(event)))
       end
-      adoption = %r{\A/api/authoring/drafts/([^/]+)/memos\z}.match(path)
-      if adoption && method == "POST"
-        publication = @draft_publication
-        return json_response(503, error: "Piece initialization is unavailable") unless publication
-        return json_response(200, publication.adopt_memo(adoption[1].to_s, parse_json(event)))
-      end
       mentions = %r{\A/api/authoring/drafts/([^/]+)/webmentions\z}.match(path)
       if mentions
         sender = @draft_webmentions
@@ -800,30 +791,6 @@ module WeblogAuthoring
       raise InputError.new("device_name is required", field: "device_name") if device_name.nil?
 
       json_response(201, mobile_upload.exchange_pairing(code:, device_name:))
-    end
-
-    def memo_response(event, method, path)
-      store = @draft_store
-      return json_response(404, error: "Not Found") unless store
-      if path.start_with?("/api/mobile/")
-        return json_response(401, error: "A valid device token is required") unless mobile_upload.authenticate(bearer_token(event))
-      else
-        session = read_cookie(event, AUTH_COOKIE, kind: "session")
-        return json_response(401, error: "GitHub login is required") unless session
-        return json_response(403, error: "Editing is not allowed") unless allowed_session?(session)
-        if method != "GET" && !secure_equal?(session.fetch("csrf_token", ""), csrf_token_from(event))
-          return json_response(403, error: "CSRF token mismatch")
-        end
-      end
-      id = path.split("/")[4]
-      return json_response(200, "memos" => store.list_memos) if method == "GET" && !id
-      return json_response(404, error: "Not Found") unless id
-      case method
-      when "GET" then json_response(200, store.find_memo(id))
-      when "PUT" then json_response(200, store.save_memo(id, parse_json(event)))
-      when "DELETE" then json_response(200, store.delete_memo(id, parse_json(event)))
-      else json_response(404, error: "Not Found")
-      end
     end
 
     def mobile_upload
@@ -1652,8 +1619,7 @@ module WeblogAuthoring
       path = event.fetch("rawPath", "")
       return response if method.empty?
       draft_response = path == "/api/authoring/drafts" || path.start_with?("/api/authoring/drafts/")
-      memo_response = %r{\A/api/(?:inbox|mobile)/memos(?:/|\z)}.match?(path)
-      authentication_response = draft_response || memo_response || path == "/api/mentioned-by-days" || path.start_with?("/api/auth/") || path == "/api/inbox/sources/bluesky/callback"
+      authentication_response = draft_response || path == "/api/mentioned-by-days" || path.start_with?("/api/auth/") || path == "/api/inbox/sources/bluesky/callback"
       return response unless authentication_response || !%w[GET HEAD OPTIONS].include?(method)
 
       existing_headers = response.fetch(:headers, EMPTY_HASH) # @type var existing_headers: Hash[String, String]

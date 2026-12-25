@@ -5,7 +5,7 @@
 `mise run dev` はmainのAPI・Vite・Bluesky OAuthサーバーを起動します。
 APIは `AUTHORING_DRAFTS_ENABLED=1` で公開済みsnapshotを読み、編集中の内容は公開しません。
 開発APIではかけらが既定で有効です。`ARTICLE_PIECES_ENABLED=false` を明示した場合だけ無効になります。
-既存のlegacy記事は編集時の個別移行を使います。詳細は[Piece・Inboxの手順](runbooks/article-pieces-inbox.md)を参照してください。
+既存のlegacy記事は編集時の個別移行を使います。詳細は[Pieceの手順](runbooks/article-pieces-inbox.md)を参照してください。
 
 実行中のAPIの機能は `/api/auth/session` の `draft_authoring` と `piece_authoring` で確認します。
 レスポンスには認証情報も含まれるため、共有するログにはこの2項目だけを抽出してください。

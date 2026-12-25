@@ -6,7 +6,6 @@ require "json"
 require "time"
 require_relative "operation_metrics"
 require_relative "article_table_rename"
-require_relative "inbox_memos"
 require_relative "article_structure"
 require_relative "piece_mentions"
 require_relative "cover_image"
@@ -21,7 +20,6 @@ require_relative "draft_cache_store"
 
 module WeblogAuthoring
   class DraftStore
-    include InboxMemos
     include ArticleStructure
     include PieceMentions
     include DraftPublications
@@ -93,7 +91,6 @@ module WeblogAuthoring
     def setup!
       @connect.call do |db|
         ArticleTableRename.new(db).require_current_schema!
-        InboxMemos.schema(db.prefix).each { |statement| db.query(statement) }
         db.query(ArticleStructure.schema(db.prefix))
         db.query(PieceMentions.schema(db.prefix))
         setup_publications(db)

@@ -67,7 +67,6 @@ module WeblogAuthoring
           if db.query("SELECT article_id FROM #{db.prefix}article_publication_heads WHERE article_id = $1 AND published_at IS NOT NULL", [id]).any?
             raise DraftStore::Error.new("This article has already been published", 409)
           end
-          db.query("UPDATE #{db.prefix}inbox_memos SET state = 'available', article_id = NULL, adopted_head = NULL, revision = revision + 1, updated_at = $1 WHERE article_id = $2 AND state = 'consumed'", [Time.now.utc.iso8601(6), id])
           %w[draft_updates draft_chunks draft_uploads draft_upload_chunks draft_checkpoint_heads draft_checkpoints draft_checkpoint_chunks draft_working_hashes article_published_versions article_publication_jobs article_publication_heads article_publication_receipts article_publication_routes article_publication_stages article_publication_dispatches article_html_outputs article_atom_ids article_webmention_requests article_route_reservations article_redirects article_rename_members].each do |table|
             db.query("DELETE FROM #{db.prefix}#{table} WHERE article_id = $1", [id])
           end

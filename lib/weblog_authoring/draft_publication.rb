@@ -32,9 +32,8 @@ module WeblogAuthoring
       reconstruct_many = lambda do |jobs|
         invoke.call("operation" => "publication_batch", "article_ids" => jobs.map { |job| job.fetch("article_id") })
       end
-      seed_piece = ->(piece_id, body) { invoke.call("operation" => "seed_piece", "piece_id" => piece_id, "body" => body) }
       migrate_article = ->(job, diary) { invoke.call("operation" => "migration", "article_id" => job.fetch("article_id"), "diary" => diary) }
-      new(store:, reconstruct_many:, seed_piece:, migrate_article:, invalidate_cache:) do |job|
+      new(store:, reconstruct_many:, migrate_article:, invalidate_cache:) do |job|
         invoke.call("operation" => "publication", "article_id" => job.fetch("article_id"))
       end
     end
@@ -47,9 +46,8 @@ module WeblogAuthoring
         raise DraftStore::Error.new("公開版の復元に失敗しました: #{error[0, 200]}", 503) unless status.success?
         JSON.parse(output)
       end
-      seed_piece = ->(piece_id, body) { invoke.call("operation" => "seed_piece", "piece_id" => piece_id, "body" => body) }
       migrate_article = ->(job, diary) { invoke.call(job.merge("operation" => "migration", "diary" => diary)) }
-      new(store:, seed_piece:, migrate_article:, invalidate_cache:, &invoke)
+      new(store:, migrate_article:, invalidate_cache:, &invoke)
     end
 
     def self.resolve_local_dependency(root, relative_path)
@@ -60,11 +58,10 @@ module WeblogAuthoring
       File.join(root, relative_path)
     end
 
-    def initialize(store:, reconstruct_many: nil, seed_piece: nil, migrate_article: nil, invalidate_cache: false, &reconstruct)
+    def initialize(store:, reconstruct_many: nil, migrate_article: nil, invalidate_cache: false, &reconstruct)
       @store = store
       @reconstruct = reconstruct
       @reconstruct_many = reconstruct_many
-      @seed_piece = seed_piece
       @migrate_article = migrate_article
       @invalidate_cache = invalidate_cache
     end
@@ -91,21 +88,6 @@ module WeblogAuthoring
         end
       end
       @store.convert_legacy_diary(id, job, seed)
-    end
-
-    def adopt_memo(article_id, payload)
-      request = payload.slice("memo_id", "operation_id", "expected_revision", "structure_revision", "piece_id").merge("article_id" => article_id)
-      id = request["memo_id"]
-      unless request["piece_id"].is_a?(String) && /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/.match?(request["piece_id"])
-        raise DraftStore::Error, "Invalid piece ID"
-      end
-      previous = @store.memo_receipt(id, "adopt", request)
-      return previous if previous
-      memo = @store.find_memo(id)
-      raise DraftStore::Error.new("メモが更新されています。最新の本文を確認してください。", 409) unless memo.fetch("revision").to_i == request["expected_revision"]
-      raise DraftStore::Error.new("Piece initialization is unavailable", 503) unless @seed_piece
-      seed = @seed_piece.call(request.fetch("piece_id"), memo.fetch("body"))
-      @store.adopt_memo(id, request, seed)
     end
 
     def prepare(id)

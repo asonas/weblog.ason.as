@@ -2,14 +2,13 @@ import type { Handler, ScheduledEvent } from "aws-lambda";
 import { maintainDraftCheckpoints } from "./maintenance.js";
 import { migrateArticle } from "./migrateArticle.js";
 import { measureOperation } from "./operationMetrics.js";
-import { reconstructDraft, seedPiece } from "./reconstruct.js";
+import { reconstructDraft } from "./reconstruct.js";
 import { DsqlDraftCheckpointRepository } from "./repository.js";
 
 type DraftWorkerEvent =
   | ScheduledEvent
   | { operation: "publication"; article_id: string }
   | { operation: "publication_batch"; article_ids: string[] }
-  | { operation: "seed_piece"; piece_id: string; body: string }
   | { operation: "migration"; article_id: string; diary: boolean };
 
 export const handler: Handler<DraftWorkerEvent> = async (event, context) => {
@@ -17,7 +16,6 @@ export const handler: Handler<DraftWorkerEvent> = async (event, context) => {
   const workload = [
     "publication",
     "publication_batch",
-    "seed_piece",
     "migration",
     "maintenance",
   ].includes(operation)
@@ -29,8 +27,6 @@ export const handler: Handler<DraftWorkerEvent> = async (event, context) => {
 };
 
 async function dispatch(event: DraftWorkerEvent) {
-  if ("operation" in event && event.operation === "seed_piece")
-    return seedPiece(event.piece_id, event.body);
   if (
     ("operation" in event &&
       (event.operation === "publication" ||

@@ -69,32 +69,6 @@ function sha256(data: Uint8Array | string): string {
   return createHash("sha256").update(data).digest("hex");
 }
 
-export function seedPiece(pieceId: unknown, body: unknown) {
-  if (
-    typeof pieceId !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
-      pieceId,
-    ) ||
-    typeof body !== "string" ||
-    Buffer.byteLength(body) > BODY_LIMIT
-  )
-    throw new Error("Invalid initial piece");
-  const doc = new Y.Doc({ gc: false });
-  try {
-    doc.getText(`piece:${pieceId}`).insert(0, body);
-    const data = Y.encodeStateAsUpdate(doc);
-    return {
-      piece_id: pieceId,
-      data: Buffer.from(data).toString("base64"),
-      digest: sha256(data),
-      body_digest: sha256(body),
-      body_bytes: Buffer.byteLength(body),
-    };
-  } finally {
-    doc.destroy();
-  }
-}
-
 function verifyPayload(payload: Payload, limit: number) {
   if (!payload.data.byteLength || payload.data.byteLength > limit)
     throw new Error("Stored payload exceeds bounds");

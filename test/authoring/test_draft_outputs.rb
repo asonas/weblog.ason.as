@@ -6,6 +6,24 @@ require "weblog_authoring/development_database"
 require "weblog_authoring/lambda_api"
 
 class DraftOutputsTest < Minitest::Test
+  def test_completed_memo_stage_survives_repair_and_publication_retry
+    version = @publication.accept(@id, @publication.prepare(@id).merge("request_id" => "existing-stage")).fetch("id")
+    @jobs.run(@id, version)
+    db = SQLite3::Database.new(@root.join("drafts.sqlite3").to_s)
+    assert_empty db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('inbox_memos', 'inbox_memo_operations')")
+    db.execute("INSERT INTO article_publication_stages (article_id, version_id, stage, status, attempts, token, completed_at) VALUES (?, ?, 'memos', 'completed', 1, 'original-token', ?)", [@id, version, @now.utc.iso8601(6)])
+    before = @store.publication_stages(@id, version).find { |stage| stage.fetch("stage") == "memos" }
+    result = @jobs.repair
+    assert_equal "completed", result.fetch("status")
+    assert_equal 0, result.fetch("processed")
+    assert_equal "completed", @jobs.run(@id, version).fetch("status")
+    administration = WeblogAuthoring::DraftAdministration.new(store: @store, publication: @publication, database: @database)
+    assert_equal [@id], (administration.list.fetch("articles").map { |article| article.fetch("id") })
+    assert_equal before, (@store.publication_stages(@id, version).find { |stage| stage.fetch("stage") == "memos" })
+  ensure
+    db&.close
+  end
+
   def test_only_requested_publication_is_purged_after_activation_and_can_resume_after_interruption
     publication = WeblogAuthoring::DraftPublication.local(store: @store, invalidate_cache: true)
     expected = nil
