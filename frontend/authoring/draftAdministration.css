@@ -928,8 +928,3 @@ body:has(.draft-admin) .page-shell {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.memo-inbox__hint {
-  padding: 0.5rem 0.75rem 0;
-  color: var(--muted-ink);
-  font-size: 0.75rem;
-}

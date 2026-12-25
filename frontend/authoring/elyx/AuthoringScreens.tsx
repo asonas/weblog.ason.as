@@ -277,56 +277,23 @@ function Inbox({ height = 320 }: { height?: number }) {
       <div className="draft-inbox__resize" />
       <section className="draft-inbox">
         <div className="draft-inbox__columns">
-          {["メモ", "写真", "動画", "Raindrop", "Bsky（自分の投稿）"].map(
-            (label) => (
-              <section
-                className={
-                  label === "メモ"
-                    ? "draft-inbox__column memo-inbox"
-                    : "draft-inbox__column"
-                }
-                key={label}
-              >
-                <header className="draft-inbox__column-header">
-                  {label === "メモ" ? (
-                    <>
-                      <h3>メモ</h3>
-                      <button
-                        type="button"
-                        className="draft-inbox__reload"
-                        aria-label="メモを追加"
-                      >
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                        >
-                          <path d="M12 5v14M5 12h14" />
-                        </svg>
-                      </button>
-                    </>
-                  ) : (
-                    <h2>
-                      {label} <span className="draft-inbox__count">0</span>
-                    </h2>
-                  )}
-                  <button
-                    className="draft-inbox__reload"
-                    type="button"
-                    aria-label="再読み込み"
-                  >
-                    <AuthoringIcon name="refresh" />
-                  </button>
-                </header>
-                <p className="draft-inbox__empty">
-                  {label === "メモ"
-                    ? "まだメモがありません"
-                    : "まだ素材がありません"}
-                </p>
-              </section>
-            ),
-          )}
+          {["写真", "動画", "Raindrop", "Bsky（自分の投稿）"].map((label) => (
+            <section className="draft-inbox__column" key={label}>
+              <header>
+                <h2>
+                  {label} <span className="draft-inbox__count">0</span>
+                </h2>
+                <button
+                  className="draft-inbox__reload"
+                  type="button"
+                  aria-label="再読み込み"
+                >
+                  <AuthoringIcon name="refresh" />
+                </button>
+              </header>
+              <p className="draft-inbox__empty">まだ素材がありません</p>
+            </section>
+          ))}
         </div>
       </section>
     </div>

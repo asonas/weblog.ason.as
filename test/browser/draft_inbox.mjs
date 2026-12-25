@@ -46,7 +46,10 @@ try {
   await page.route("**/api/page-names", (route) => route.fulfill({
     contentType: "application/json", body: '{"names":[]}',
   }));
-  await page.route("**/api/inbox/memos", route => route.fulfill({ json: { memos: [] } }));
+  const removedInboxRequests = [];
+  page.on("request", request => {
+    if (/\/api\/inbox\/memos(?:[/?]|$)/.test(request.url())) removedInboxRequests.push(request.url());
+  });
   await page.route("**/api/inbox/sources/bluesky/status", route => route.fulfill({ json: { status: "reauthorization_required", did: "did:plc:test" } }));
   let connects = 0;
   await page.route("**/api/inbox/sources/bluesky/connect", route => {
@@ -63,9 +66,8 @@ try {
     await column.getByText("まだ素材がありません").waitFor();
     await column.getByRole("button", { name: `${label}を再読み込み`, exact: true }).waitFor();
   }
-  const memos = inbox.getByRole("region", { name: "メモ", exact: true });
-  await memos.getByText("まだメモがありません").waitFor();
-  await memos.getByRole("button", { name: "メモを追加", exact: true }).waitFor();
+  assert.equal(await inbox.getByRole("region", { name: "メモ", exact: true }).count(), 0);
+  assert.equal(await inbox.locator(".draft-inbox__column").count(), 4);
   assert.equal(await video.getByRole("button", { name: "動画を開く" }).count(), 0, "An empty video column is not collapsed");
   const bluesky = inbox.getByRole("region", { name: "Bsky（自分の投稿）", exact: true });
   await bluesky.getByRole("button", { name: /再接続する/ }).click();
@@ -118,6 +120,7 @@ try {
   await photos.getByText("使用済み：使った記事").waitFor();
   assert.equal(await photos.getByText("使用済み").count(), 1, "Only the photo already used in an article is marked");
   await inbox.getByRole("region", { name: "Raindrop", exact: true }).getByRole("button", { name: "Raindropを本文へ追加（ブックマークの題）", exact: true }).waitFor();
+  assert.deepEqual(removedInboxRequests, [], "The editor never requests the removed inbox API");
   console.log("PASS: empty columns keep their headers and say so; videos expand through seven days, collapse after seven days, reopen by keyboard, and expand when a recent video arrives");
 } finally {
   await browser?.close();

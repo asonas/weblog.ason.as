@@ -27,9 +27,7 @@ try {
   browser = await chromium.launch({ channel: "chrome", headless: true });
   const page = await browser.newPage();
   let inboxItems = [];
-  let memos = [];
   await page.route("**/api/inbox", route => route.fulfill({ json: { items: inboxItems } }));
-  await page.route("**/api/inbox/memos", route => route.fulfill({ json: { memos } }));
   await page.goto("http://127.0.0.1:15182/draft-editor");
   const title = page.getByRole("textbox", { name: "タイトル", exact: true });
   await title.waitFor();
@@ -120,22 +118,20 @@ try {
   await fifth.waitFor();
   assert.equal(await fifth.inputValue(), "プラスで追加したかけら");
   const inbox = page.getByRole("region", { name: "素材", exact: true });
-  assert.equal(await inbox.locator(".draft-inbox__column").count(), 5, "Empty columns keep their headers");
+  assert.equal(await inbox.locator(".draft-inbox__column").count(), 4, "Empty columns keep their headers");
   inboxItems = [
     { id: "photo", source: "photo", kind: "photo", payload: {} },
     { id: "video", source: "video", kind: "video", payload: {} },
     { id: "bookmark", source: "raindrop", kind: "bookmark", payload: {} },
     { id: "post", source: "bluesky", kind: "post", payload: {} },
   ];
-  memos = [{ id: crypto.randomUUID(), body: "表示確認のメモ", revision: 1, updated_at: new Date().toISOString() }];
   await page.reload();
-  await page.getByRole("textbox", { name: "メモ本文", exact: true }).waitFor();
-  assert.equal(await inbox.locator(".draft-inbox__column").count(), 5);
+  await inbox.getByRole("button", { name: /^写真を本文へ追加（/ }).waitFor();
+  assert.equal(await inbox.locator(".draft-inbox__column").count(), 4);
   inboxItems = [];
-  memos = [];
   await page.reload();
   await fifth.waitFor();
-  await page.getByRole("textbox", { name: "メモ本文", exact: true }).waitFor({ state: "detached" });
+  await inbox.getByRole("region", { name: "動画", exact: true }).getByText("まだ素材がありません").waitFor();
   const draftId = new URL(page.url()).searchParams.get("id");
   await open.click();
   deleteApproved = true;
@@ -145,7 +141,7 @@ try {
   console.log("PASS: cover candidates include all pieces in article order, deduplicate images, exclude code, and remain unchanged when changing the active piece");
   console.log("PASS: a named article displays four editable pieces and preserves later-piece edits after reload");
   console.log("PASS: the plus button appends an empty focused piece and saves its input across reloads");
-  console.log("PASS: all five inbox columns keep their headers whether or not they hold items");
+  console.log("PASS: all four inbox columns keep their headers whether or not they hold items");
   console.log("PASS: article settings contains download and guarded deletion, exports all pieces, fits 1280/390/320px, and restores focus on Escape");
 } finally {
   await browser?.close();

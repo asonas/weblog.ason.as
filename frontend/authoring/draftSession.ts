@@ -970,31 +970,6 @@ export class DraftSession extends EventTarget {
     this.addPiece(body);
   }
 
-  async prepareMemoAdoption(memoId: string, memoRevision: number) {
-    if (!this.pieces || this.isPublishing || this.isComposing)
-      throw new Error("日記の同期が終わってから取り込んでください。");
-    if (this.isTitlePrefilled) this.changed();
-    await this.sync();
-    if (this.error || this.hasPendingChanges())
-      throw new Error(
-        this.error || "未送信の変更を保存してから取り込んでください。",
-      );
-    await this.request("", "PUT", {
-      protocol: 1,
-      generation: 1,
-      format: "pieces",
-      piece_id: this.pieces.server.piece_ids[0] || crypto.randomUUID(),
-      tags: this.pieces.server.tags,
-    });
-    return {
-      memo_id: memoId,
-      expected_revision: memoRevision,
-      structure_revision: this.pieces.server.revision,
-      operation_id: crypto.randomUUID(),
-      piece_id: crypto.randomUUID(),
-    };
-  }
-
   async deleteDraft() {
     if (this.isPublishing || this.isComposing) return;
     await this.sync();

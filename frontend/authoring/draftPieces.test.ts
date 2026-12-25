@@ -7,7 +7,6 @@ import {
   pieceMarkdown,
   receiveStructure,
 } from "./draftPieces";
-import { acceptMemoSave, type LocalMemo, memoNeedsSave } from "./memoStore";
 
 function initial(): DraftPieces {
   const structure = {
@@ -60,39 +59,4 @@ test("two offline tabs preserve both structural proposals and the body of remove
     "二つ目\n\n---\n\n本文\n\n---\n\n同じかけら\n\n[[日記]]",
   );
   assert.equal(doc.getText("piece:retired").toString(), "未送信の文章");
-});
-
-test("a conflict-copy acknowledgement retains typing made during the request for the next save", () => {
-  const memo: LocalMemo = {
-    key: "local",
-    id: "original",
-    body: "送信中に追記",
-    savedBody: "元の本文",
-    revision: 2,
-    updatedAt: "2026-10-01",
-  };
-  const saved = acceptMemoSave(
-    memo,
-    {
-      kind: "save",
-      path: "/api/inbox/memos/original",
-      method: "PUT",
-      payload: {
-        operation_id: "stable",
-        expected_revision: 2,
-        body: "送信した本文",
-      },
-    },
-    {
-      id: "conflict-copy",
-      revision: 1,
-      state: "available",
-      result: "preserved_as_new",
-    },
-  );
-  assert.equal(saved.id, "conflict-copy");
-  assert.equal(saved.body, "送信中に追記");
-  assert.equal(saved.savedBody, "送信した本文");
-  assert.equal(saved.revision, 1);
-  assert.ok(memoNeedsSave(saved));
 });

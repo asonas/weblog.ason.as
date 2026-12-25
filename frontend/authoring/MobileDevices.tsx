@@ -185,7 +185,7 @@ export function MobileDevices({ csrf }: { csrf: () => Promise<string> }) {
     if (
       !window.confirm(
         `「${device.name}」の接続を解除しますか？
-この端末からは写真やメモを送れなくなります。再び使うには、アプリで接続し直してください。`,
+この端末からは写真を送れなくなります。再び使うには、アプリで接続し直してください。`,
       )
     )
       return;
@@ -229,7 +229,7 @@ export function MobileDevices({ csrf }: { csrf: () => Promise<string> }) {
         <header className="draft-admin-heading">
           <h1>端末</h1>
           <p>
-            スマホのweblogアプリと接続して、写真やメモをインボックスへ送れます。インボックスは、記事のエディタの下に表示されます。
+            スマホのweblogアプリと接続して、写真をインボックスへ送れます。インボックスは、記事のエディタの下に表示されます。
           </p>
         </header>
         <div className="mobile-devices-tools">
