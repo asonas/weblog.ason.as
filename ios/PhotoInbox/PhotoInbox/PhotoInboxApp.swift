@@ -56,8 +56,6 @@ struct PhotoInboxApp: App {
         PhotoGridView(library: library, uploads: uploads, selection: selection)
           .tabItem { Label("写真", systemImage: "photo") }
           .badge(uploads.failuresByAssetID.count)
-        MemoListView()
-          .tabItem { Label("メモ", systemImage: "note.text") }
         RecordView(recorder: appDelegate.recorder)
           .tabItem { Label("記録", systemImage: "location") }
           .badge(

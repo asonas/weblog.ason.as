@@ -121,9 +121,9 @@ struct PairedDevice: Decodable, Sendable {
 }
 
 struct MobileAPIClient: Sendable {
-  let baseURL: URL
-  let token: String?
-  let transport: any HTTPTransport
+  private let baseURL: URL
+  private let token: String?
+  private let transport: any HTTPTransport
 
   init(baseURL: URL, token: String? = nil, transport: any HTTPTransport = URLSessionTransport()) {
     self.baseURL = baseURL
