@@ -9,23 +9,7 @@ export source = frame {
   width: 512px,
   layout: {stack: {direction: .column}},
   fill: ui.palette.paper,
-  children: [bar, first, second, append],
-
-  bar = frame {
-    width: 100%,
-    height: 52px,
-    layout: {stack: {justify-content: .space-between, align-items: .center}},
-    fill: ui.palette.subtle,
-    border: {color: ui.palette.divider, sides: .bottom},
-    padding: [0px, 24px],
-    children: label,
-
-    label = text {
-      fill: ui.palette.ink,
-      contents: "本文",
-      font-size: 14
-    }
-  }
+  children: [first, second, append],
 
   first = frame {
     width: 100%,

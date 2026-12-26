@@ -1409,7 +1409,6 @@ export function DraftEditor({
         <div
           className={`draft-editor__source${pieceDiary ? " draft-editor__source--pieces" : ""}`}
         >
-          {diary && <div className="draft-editor__pane-title">本文</div>}
           {(session?.pieces ? session.pieces.local.piece_ids : ["body"]).map(
             (id, index) => (
               <fieldset
@@ -1744,12 +1743,6 @@ export function DraftEditor({
           className={`draft-preview${isPreviewOpen ? " is-open" : ""}`}
           aria-label="作業版の表示"
         >
-          {diary && session && (
-            <div className="draft-editor__pane-title">
-              プレビュー
-              <span>weblog.ason.as/{session.metadata.title}</span>
-            </div>
-          )}
           {session && previewSource && (
             <DraftPreview
               body={previewSource.body}

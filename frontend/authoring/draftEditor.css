@@ -266,7 +266,6 @@ html[data-draft-workspace="true"] body {
 }
 
 .draft-editor[data-diary="true"] {
-  --pane-header-height: 3.25rem;
   & .draft-editor__titlebar {
     padding: 1rem 1.5rem;
     justify-content: space-between;
@@ -288,11 +287,6 @@ html[data-draft-workspace="true"] body {
   & .draft-editor__publish {
     min-inline-size: 2.75rem;
     min-block-size: 2.75rem;
-  }
-  &
-    .draft-editor__source:not(.draft-editor__source--pieces)
-    > .draft-piece-editor {
-    block-size: calc(100% - var(--pane-header-height));
   }
 }
 
@@ -383,28 +377,6 @@ html[data-draft-workspace="true"] body {
 .draft-diary-title [role="alert"] {
   color: var(--danger);
   font-size: var(--text-meta);
-}
-.draft-editor__pane-title {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  justify-content: space-between;
-  block-size: var(--pane-header-height);
-  padding-inline: clamp(0.75rem, 2vw, 1.5rem);
-  background: var(--card-surface);
-  border-block-end: 1px solid var(--separator);
-  font-size: 0.875rem;
-  white-space: nowrap;
-}
-.draft-editor__pane-title span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  direction: rtl;
-  color: var(--muted-ink);
-  font: 0.8125rem / 1.5 var(--authoring-font-mono);
 }
 
 .draft-editor input,

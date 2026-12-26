@@ -128,30 +128,7 @@ export diary = frame {
       height: 100%,
       layout: {stack: {direction: .column}},
       overflow: .scroll,
-      children: [label, page],
-
-      label = frame {
-        width: 100%,
-        height: 52px,
-        layout: {stack: {justify-content: .space-between, align-items: .center}},
-        fill: ui.palette.subtle,
-        border: {color: ui.palette.divider, sides: .bottom},
-        padding: [0px, 24px],
-        children: [name, address],
-
-        name = text {
-          fill: ui.palette.ink,
-          contents: "プレビュー",
-          font-size: 14
-        }
-
-        address = text {
-          fill: ui.palette.muted,
-          contents: "weblog.ason.as/2026-12-18",
-          font-size: 13,
-          font-family: "Menlo"
-        }
-      }
+      children: page,
 
       page = frame : article.reading {
         width: 100%,
