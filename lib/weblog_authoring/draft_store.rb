@@ -19,6 +19,8 @@ require_relative "draft_webmentions"
 require_relative "draft_cache_store"
 require_relative "agent_token_store"
 require_relative "draft_agent_edits"
+require_relative "agent_edit_store"
+require_relative "agent_draft_creation"
 
 module WeblogAuthoring
   class DraftStore
@@ -34,6 +36,8 @@ module WeblogAuthoring
     include DraftCacheStore
     include AgentTokenStore
     include DraftAgentEdits
+    include AgentEditStore
+    include AgentDraftCreation
     class Error < StandardError
       attr_reader :status
 
@@ -49,7 +53,13 @@ module WeblogAuthoring
       def initialize(code, details = {})
         @code = code
         @details = details
-        super(code, { "draft_not_found" => 404, "version_conflict" => 409, "request_id_reused" => 409, "busy" => 503 }.fetch(code, 422))
+        super(code, { "rate_limited" => 429, "already_exists" => 409, "draft_not_found" => 404, "version_conflict" => 409, "request_id_reused" => 409, "busy" => 503 }.fetch(code, 422))
+      end
+    end
+
+    class BusyError < Error
+      def initialize
+        super("公開版の復元に失敗しました。", 503)
       end
     end
 
@@ -108,6 +118,7 @@ module WeblogAuthoring
         db.query(ArticleStructure.schema(db.prefix))
         db.query(PieceMentions.schema(db.prefix))
         db.query(AgentTokenStore.schema(db.prefix))
+        AgentEditStore.schema(db.prefix).each { |statement| db.query(statement) }
         setup_publications(db)
         setup_outputs(db)
         setup_cache(db)
@@ -190,46 +201,9 @@ module WeblogAuthoring
     def daily_draft(date, tags: [])
       @connect.call do |db|
         db.transaction do
-          owner = db.query(<<~SQL, [date]).first
-            SELECT routes.article_id
-            FROM #{db.prefix}article_publication_routes routes
-            JOIN #{db.prefix}article_publication_heads heads ON heads.article_id = routes.article_id
-            JOIN #{db.prefix}article_published_versions versions ON versions.id = heads.active_id
-            WHERE routes.route = $1 AND versions.route = $1
-          SQL
-          next document(db, owner.fetch("article_id")) if owner
-          cursor = ""
-          found = nil
-          loop do
-            rows = db.query("SELECT id, metadata FROM #{db.prefix}articles WHERE id > $1 ORDER BY id LIMIT 25", [cursor])
-            found = rows.find do |row|
-              metadata = JSON.parse(row.fetch("metadata")).transform_values { |field| field.fetch("value") }
-              metadata["page_type"] == "date" && self.class.working_route(metadata) == date
-            end
-            break if found || rows.length < 25
-            cursor = rows.last.fetch("id")
-          end
-          next document(db, found.fetch("id")) if found
-          metadata = DEFAULT_METADATA.merge("title" => date, "page_type" => "date", "page_date" => date).transform_values { |value| { "value" => value, "revision" => 0 } }
-          now = Time.now.utc.iso8601(6)
-          attempt = 0
-          loop do
-            hex = Digest::SHA256.hexdigest("draft-diary:#{date}:#{attempt}")[0, 32]
-            id = [hex[0, 8], hex[8, 4], hex[12, 4], hex[16, 4], hex[20, 12]].join("-")
-            if db.query("SELECT article_id FROM #{db.prefix}article_structures WHERE article_id = $1 AND format = 'deleted'", [id]).any?
-              attempt += 1
-              next
-            end
-            inserted = db.query("INSERT INTO #{db.prefix}articles (id, generation, head, metadata, created_at, updated_at) VALUES ($1, 1, 0, $2, $3, $3) ON CONFLICT (id) DO NOTHING RETURNING id", [id, JSON.generate(metadata), now])
-            if @pieces_enabled && !inserted.empty?
-              ids, validated_tags = validate_structure!([SecureRandom.uuid], tags)
-              db.query("INSERT INTO #{db.prefix}article_structures (article_id, format, revision, piece_ids, deleted_ids, tags) VALUES ($1, 'pieces', 0, $2, '[]', $3)", [id, JSON.generate(ids), JSON.generate(validated_tags)])
-            end
-            stored = document(db, id).fetch("metadata").transform_values { |field| field.fetch("value") }
-            break document(db, id) if stored["page_type"] == "date" && self.class.working_route(stored) == date
-            # A previous daily draft may have been renamed before publication.
-            attempt += 1
-          end
+          owner = daily_draft_owner(db, date)
+          next document(db, owner) if owner
+          insert_daily_draft(db, date, tags:)
         end
       end
     end
@@ -403,7 +377,7 @@ module WeblogAuthoring
           current = document(db, id)
           checkpoint = stored_checkpoint(db, id)
           { "article_id" => id, "generation" => current.fetch("generation"), "protocol" => 1,
-            "metadata" => current.fetch("metadata"),
+            "metadata" => current.fetch("metadata"), "updated_at" => current.fetch("updated_at"),
             "through" => current.fetch("head"), "expected_checkpoint" => checkpoint ? checkpoint.fetch("through") : 0,
             "checkpoint" => checkpoint, }.merge(current.slice("format", "structure"))
         end
@@ -495,6 +469,52 @@ module WeblogAuthoring
     end
 
     private
+
+    def daily_draft_owner(db, date)
+      owner = db.query(<<~SQL, [date]).first
+        SELECT routes.article_id
+        FROM #{db.prefix}article_publication_routes routes
+        JOIN #{db.prefix}article_publication_heads heads ON heads.article_id = routes.article_id
+        JOIN #{db.prefix}article_published_versions versions ON versions.id = heads.active_id
+        WHERE routes.route = $1 AND versions.route = $1
+      SQL
+      return owner.fetch("article_id") if owner
+      cursor = ""
+      found = nil
+      loop do
+        rows = db.query("SELECT id, metadata FROM #{db.prefix}articles WHERE id > $1 ORDER BY id LIMIT 25", [cursor])
+        found = rows.find do |row|
+          metadata = JSON.parse(row.fetch("metadata")).transform_values { |field| field.fetch("value") }
+          metadata["page_type"] == "date" && self.class.working_route(metadata) == date
+        end
+        break if found || rows.length < 25
+        cursor = rows.last.fetch("id")
+      end
+      found && found.fetch("id")
+    end
+
+    def insert_daily_draft(db, date, tags:)
+      metadata = DEFAULT_METADATA.merge("title" => date, "page_type" => "date", "page_date" => date).transform_values { |value| { "value" => value, "revision" => 0 } }
+      now = Time.now.utc.iso8601(6)
+      attempt = 0
+      loop do
+        hex = Digest::SHA256.hexdigest("draft-diary:#{date}:#{attempt}")[0, 32]
+        id = [hex[0, 8], hex[8, 4], hex[12, 4], hex[16, 4], hex[20, 12]].join("-")
+        if db.query("SELECT article_id FROM #{db.prefix}article_structures WHERE article_id = $1 AND format = 'deleted'", [id]).any?
+          attempt += 1
+          next
+        end
+        inserted = db.query("INSERT INTO #{db.prefix}articles (id, generation, head, metadata, created_at, updated_at) VALUES ($1, 1, 0, $2, $3, $3) ON CONFLICT (id) DO NOTHING RETURNING id", [id, JSON.generate(metadata), now])
+        if @pieces_enabled && !inserted.empty?
+          ids, validated_tags = validate_structure!([SecureRandom.uuid], tags)
+          db.query("INSERT INTO #{db.prefix}article_structures (article_id, format, revision, piece_ids, deleted_ids, tags) VALUES ($1, 'pieces', 0, $2, '[]', $3)", [id, JSON.generate(ids), JSON.generate(validated_tags)])
+        end
+        stored = document(db, id).fetch("metadata").transform_values { |field| field.fetch("value") }
+        break document(db, id) if stored["page_type"] == "date" && self.class.working_route(stored) == date
+        # A previous daily draft may have been renamed before publication.
+        attempt += 1
+      end
+    end
 
     def validate_update_manifest(payload)
       update_id = payload["update_id"]

@@ -80,6 +80,9 @@ class DsqlBootstrapTest < Minitest::Test
       draft_checkpoints
       draft_checkpoint_chunks
       article_atom_ids
+      agent_edits
+      agent_edit_bodies
+      agent_draft_requests
     ].each do |table|
       assert(connection.statements.any? { |statement| statement.to_s.include?("weblog_authoring.#{table}") })
     end

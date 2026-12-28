@@ -1,0 +1,9 @@
+module WeblogAuthoring
+  class AgentDrafts
+    def initialize: (store: DraftStore, publication: DraftPublication, ?clock: ^() -> Time) -> void
+    def list: (?query: String?, ?cursor: String?) -> Hash[String, untyped]
+    def get: (String) -> Hash[String, untyped]
+    def create: (agent: AgentTokens::Principal, request_id: String, body: String, ?title: String?, ?date: String?, ?tags: Array[String]) -> Hash[String, untyped]
+    def update: (agent: AgentTokens::Principal, request_id: String, id: String, expected_version: Integer, ?changes: Array[Hash[String, untyped]], ?title: String?, ?tags: Array[String]?) -> Hash[String, untyped]
+  end
+end

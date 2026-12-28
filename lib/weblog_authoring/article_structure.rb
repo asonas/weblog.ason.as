@@ -70,6 +70,7 @@ module WeblogAuthoring
           %w[draft_updates draft_chunks draft_uploads draft_upload_chunks draft_checkpoint_heads draft_checkpoints draft_checkpoint_chunks draft_working_hashes article_published_versions article_publication_jobs article_publication_heads article_publication_receipts article_publication_routes article_publication_stages article_publication_dispatches article_html_outputs article_atom_ids article_webmention_requests article_route_reservations article_redirects article_rename_members].each do |table|
             db.query("DELETE FROM #{db.prefix}#{table} WHERE article_id = $1", [id])
           end
+          db.query("DELETE FROM #{db.prefix}agent_edit_bodies WHERE edit_id IN (SELECT id FROM #{db.prefix}agent_edits WHERE article_id = $1)", [id])
           db.query("DELETE FROM #{db.prefix}article_piece_links WHERE article_id = $1", [id])
           db.query("DELETE FROM #{db.prefix}articles WHERE id = $1", [id])
           if format

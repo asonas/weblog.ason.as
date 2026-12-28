@@ -1,5 +1,5 @@
 import type { Handler, ScheduledEvent } from "aws-lambda";
-import { buildAgentEdit } from "./agentEdit.js";
+import { buildAgentCreate, buildAgentEdit } from "./agentEdit.js";
 import { maintainDraftCheckpoints } from "./maintenance.js";
 import { migrateArticle } from "./migrateArticle.js";
 import { measureOperation } from "./operationMetrics.js";
@@ -11,6 +11,7 @@ type DraftWorkerEvent =
   | { operation: "publication"; article_id: string }
   | { operation: "publication_batch"; article_ids: string[] }
   | { operation: "agent_edit"; article_id: string; request: unknown }
+  | { operation: "agent_create"; body: unknown; tags: unknown }
   | { operation: "migration"; article_id: string; diary: boolean };
 
 export const handler: Handler<DraftWorkerEvent> = async (event, context) => {
@@ -20,6 +21,7 @@ export const handler: Handler<DraftWorkerEvent> = async (event, context) => {
     "publication_batch",
     "migration",
     "agent_edit",
+    "agent_create",
     "maintenance",
   ].includes(operation)
     ? `draft_${operation}`
@@ -30,6 +32,8 @@ export const handler: Handler<DraftWorkerEvent> = async (event, context) => {
 };
 
 async function dispatch(event: DraftWorkerEvent) {
+  if ("operation" in event && event.operation === "agent_create")
+    return buildAgentCreate(event.body, event.tags);
   if (
     ("operation" in event &&
       (event.operation === "publication" ||

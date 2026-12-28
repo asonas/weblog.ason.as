@@ -27,8 +27,7 @@ module WeblogAuthoring
         raise DraftStore::Error.new("公開版の復元に失敗しました。", 503) if response.function_error
         JSON.parse(response.payload.read)
       rescue Aws::Lambda::Errors::TooManyRequestsException
-        raise DraftStore::AgentEditError, "busy" if payload["operation"] == "agent_edit"
-        raise DraftStore::Error.new("公開版の復元に失敗しました。", 503)
+        raise DraftStore::BusyError
       rescue Aws::Lambda::Errors::ServiceError
         raise DraftStore::Error.new("公開版の復元に失敗しました。", 503)
       end
@@ -39,7 +38,9 @@ module WeblogAuthoring
       edit_article = lambda do |job, request|
         invoke.call("operation" => "agent_edit", "article_id" => job.fetch("article_id"), "request" => request)
       end
-      new(store:, reconstruct_many:, migrate_article:, edit_article:, invalidate_cache:) do |job|
+      create_article = ->(body, tags) { invoke.call("operation" => "agent_create", "body" => body, "tags" => tags) }
+      read_article = ->(job) { invoke.call("operation" => "publication", "article_id" => job.fetch("article_id")) }
+      new(store:, reconstruct_many:, migrate_article:, edit_article:, create_article:, read_article:, invalidate_cache:) do |job|
         invoke.call("operation" => "publication", "article_id" => job.fetch("article_id"))
       end
     end
@@ -54,7 +55,9 @@ module WeblogAuthoring
       end
       migrate_article = ->(job, diary) { invoke.call(job.merge("operation" => "migration", "diary" => diary)) }
       edit_article = ->(job, request) { invoke.call(reconstruction_job(store, job.fetch("article_id")).merge("operation" => "agent_edit", "request" => request)) }
-      new(store:, migrate_article:, edit_article:, invalidate_cache:, &invoke)
+      create_article = ->(body, tags) { invoke.call("operation" => "agent_create", "body" => body, "tags" => tags) }
+      read_article = ->(job) { invoke.call(reconstruction_job(store, job.fetch("article_id"))) }
+      new(store:, migrate_article:, edit_article:, create_article:, read_article:, invalidate_cache:, &invoke)
     end
 
     def self.resolve_local_dependency(root, relative_path)
@@ -65,12 +68,14 @@ module WeblogAuthoring
       File.join(root, relative_path)
     end
 
-    def initialize(store:, reconstruct_many: nil, migrate_article: nil, edit_article: nil, invalidate_cache: false, &reconstruct)
+    def initialize(store:, reconstruct_many: nil, migrate_article: nil, edit_article: nil, create_article: nil, read_article: nil, invalidate_cache: false, &reconstruct)
       @store = store
       @reconstruct = reconstruct
       @reconstruct_many = reconstruct_many
       @migrate_article = migrate_article
       @edit_article = edit_article
+      @create_article = create_article
+      @read_article = read_article || reconstruct
       @invalidate_cache = invalidate_cache
     end
 
@@ -85,7 +90,7 @@ module WeblogAuthoring
       end
     end
 
-    def agent_edit(id, update_id:, expected_version:, changes:, title: nil, tags: nil)
+    def agent_edit(id, update_id:, expected_version:, changes:, title: nil, tags: nil, audit: nil)
       unless expected_version.is_a?(Integer) && expected_version >= 0
         raise DraftStore::AgentEditError.new("invalid_request", { "field" => "expected_version" })
       end
@@ -118,10 +123,34 @@ module WeblogAuthoring
       if error
         raise DraftStore::AgentEditError.new(error.fetch("code"), error.slice("change_index", "piece_id"))
       end
-      @store.save_agent_edit(id, update_id:, expected_version:, fingerprint:, seed:, title:)
+      @store.save_agent_edit(id, update_id:, expected_version:, fingerprint:, seed:, title:, audit:)
+    rescue DraftStore::BusyError
+      raise DraftStore::AgentEditError, "busy"
     rescue DraftStore::Error => error
       raise DraftStore::AgentEditError, "draft_not_found" if error.status == 404
       raise
+    end
+
+    def agent_content(job)
+      @read_article.call(job)
+    rescue DraftStore::BusyError
+      raise DraftStore::AgentEditError, "busy"
+    end
+
+    def agent_create(body:, tags:)
+      seed = @create_article.call(body, tags)
+      raise DraftStore::AgentEditError, seed.fetch("error").fetch("code") if seed["error"]
+      seed
+    rescue DraftStore::BusyError
+      raise DraftStore::AgentEditError, "busy"
+    end
+
+    def self.validated_route(title)
+      route = WeblogAuthoring.validate_page_name(title)
+      raise DraftStore::Error, "このURLはシステムが使用しています。" if route == "llms.txt" || %w[draft-editor draft-offline.js published sitemap.xml].include?(route.split("/").first)
+      route
+    rescue ArgumentError => error
+      raise DraftStore::Error, ROUTE_ERRORS.fetch(error.message, error.message)
     end
 
     def migrate_article(id, request)
@@ -269,8 +298,7 @@ module WeblogAuthoring
         metadata["content"] = { "format" => "pieces", "pieces" => result.fetch("pieces"), "tags" => structure.fetch("tags") }
         metadata["draft_head"] = job.fetch("through")
       end
-      route = WeblogAuthoring.validate_page_name(DraftStore.working_route(metadata))
-      raise DraftStore::Error, "このURLはシステムが使用しています。" if route == "llms.txt" || %w[draft-editor draft-offline.js published sitemap.xml].include?(route.split("/").first)
+      route = self.class.validated_route(DraftStore.working_route(metadata))
       raise DraftStore::Error, "日記の日付はYYYY-MM-DDで指定してください。" if metadata.fetch("page_type") == "date" && !WeblogAuthoring::DATE_NAME.match?(route)
       Date.iso8601(route) if metadata.fetch("page_type") == "date"
       hash = DraftPublications.content_hash(body, metadata)

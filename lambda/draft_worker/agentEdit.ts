@@ -10,6 +10,27 @@ type Change =
   | { piece_id: string; body: string }
   | { after?: string | null; body: string };
 type Request = { changes: Change[]; tags?: string[] };
+
+export function buildAgentCreate(body: unknown, tags: unknown) {
+  const piece_id = randomUUID();
+  const base = reconstructDraft({
+    protocol: 1,
+    generation: 1,
+    format: "pieces",
+    structure: {
+      revision: 0,
+      piece_ids: [piece_id],
+      deleted_ids: [],
+      tags: [],
+    },
+    through: 0,
+    updates: [],
+  });
+  return {
+    ...buildAgentEdit(base, { changes: [{ piece_id, body }], tags }),
+    piece_id,
+  };
+}
 class EditError extends Error {
   constructor(
     readonly code: string,

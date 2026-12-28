@@ -301,6 +301,7 @@ module WeblogAuthoring
       response = jobs ? json_response(200, jobs.repair) : publish_feed
       image_inbox.finalize unless @asset_bucket.nil?
       @database.cleanup_mobile_uploads if @database.respond_to?(:cleanup_mobile_uploads)
+      @draft_store&.cleanup_agent_edit_bodies(now: @clock.call)
       response
     end
 

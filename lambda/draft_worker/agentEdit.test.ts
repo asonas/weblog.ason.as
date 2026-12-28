@@ -1,17 +1,66 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import type { Context } from "aws-lambda";
 import * as Y from "yjs";
 import {
   pieceMarkdown,
   receiveStructure,
 } from "../../frontend/authoring/draftPieces.js";
-import { buildAgentEdit } from "./agentEdit.js";
+import { buildAgentCreate, buildAgentEdit } from "./agentEdit.js";
+import { handler } from "./handler.js";
 import { migrateArticle } from "./migrateArticle.js";
 import { reconstructDraft } from "./reconstruct.js";
 
 const id = "00000000-0000-0000-0000-000000000001";
 const other = "00000000-0000-0000-0000-000000000002";
+
+test("agent_create のhandlerはDSQL環境がなくても作成できる", async () => {
+  const result = await handler(
+    { operation: "agent_create", body: "本文", tags: [] },
+    { awsRequestId: "create-test" } as Context,
+    () => {},
+  );
+  assert.ok(result && "data" in result && result.data);
+  assert.equal(result.source_head, 0);
+});
+
+test("agent_create はDBなしで版1の本文とタグを作る", () => {
+  const seed = buildAgentCreate("本文\r\n次の行", ["タグ", "タグ"]);
+  assert.ok("data" in seed && seed.data);
+  assert.equal(seed.source_head, 0);
+  const restored = reconstructDraft({
+    protocol: 1,
+    generation: 1,
+    format: "pieces",
+    through: 1,
+    structure: {
+      revision: 0,
+      piece_ids: [seed.piece_id],
+      deleted_ids: [],
+      tags: ["タグ"],
+    },
+    updates: [
+      {
+        data: Buffer.from(seed.data, "base64"),
+        digest: seed.digest,
+        sequence: 1,
+      },
+    ],
+  });
+  assert.deepEqual(restored.pieces, [
+    { id: seed.piece_id, body: "本文\n次の行" },
+  ]);
+  assert.deepEqual(restored.tags, ["タグ"]);
+  assert.equal(
+    buildAgentCreate("x".repeat(512 * 1024 + 1), []).error?.code,
+    "too_large",
+  );
+  assert.equal(
+    buildAgentCreate("body", ["bad\ntag"]).error?.code,
+    "invalid_request",
+  );
+});
 function fixture(
   body = "前半の段落です。\n\n後半の文章です。",
   legacy = false,

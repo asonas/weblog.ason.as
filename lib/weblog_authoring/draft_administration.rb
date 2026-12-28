@@ -6,6 +6,12 @@ module WeblogAuthoring
   class DraftAdministration
     JAPANESE_WEEKDAYS = %w[日曜日 月曜日 火曜日 水曜日 木曜日 金曜日 土曜日].freeze
 
+    def self.daily_tags(date)
+      raise ArgumentError, "日付はYYYY-MM-DDで指定してください。" unless date.is_a?(String) && /\A\d{4}-\d{2}-\d{2}\z/.match?(date)
+      parsed = Date.iso8601(date)
+      [JAPANESE_WEEKDAYS.fetch(parsed.wday), parsed.strftime("%Y%m"), parsed.strftime("%m%d"), "日記"]
+    end
+
     def initialize(store:, publication:, database:)
       @store = store
       @publication = publication
@@ -14,8 +20,7 @@ module WeblogAuthoring
 
     def daily(date)
       raise DraftStore::Error, "日付はYYYY-MM-DDで指定してください。" unless date.is_a?(String) && /\A\d{4}-\d{2}-\d{2}\z/.match?(date)
-      parsed = Date.iso8601(date)
-      links = [JAPANESE_WEEKDAYS.fetch(parsed.wday), parsed.strftime("%Y%m"), parsed.strftime("%m%d"), "日記"]
+      links = self.class.daily_tags(date)
       draft = @store.daily_draft(date, tags: links)
       initial_body = draft.fetch("format") == "pieces" ? "" : "\n#{links.map { |name| "[[#{name}]]" }.join(' ')}"
       { "id" => draft.fetch("id"), "format" => draft.fetch("format"), "initial_body" => initial_body }
