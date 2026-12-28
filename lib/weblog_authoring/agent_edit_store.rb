@@ -2,6 +2,42 @@
 
 module WeblogAuthoring
   module AgentEditStore
+    def agent_edits(article_id: nil, cursor: nil)
+      position = decode_agent_edit_cursor(cursor)
+      @connect.call do |db|
+        values = []
+        conditions = []
+        if article_id
+          values << article_id
+          conditions << "e.article_id = $#{values.length}"
+        end
+        if position
+          values.concat(position)
+          conditions << "(e.created_at < $#{values.length - 1} OR (e.created_at = $#{values.length - 1} AND e.id < $#{values.length}))"
+        end
+        sql = agent_edit_select(db)
+        sql += " WHERE #{conditions.join(' AND ')}" unless conditions.empty?
+        rows = db.query("#{sql} ORDER BY e.created_at DESC, e.id DESC LIMIT 26", values)
+        page = rows.first(25)
+        next_cursor = rows.length > 25 ? Base64.urlsafe_encode64(JSON.generate(page.last.values_at("created_at", "id"))) : nil
+        { "agent_edits" => page.map { |row| agent_edit_summary(row) }, "cursor" => next_cursor }
+      end
+    end
+
+    def agent_edit(id)
+      @connect.call do |db|
+        row = db.query("#{agent_edit_select(db)} WHERE e.id = $1", [id]).first
+        next nil unless row
+        before = row["before_state"] ? JSON.parse(row.fetch("before_state")) : {}
+        pieces = db.query("SELECT piece_id, body FROM #{db.prefix}agent_edit_bodies WHERE edit_id = $1 ORDER BY piece_id", [id])
+        if before.key?("piece_ids")
+          order = before.fetch("piece_ids")
+          pieces = pieces.sort_by { |piece| [order.index(piece.fetch("piece_id")) || order.length, piece.fetch("piece_id")] }
+        end
+        agent_edit_summary(row).merge("before" => before, "pieces" => pieces)
+      end
+    end
+
     def self.schema(prefix)
       [
         "CREATE TABLE IF NOT EXISTS #{prefix}agent_edits (token_id TEXT NOT NULL, created_at TEXT NOT NULL, id TEXT NOT NULL, agent_name TEXT NOT NULL, tool TEXT NOT NULL, article_id TEXT NOT NULL, version_before INTEGER NOT NULL, version_after INTEGER NOT NULL, request_id TEXT NOT NULL, before_state TEXT, PRIMARY KEY (token_id, created_at, id))",
@@ -21,6 +57,29 @@ module WeblogAuthoring
     end
 
     private
+
+    def decode_agent_edit_cursor(cursor)
+      return nil if cursor.nil?
+      position = JSON.parse(Base64.urlsafe_decode64(cursor))
+      unless position.is_a?(Array) && position.length == 2 && position.all? { |value| value.is_a?(String) && !value.empty? }
+        raise ArgumentError
+      end
+      Time.iso8601(position.first)
+      position
+    rescue ArgumentError, JSON::ParserError
+      raise DraftStore::Error.new("Invalid cursor", 422)
+    end
+
+    def agent_edit_select(db)
+      "SELECT e.id, e.agent_name, e.tool, e.article_id, e.version_before, e.version_after, e.created_at, e.before_state, a.metadata FROM #{db.prefix}agent_edits e LEFT JOIN #{db.prefix}articles a ON a.id = e.article_id"
+    end
+
+    def agent_edit_summary(row)
+      summary = row.slice("id", "agent_name", "tool", "article_id", "created_at")
+      summary["article_title"] = row["metadata"] ? JSON.parse(row.fetch("metadata")).dig("title", "value").to_s : nil
+      %w[version_before version_after].each { |key| summary[key] = row.fetch(key).to_i }
+      summary
+    end
 
     def check_agent_edit_limit!(db, audit)
       token = audit.fetch("agent").id

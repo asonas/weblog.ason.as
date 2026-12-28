@@ -49,6 +49,8 @@ module WeblogAuthoring
     def proofreading_response: (lambda_event) -> lambda_response
     def draft_response: (lambda_event, String, String) -> lambda_response
     def agent_tokens_response: (lambda_event, String, String) -> lambda_response
+    def author_session_error: (lambda_event, String) -> lambda_response?
+    def agent_edits_response: (lambda_event, String, String) -> lambda_response
     def authoring_mcp_response: (lambda_event) -> lambda_response
     def draft_publication_response: (lambda_event, String, DraftStore, MatchData) -> lambda_response
     def draft_upload_response: (lambda_event, String, DraftStore, MatchData) -> lambda_response

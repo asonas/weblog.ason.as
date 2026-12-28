@@ -39,7 +39,7 @@ module WeblogAuthoring
       read_event = event.merge("rawPath" => path, "requestContext" => event.fetch("requestContext").merge("http" => event.fetch("requestContext").fetch("http").merge("method" => "GET")))
       response = if HOME_PATHS.include?(path)
                    home(event)
-                 elsif ["/search", "/authoring/articles", "/authoring/webmentions", "/authoring/devices", "/draft-editor"].include?(path)
+                 elsif ["/search", "/authoring/articles", "/authoring/webmentions", "/authoring/devices", "/authoring/agents", "/draft-editor"].include?(path)
                    object("index.html", "text/html; charset=utf-8")
                  elsif path == "/llms.txt"
                    { statusCode: 200, headers: { "content-type" => "text/plain; charset=utf-8", "cache-control" => SHORT_CACHE_CONTROL }, body: SiteContent::GUIDE }

@@ -179,7 +179,7 @@ class DraftSiteTest < Minitest::Test
       objects.put_object(bucket: "site", key: "index.html", body: "Management and home shell")
       # 管理画面と検索のシェルは共有キャッシュに載せない。トップページと同じindex.htmlを返すが、キャッシュ可能にするのはトップページのパスだけ
       { "/" => "public, max-age=0, s-maxage=60", "/index.html" => "public, max-age=0, s-maxage=60", "/search" => "no-store", "/draft-editor" => "no-store",
-        "/authoring/devices" => "no-store", "/authoring/articles" => "no-store", "/authoring/webmentions" => "no-store", }.each do |path, cache_control|
+        "/authoring/devices" => "no-store", "/authoring/agents" => "no-store", "/authoring/articles" => "no-store", "/authoring/webmentions" => "no-store", }.each do |path, cache_control|
         response = all_pages.call("rawPath" => path, "requestContext" => { "http" => { "method" => "GET" } })
         assert_equal "Management and home shell", response.fetch(:body)
         assert_equal cache_control, response.dig(:headers, "cache-control"), path

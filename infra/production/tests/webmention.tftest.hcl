@@ -88,10 +88,11 @@ run "webmention_receiver_guardrails" {
       for settings in aws_apigatewayv2_stage.authoring.route_settings : settings.route_key => "${settings.throttling_rate_limit}/${settings.throttling_burst_limit}"
       } == merge(
       { "POST /api/webmentions" = "2/10" },
+      { for route in ["GET /api/authoring/mcp", "POST /api/authoring/mcp"] : route => "2/10" },
       { for route in ["GET /", "HEAD /", "GET /{path+}", "HEAD /{path+}", "GET /search"] : route => "1/5" },
       { for route in ["GET /api/pages", "GET /api/pages/{id}", "GET /api/routes/{route+}", "GET /api/tags", "GET /api/archive", "GET /api/page-names", "GET /api/search", "GET /api/agents", "GET /api/mcp", "POST /api/mcp", "GET /api/related", "GET /api/diary-navigation", "GET /api/mentioned-by-days", "GET /api/editor/new", "GET /health"] : route => "5/20" },
     )
-    error_message = "Only the webmention receiver, public pages, public read APIs and read-only MCP may be throttled. Authoring writes, drafts and session checks must stay reachable."
+    error_message = "Only the webmention receiver, public pages, public APIs, public MCP and authoring MCP may be throttled. Other authoring writes, agent token management, agent edit history, drafts and session checks must stay reachable."
   }
 
   assert {

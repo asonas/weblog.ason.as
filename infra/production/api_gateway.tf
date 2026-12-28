@@ -45,6 +45,13 @@ resource "aws_apigatewayv2_route" "bluesky_oauth" {
 
 resource "aws_apigatewayv2_route" "authoring" {
   for_each = {
+    "GET /api/authoring/mcp"                                   = "NONE"
+    "POST /api/authoring/mcp"                                  = "NONE"
+    "GET /api/authoring/agent-tokens"                          = "NONE"
+    "POST /api/authoring/agent-tokens"                         = "NONE"
+    "DELETE /api/authoring/agent-tokens/{id}"                  = "NONE"
+    "GET /api/authoring/agent-edits"                           = "NONE"
+    "GET /api/authoring/agent-edits/{id}"                      = "NONE"
     "GET /health"                                              = "NONE"
     "GET /api/auth/session"                                    = "NONE"
     "GET /api/auth/github"                                     = "NONE"
@@ -135,6 +142,17 @@ resource "aws_apigatewayv2_stage" "authoring" {
     throttling_rate_limit  = 2
   }
 
+  # トークンの漏洩やクライアントの再送で、作者の編集と共用するLambdaを使い切らせない。
+  dynamic "route_settings" {
+    for_each = toset(["GET /api/authoring/mcp", "POST /api/authoring/mcp"])
+
+    content {
+      route_key              = aws_apigatewayv2_route.authoring[route_settings.value].route_key
+      throttling_burst_limit = var.authoring_mcp_throttling_burst_limit
+      throttling_rate_limit  = var.authoring_mcp_throttling_rate_limit
+    }
+  }
+
   # 上限はルートごとで、閲覧者ごとではない。CloudFrontにキャッシュが無いリクエストだけがここへ届く。存在しないURLを叩かれて枠を使い切られても作者が編集を始められるよう、/draft-editor と /authoring/* はこの上限に含めない。フィードとsitemapは1時間キャッシュされるので含めない。/api/* の上限は下の別の設定で決める
   dynamic "route_settings" {
     for_each = toset(["GET /", "HEAD /", "GET /{path+}", "HEAD /{path+}", "GET /search"])
@@ -220,4 +238,16 @@ resource "aws_lambda_permission" "webmention_receiver_api" {
   function_name = aws_lambda_function.webmention_receiver.function_name
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.authoring.execution_arn}/*/POST/api/webmentions"
+}
+
+variable "authoring_mcp_throttling_rate_limit" {
+  description = "Sustained requests per second each authoring MCP route accepts."
+  type        = number
+  default     = 2
+}
+
+variable "authoring_mcp_throttling_burst_limit" {
+  description = "Burst each authoring MCP route accepts before API Gateway answers 429."
+  type        = number
+  default     = 10
 }

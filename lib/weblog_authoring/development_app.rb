@@ -124,14 +124,14 @@ module WeblogAuthoring
 
     before do
       validate_loopback_host!
-      if request.path_info == "/api/authoring/agent-tokens" || request.path_info.start_with?("/api/authoring/agent-tokens/")
+      if request.path_info == "/api/authoring/agent-edits" || request.path_info.start_with?("/api/authoring/agent-edits/") || request.path_info == "/api/authoring/agent-tokens" || request.path_info.start_with?("/api/authoring/agent-tokens/")
         headers "Cache-Control" => "private, no-store"
         if settings.authentication_required
           halt 401, json_error(401, "ログインが切れました。GitHubでログインし直してください。") unless session[:github_user]
           unless session[:github_user].fetch("id") == settings.allowed_github_user_id
             halt 403, json_error(403, "このGitHubアカウントには編集の権限がありません。")
           end
-          if request.request_method != "GET"
+          if request.request_method != "GET" && !request.path_info.start_with?("/api/authoring/agent-edits")
             expected = session[:csrf_token].to_s
             supplied = request.env["HTTP_X_CSRF_TOKEN"].to_s
             unless !expected.empty? && Rack::Utils.secure_compare(expected, supplied)
@@ -140,6 +140,9 @@ module WeblogAuthoring
           end
         end
         halt 503, json_error(503, "トークンの管理は有効になっていません。") unless settings.draft_store
+        if request.path_info.start_with?("/api/authoring/agent-edits") && request.request_method != "GET"
+          halt 404, json_error(404, "Not Found")
+        end
       end
       if request.path_info == "/api/authoring/drafts" || request.path_info.start_with?("/api/authoring/drafts/")
         headers "Cache-Control" => "private, no-store"
@@ -454,6 +457,16 @@ module WeblogAuthoring
       end
     rescue Jev::Unavailable => error
       json_error(503, error.message)
+    end
+
+    get "/api/authoring/agent-edits" do
+      json_response(settings.draft_store.agent_edits(article_id: params["article_id"], cursor: params["cursor"]))
+    end
+
+    get "/api/authoring/agent-edits/:id" do
+      edit = settings.draft_store.agent_edit(params.fetch("id"))
+      halt 404, json_error(404, "Not Found") unless edit
+      json_response(edit)
     end
 
     get "/api/authoring/agent-tokens" do

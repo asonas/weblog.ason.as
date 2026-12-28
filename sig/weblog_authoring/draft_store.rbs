@@ -19,6 +19,8 @@ module WeblogAuthoring
       def initialize: () -> void
     end
     def cleanup_agent_edit_bodies: (now: Time) -> Integer
+    def agent_edits: (?article_id: String?, ?cursor: String?) -> Hash[String, untyped]
+    def agent_edit: (String) -> Hash[String, untyped]?
     def agent_edit_receipt: (String, String, String) -> Hash[String, untyped]?
     def save_agent_edit: (String, update_id: String, expected_version: Integer, fingerprint: String, seed: Hash[String, untyped], title: String?, ?audit: Hash[String, untyped]?) -> Hash[String, untyped]
     def create: (String, Hash[String, untyped]) -> Hash[String, untyped]
