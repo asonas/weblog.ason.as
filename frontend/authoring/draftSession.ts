@@ -46,7 +46,12 @@ type Changes = Partial<
   Record<Field, { value: string | null; expected_revision: number }>
 >;
 type MetadataConflicts = Partial<VersionedMetadata>;
-type Pending = { id: string; data: Uint8Array; piece_id?: string };
+type Pending = {
+  id: string;
+  data: Uint8Array;
+  piece_id?: string;
+  detached?: true;
+};
 type Flight = {
   format?: "pieces";
   protocol: number;
@@ -671,6 +676,7 @@ export class DraftSession extends EventTarget {
         }
         if (this.pieces) {
           const recovery = this.pending.flatMap((update) =>
+            !update.detached &&
             update.piece_id &&
             page.structure?.deleted_ids.includes(update.piece_id)
               ? [update.piece_id]
@@ -892,7 +898,7 @@ export class DraftSession extends EventTarget {
       deleted_ids: [...new Set([...this.pieces.local.deleted_ids, id])],
     };
     this.pending = this.pending.map((update) =>
-      update.piece_id === id ? { ...update, piece_id: undefined } : update,
+      update.piece_id === id ? { ...update, detached: true } : update,
     );
     this.ensureActivePiece();
     this.changed();
@@ -965,7 +971,7 @@ export class DraftSession extends EventTarget {
     const body = this.doc.getText(`piece:${id}`).toString();
     this.pieces.recovery = this.pieces.recovery.filter((value) => value !== id);
     this.pending = this.pending.map((update) =>
-      update.piece_id === id ? { ...update, piece_id: undefined } : update,
+      update.piece_id === id ? { ...update, detached: true } : update,
     );
     this.addPiece(body);
   }

@@ -31,6 +31,12 @@ test("archives legacy edits before the migration removes body and preserves piec
     pending: [
       { id: "legacy", data: new Uint8Array([0, 0]) },
       { id: "piece", piece_id: "piece-id", data: new Uint8Array([0, 0]) },
+      {
+        id: "detached",
+        piece_id: "deleted",
+        detached: true,
+        data: new Uint8Array([0, 0]),
+      },
     ],
     flight: {
       protocol: 1,
@@ -44,10 +50,11 @@ test("archives legacy edits before the migration removes body and preserves piec
     },
   };
   const recovered = recoverLegacyFormat(saved);
+  assert.deepEqual(recovered.pending, saved.pending.slice(1));
   assert.equal(recovered.flight, undefined);
   assert.deepEqual(
     recovered.pending.map((update) => update.id),
-    ["piece"],
+    ["piece", "detached"],
   );
   assert.equal(recovered.legacyRecovery?.body, "未送信の文章\n\n---\n\n後半");
   doc.getText("body").delete(0, doc.getText("body").length);
@@ -57,7 +64,7 @@ test("archives legacy edits before the migration removes body and preserves piec
   assert.equal(merged.flight, undefined);
   assert.deepEqual(
     merged.pending.map((update) => update.id),
-    ["piece"],
+    ["piece", "detached"],
   );
   assert.deepEqual(recoverLegacyFormat(merged), merged);
   doc.destroy();

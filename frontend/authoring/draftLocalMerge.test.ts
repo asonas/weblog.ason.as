@@ -48,6 +48,34 @@ test("stale tab saves retain another tab's pending work without resurrecting ack
   );
 });
 
+test("pending detached by this tab stays detached after merging", () => {
+  const base = initial();
+  base.pending = [
+    { id: "edit", data: new Uint8Array([0, 0]), piece_id: "deleted" },
+  ];
+  const stored = structuredClone(base);
+  const incoming = structuredClone(base);
+  incoming.pending[0].detached = true;
+  assert.deepEqual(
+    mergeLocalDraft(base, incoming, stored).pending,
+    incoming.pending,
+  );
+});
+
+test("a stale tab does not reattach pending detached by another tab", () => {
+  const base = initial();
+  base.pending = [
+    { id: "edit", data: new Uint8Array([0, 0]), piece_id: "deleted" },
+  ];
+  const stored = structuredClone(base);
+  stored.pending[0].detached = true;
+  const incoming = structuredClone(base);
+  assert.deepEqual(
+    mergeLocalDraft(base, incoming, stored).pending,
+    stored.pending,
+  );
+});
+
 test("concurrent metadata values survive and resolving a known alternative retains unseen alternatives", () => {
   const base = initial();
   const stored = structuredClone(base);

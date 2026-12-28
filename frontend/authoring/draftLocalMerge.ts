@@ -20,8 +20,16 @@ export function mergeLocalDraft(
       .filter(({ id }) => !oldIds.has(id) || currentIds.has(id))
       .map((item) => [item.id, item]),
   );
-  for (const item of incoming.pending)
-    if (!oldIds.has(item.id)) pending.set(item.id, item);
+  for (const item of incoming.pending) {
+    const current = pending.get(item.id);
+    if (!oldIds.has(item.id))
+      pending.set(
+        item.id,
+        current?.detached ? { ...item, detached: true } : item,
+      );
+    else if (current && item.detached)
+      pending.set(item.id, { ...current, detached: true });
+  }
   result.pending = [...pending.values()];
   if (incoming.flight?.update_id !== base.flight?.update_id)
     result.flight = incoming.flight;

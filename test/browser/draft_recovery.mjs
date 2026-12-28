@@ -103,7 +103,85 @@ try {
   assert.ok(confirmation.includes("公開済み"), confirmation);
   assert.equal(new URL(published.url()).searchParams.get("state"), "public");
   await published.close();
-  console.log("PASS: recovery copies every piece and the tags, not offered for a dropped connection, confirmed for a published article");
+  await page.close();
+  for (const concurrentAddition of [false, true]) {
+    const deviceA = await browser.newContext();
+    const deviceB = await browser.newContext();
+    const editorA = await deviceA.newPage();
+    const piece = (editor, number) => editor.getByRole("textbox", { name: `${number}番目のかけら`, exact: true });
+    const saved = (editor) => until(async () => (await editor.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));
+    const recovery = editorA.getByRole("button", { name: "新しいかけらとして残す", exact: true });
+    const notice = editorA.getByText("別の画面で削除されたかけらに、未送信の文章があります。", { exact: true });
+    await editorA.goto("http://127.0.0.1:15182/draft-editor");
+    await editorA.getByRole("textbox", { name: "タイトル", exact: true }).fill(concurrentAddition ? "Concurrent additions recovery" : "Deleted piece recovery");
+    await piece(editorA, 1).fill("shared first piece");
+    await editorA.getByRole("button", { name: "かけらを追加", exact: true }).click();
+    await piece(editorA, 2).fill("shared second piece");
+    await saved(editorA);
+    const articleUrl = editorA.url();
+    await deviceA.setOffline(true);
+    if (concurrentAddition) await editorA.getByRole("button", { name: "かけらを追加", exact: true }).click();
+    const localText = concurrentAddition ? "piece added by device A" : "shared second piece with device A's offline addition";
+    await piece(editorA, concurrentAddition ? 3 : 2).fill(localText);
+    const editorB = await deviceB.newPage();
+    await editorB.goto(articleUrl);
+    await until(async () => await piece(editorB, 2).inputValue() === "shared second piece");
+    if (concurrentAddition) {
+      await editorB.getByRole("button", { name: "かけらを追加", exact: true }).click();
+      await piece(editorB, 3).fill("piece added by device B");
+    } else {
+      editorB.once("dialog", (dialog) => void dialog.accept());
+      await piece(editorB, 2).focus();
+      await editorB.getByRole("button", { name: "かけらを削除", exact: true }).click();
+    }
+    await saved(editorB);
+    await deviceA.setOffline(false);
+    if (concurrentAddition) await editorA.getByRole("button", { name: "別の編集を使う", exact: true }).click();
+    await notice.waitFor();
+    await recovery.click();
+    await saved(editorA);
+    assert.equal(await notice.count(), 0);
+    assert.equal(await recovery.count(), 0);
+    await deviceB.close();
+    const reopened = await browser.newContext();
+    const reopenedEditor = await reopened.newPage();
+    await reopenedEditor.goto(articleUrl);
+    await until(async () => (await reopenedEditor.getByRole("textbox", { name: /番目のかけら$/ }).evaluateAll((elements) => elements.map((element) => element.value))).includes(localText));
+    if (concurrentAddition) {
+      await until(async () => (await reopenedEditor.getByRole("textbox", { name: /番目のかけら$/ }).evaluateAll((elements) => elements.map((element) => element.value))).includes("piece added by device B"));
+    }
+    await reopened.close();
+    await deviceA.close();
+  }
+  const device = await browser.newContext();
+  const editor = await device.newPage();
+  const first = editor.getByRole("textbox", { name: "1番目のかけら", exact: true });
+  const second = editor.getByRole("textbox", { name: "2番目のかけら", exact: true });
+  const saved = () => until(async () => (await editor.locator(".draft-editor__sync-status").textContent()).includes("サーバーに保存済み"));
+  await editor.goto("http://127.0.0.1:15182/draft-editor");
+  await editor.getByRole("textbox", { name: "タイトル", exact: true }).fill("Offline local deletion");
+  await first.fill("first piece");
+  await editor.getByRole("button", { name: "かけらを追加", exact: true }).click();
+  await second.fill("second piece");
+  await saved();
+  const articleUrl = editor.url();
+  await device.setOffline(true);
+  await second.fill("second piece edited offline");
+  await second.focus();
+  editor.once("dialog", (dialog) => void dialog.accept());
+  await editor.getByRole("button", { name: "かけらを削除", exact: true }).click();
+  await first.fill("first piece edited after deletion");
+  await device.setOffline(false);
+  await saved();
+  assert.equal(await editor.getByText("別の画面で削除されたかけらに、未送信の文章があります。", { exact: true }).count(), 0);
+  const reopened = await browser.newContext();
+  const reopenedEditor = await reopened.newPage();
+  await reopenedEditor.goto(articleUrl);
+  await until(async () => await reopenedEditor.getByRole("textbox", { name: "1番目のかけら", exact: true }).inputValue() === "first piece edited after deletion");
+  assert.equal(await reopenedEditor.getByRole("textbox", { name: /番目のかけら$/ }).count(), 1);
+  await reopened.close();
+  await device.close();
+  console.log("PASS: recovery copies every piece and the tags, not offered for a dropped connection, confirmed for a published article, two-device deleted-piece and concurrent-addition recovery saves and survives reopening, single-device offline deletion preserves subsequent edits");
 } finally {
   await browser?.close();
   for (const child of children) child.kill("SIGTERM");
