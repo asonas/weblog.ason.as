@@ -18,6 +18,7 @@ require_relative "draft_dispatches"
 require_relative "draft_webmentions"
 require_relative "draft_cache_store"
 require_relative "agent_token_store"
+require_relative "draft_agent_edits"
 
 module WeblogAuthoring
   class DraftStore
@@ -32,12 +33,23 @@ module WeblogAuthoring
     include DraftWebmentionStore
     include DraftCacheStore
     include AgentTokenStore
+    include DraftAgentEdits
     class Error < StandardError
       attr_reader :status
 
       def initialize(message, status = 422)
         super(message)
         @status = status
+      end
+    end
+
+    class AgentEditError < Error
+      attr_reader :code, :details
+
+      def initialize(code, details = {})
+        @code = code
+        @details = details
+        super(code, { "draft_not_found" => 404, "version_conflict" => 409, "request_id_reused" => 409, "busy" => 503 }.fetch(code, 422))
       end
     end
 

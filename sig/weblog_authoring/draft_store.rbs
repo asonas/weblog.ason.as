@@ -10,6 +10,13 @@ module WeblogAuthoring
       attr_reader status: Integer
       def initialize: (String, ?Integer) -> void
     end
+    class AgentEditError < Error
+      attr_reader code: String
+      attr_reader details: Hash[String, untyped]
+      def initialize: (String, ?Hash[String, untyped]) -> void
+    end
+    def agent_edit_receipt: (String, String, String) -> Hash[String, untyped]?
+    def save_agent_edit: (String, update_id: String, expected_version: Integer, fingerprint: String, seed: Hash[String, untyped], title: String?) -> Hash[String, untyped]
     def create: (String, Hash[String, untyped]) -> Hash[String, untyped]
     def append: (String, Hash[String, untyped]) -> Hash[String, untyped]
     def begin_upload: (String, Hash[String, untyped]) -> Hash[String, untyped]

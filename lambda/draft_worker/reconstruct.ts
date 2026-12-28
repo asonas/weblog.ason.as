@@ -5,6 +5,8 @@ const BODY_LIMIT = 512 * 1024;
 const UPDATE_LIMIT = 2 * 1024 * 1024;
 const CHECKPOINT_LIMIT = 16 * 1024 * 1024;
 
+export class MarkdownTooLargeError extends Error {}
+
 type Payload = { data: Uint8Array; digest: string };
 export type PieceStructure = {
   revision: number;
@@ -185,7 +187,7 @@ export function reconstructDraft(input: ReconstructionInput) {
       : doc.getText("body").toString();
     const bodyBytes = Buffer.byteLength(markdown, "utf8");
     if (bodyBytes > BODY_LIMIT || storedBytes > BODY_LIMIT)
-      throw new Error("Markdown exceeds 512 KiB");
+      throw new MarkdownTooLargeError("Markdown exceeds 512 KiB");
     const data = Y.encodeStateAsUpdate(doc);
     if (data.byteLength > CHECKPOINT_LIMIT)
       throw new Error("Checkpoint exceeds 16 MiB");

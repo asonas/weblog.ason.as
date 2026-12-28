@@ -26,6 +26,9 @@ module WeblogAuthoring
         response = lambda_client.invoke(function_name:, invocation_type: "RequestResponse", payload: JSON.generate(payload))
         raise DraftStore::Error.new("公開版の復元に失敗しました。", 503) if response.function_error
         JSON.parse(response.payload.read)
+      rescue Aws::Lambda::Errors::TooManyRequestsException
+        raise DraftStore::AgentEditError, "busy" if payload["operation"] == "agent_edit"
+        raise DraftStore::Error.new("公開版の復元に失敗しました。", 503)
       rescue Aws::Lambda::Errors::ServiceError
         raise DraftStore::Error.new("公開版の復元に失敗しました。", 503)
       end
@@ -33,7 +36,10 @@ module WeblogAuthoring
         invoke.call("operation" => "publication_batch", "article_ids" => jobs.map { |job| job.fetch("article_id") })
       end
       migrate_article = ->(job, diary) { invoke.call("operation" => "migration", "article_id" => job.fetch("article_id"), "diary" => diary) }
-      new(store:, reconstruct_many:, migrate_article:, invalidate_cache:) do |job|
+      edit_article = lambda do |job, request|
+        invoke.call("operation" => "agent_edit", "article_id" => job.fetch("article_id"), "request" => request)
+      end
+      new(store:, reconstruct_many:, migrate_article:, edit_article:, invalidate_cache:) do |job|
         invoke.call("operation" => "publication", "article_id" => job.fetch("article_id"))
       end
     end
@@ -47,7 +53,8 @@ module WeblogAuthoring
         JSON.parse(output)
       end
       migrate_article = ->(job, diary) { invoke.call(job.merge("operation" => "migration", "diary" => diary)) }
-      new(store:, migrate_article:, invalidate_cache:, &invoke)
+      edit_article = ->(job, request) { invoke.call(reconstruction_job(store, job.fetch("article_id")).merge("operation" => "agent_edit", "request" => request)) }
+      new(store:, migrate_article:, edit_article:, invalidate_cache:, &invoke)
     end
 
     def self.resolve_local_dependency(root, relative_path)
@@ -58,12 +65,63 @@ module WeblogAuthoring
       File.join(root, relative_path)
     end
 
-    def initialize(store:, reconstruct_many: nil, migrate_article: nil, invalidate_cache: false, &reconstruct)
+    def initialize(store:, reconstruct_many: nil, migrate_article: nil, edit_article: nil, invalidate_cache: false, &reconstruct)
       @store = store
       @reconstruct = reconstruct
       @reconstruct_many = reconstruct_many
       @migrate_article = migrate_article
+      @edit_article = edit_article
       @invalidate_cache = invalidate_cache
+    end
+
+    def self.stable_agent_request(value)
+      case value
+      when Hash
+        value.transform_keys(&:to_s).sort.to_h.transform_values { |item| stable_agent_request(item) }
+      when Array
+        value.map { |item| stable_agent_request(item) }
+      else
+        value
+      end
+    end
+
+    def agent_edit(id, update_id:, expected_version:, changes:, title: nil, tags: nil)
+      unless expected_version.is_a?(Integer) && expected_version >= 0
+        raise DraftStore::AgentEditError.new("invalid_request", { "field" => "expected_version" })
+      end
+      unless title.nil?
+        begin
+          title = title.encode(Encoding::UTF_8) if title.is_a?(String) && title.valid_encoding?
+        rescue EncodingError
+          raise DraftStore::AgentEditError.new("invalid_request", { "field" => "title" })
+        end
+        unless title.is_a?(String) && title.valid_encoding? && !title.match?(/[[:cntrl:]]/) && !title.strip.empty? && title.bytesize <= 4096
+          raise DraftStore::AgentEditError.new("invalid_request", { "field" => "title" })
+        end
+        title = title.strip
+      end
+      fingerprint = Digest::SHA256.hexdigest(JSON.generate(self.class.stable_agent_request({ "expected_version" => expected_version, "changes" => changes, "title" => title, "tags" => tags })))
+      previous = @store.agent_edit_receipt(id, update_id, fingerprint)
+      return previous if previous
+      job = @store.checkpoint_job(id)
+      unless job.fetch("through") == expected_version
+        raise DraftStore::AgentEditError.new("version_conflict", { "version" => job.fetch("through") })
+      end
+      raise DraftStore::Error.new("下書きの更新を実行できません。", 503) unless @edit_article
+      request = { "changes" => changes }
+      request["tags"] = tags unless tags.nil?
+      seed = @edit_article.call(job, request)
+      unless seed.fetch("source_head") == expected_version
+        raise DraftStore::AgentEditError.new("version_conflict", { "version" => @store.checkpoint_job(id).fetch("through") })
+      end
+      error = seed["error"]
+      if error
+        raise DraftStore::AgentEditError.new(error.fetch("code"), error.slice("change_index", "piece_id"))
+      end
+      @store.save_agent_edit(id, update_id:, expected_version:, fingerprint:, seed:, title:)
+    rescue DraftStore::Error => error
+      raise DraftStore::AgentEditError, "draft_not_found" if error.status == 404
+      raise
     end
 
     def migrate_article(id, request)
@@ -167,6 +225,21 @@ module WeblogAuthoring
       raise
     end
 
+    def self.reconstruction_job(store, id)
+      job = store.checkpoint_job(id)
+      cursor = job.fetch("expected_checkpoint")
+      updates = []
+      while cursor < job.fetch("through")
+        page = store.read(id, { "cursor" => cursor.to_s, "through" => job.fetch("through").to_s, "format" => job.fetch("format", "legacy") })
+        if page["checkpoint"] || page.fetch("cursor") <= cursor
+          raise DraftStore::Error.new("保存履歴が整理されました。もう一度公開内容を確認してください。", 409)
+        end
+        updates.concat(page.fetch("updates"))
+        cursor = page.fetch("cursor")
+      end
+      job.merge("updates" => updates)
+    end
+
     private
 
     def verified_content(id)
@@ -175,18 +248,7 @@ module WeblogAuthoring
     end
 
     def reconstruction_job(id)
-      job = @store.checkpoint_job(id)
-      cursor = job.fetch("expected_checkpoint")
-      updates = []
-      while cursor < job.fetch("through")
-        page = @store.read(id, { "cursor" => cursor.to_s, "through" => job.fetch("through").to_s, "format" => job.fetch("format", "legacy") })
-        if page["checkpoint"] || page.fetch("cursor") <= cursor
-          raise DraftStore::Error.new("保存履歴が整理されました。もう一度公開内容を確認してください。", 409)
-        end
-        updates.concat(page.fetch("updates"))
-        cursor = page.fetch("cursor")
-      end
-      job.merge("updates" => updates)
+      self.class.reconstruction_job(@store, id)
     end
 
     def verified_result(job, result)

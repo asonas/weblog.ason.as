@@ -5,6 +5,7 @@ module WeblogAuthoring
     def daily: (untyped) -> Hash[String, untyped]
   end
   class DraftPublication
+    def agent_edit: (String, update_id: String, expected_version: Integer, changes: Array[Hash[String, untyped]], ?title: String?, ?tags: Array[String]?) -> Hash[String, untyped]
     def migrate_article: (String, Hash[String, untyped]) -> Hash[String, untyped]
     def prepare: (String) -> Hash[String, untyped]
     def accept: (String, Hash[String, untyped]) -> Hash[String, untyped]
