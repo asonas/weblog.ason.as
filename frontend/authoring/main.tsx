@@ -24,6 +24,9 @@ import { WebmentionModerationPage } from "./webmentions";
 import "./homeLoading.css";
 import "./styles.css";
 import "./universeGraph.css";
+// Agents also imports authoringTheme.css. Loading it first would put the theme
+// before draftEditor.css, whose colors the theme overrides.
+import { Agents } from "./Agents";
 
 type AuthState = {
   authenticated: boolean;
@@ -402,6 +405,15 @@ function RootApp({
     if (!auth.can_edit && authenticationFailed)
       return accessDenied("Webmentionを確認するにはログインしてください。");
     return <WebmentionModerationPage canEdit={auth.can_edit} />;
+  }
+  if (window.location.pathname === "/authoring/agents") {
+    if (authenticationPending)
+      return <p role="status">ログイン状態を確認しています…</p>;
+    return auth.can_edit ? (
+      <Agents csrf={draftCsrf} />
+    ) : (
+      accessDenied("エージェントを管理するにはログインしてください。")
+    );
   }
   if (window.location.pathname === "/authoring/devices") {
     if (authenticationPending)

@@ -1,0 +1,129 @@
+.agents :is(h2, h3) {
+  font-weight: 400;
+}
+.agents h2 {
+  font-size: 1.375rem;
+}
+.agents h3 {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.agents [role="alert"] {
+  color: var(--danger);
+}
+.agents section {
+  margin-block: 2rem;
+}
+.agents-form {
+  display: grid;
+  gap: 0.75rem;
+  max-inline-size: 32rem;
+}
+.agents-form fieldset {
+  border: 1px solid var(--separator);
+  border-radius: 4px;
+}
+.agents-form fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 40px;
+}
+.agents-form input[type="radio"] {
+  inline-size: 20px;
+  block-size: 20px;
+  min-block-size: 20px;
+  margin: 0;
+  flex: 0 0 20px;
+}
+.agents .agents-primary {
+  justify-self: start;
+}
+.agents-issued > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.agents .agents-revoke {
+  margin-block-start: 8px;
+}
+.agents a {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.agents-before pre {
+  max-block-size: 24rem;
+  overflow-y: auto;
+}
+.agents-form input[type="text"],
+.agents-form input:not([type]),
+.agents-form select {
+  min-inline-size: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--separator);
+  border-radius: 4px;
+  color: var(--ink);
+  background: var(--canvas);
+  font: inherit;
+}
+.agents .agents-primary {
+  background: var(--ink);
+  color: var(--canvas);
+  border-color: var(--ink);
+}
+.agents .agents-revoke {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.agents ul {
+  list-style: none;
+  padding: 0;
+}
+.agents li {
+  padding-block: 1.25rem;
+  border-block-end: 1px solid var(--separator);
+}
+.agents dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+}
+.agents dt {
+  color: var(--muted-ink);
+  font-size: 0.8125rem;
+}
+.agents dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.agents :is(pre, code, time) {
+  font-family: var(--authoring-font-mono);
+}
+.agents :is(pre, code, p) {
+  overflow-wrap: anywhere;
+}
+.agents pre {
+  white-space: pre-wrap;
+  padding: 1rem;
+  background: var(--card-surface);
+}
+.agents-token {
+  display: block;
+  user-select: all;
+  margin-block: 1rem;
+}
+.agents :is(button, input, select):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.agents button {
+  min-block-size: 2.5rem;
+}
+@media (max-width: 42rem) {
+  .agents-form fieldset label {
+    min-block-size: 44px;
+  }
+  .agents button {
+    min-block-size: 2.75rem;
+  }
+}

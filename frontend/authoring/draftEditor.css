@@ -1332,3 +1332,7 @@ html[data-draft-workspace="true"]
   border: 1px solid var(--authoring-stone);
   background: var(--quiet-fill);
 }
+.draft-editor .draft-agent-update a {
+  color: var(--ink);
+  text-decoration: underline;
+}

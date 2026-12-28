@@ -76,7 +76,7 @@ try {
   await page.reload();
   const menu = page.getByRole("navigation", { name: "執筆メニュー" });
   await menu.waitFor();
-  assert.deepEqual(await menu.locator(":scope > a, :scope > button").allTextContents(), ["日記を書く", "過去の日記を書く", "記事を書く", "記事の管理", "Webmention", "端末", "ホーム"]);
+  assert.deepEqual(await menu.locator(":scope > a, :scope > button").allTextContents(), ["日記を書く", "過去の日記を書く", "記事を書く", "記事の管理", "Webmention", "端末", "エージェント", "ホーム"]);
   const diaryAction = menu.getByRole("link", { name: "今日の日記を書く" });
   await diaryAction.hover();
   assert.deepEqual(await diaryAction.evaluate(element => {
@@ -85,7 +85,7 @@ try {
   }), ["rgb(52, 120, 92)", "rgb(247, 247, 244)"]);
   await menu.getByRole("link", { name: "Webmentionを管理" }).click();
   await page.getByRole("heading", { name: "Webmention", exact: true }).waitFor();
-  assert.deepEqual(await menu.locator(":scope > a, :scope > button").allTextContents(), ["日記を書く", "過去の日記を書く", "記事を書く", "記事の管理", "Webmention", "端末", "ホーム"]);
+  assert.deepEqual(await menu.locator(":scope > a, :scope > button").allTextContents(), ["日記を書く", "過去の日記を書く", "記事を書く", "記事の管理", "Webmention", "端末", "エージェント", "ホーム"]);
   assert.equal(await menu.evaluate(element => element.getBoundingClientRect().width), 224);
   assert.equal(await page.locator("body > .site-header").isVisible(), false);
   const mentionTabs = page.getByRole("navigation", { name: "Webmentionの状態" });
@@ -152,7 +152,7 @@ try {
   await menu.waitFor();
   await page.getByRole("link", { name: "今日の日記を書く", exact: true }).click();
   await diaryDay.waitFor();
-  assert.deepEqual(await menu.locator(":scope > a, :scope > button").allTextContents(), ["日記を書く", "過去の日記を書く", "記事を書く", "記事の管理", "Webmention", "端末", "ホーム"]);
+  assert.deepEqual(await menu.locator(":scope > a, :scope > button").allTextContents(), ["日記を書く", "過去の日記を書く", "記事を書く", "記事の管理", "Webmention", "端末", "エージェント", "ホーム"]);
   assert.equal(await menu.locator("button:not(dialog button, [data-action=\"past-diary\"])").count(), 0);
   const diaryBody = page.getByRole("textbox", { name: "本文", exact: true });
   assert.ok(await diaryBody.evaluate(field => field === document.activeElement));

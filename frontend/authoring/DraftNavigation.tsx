@@ -50,7 +50,21 @@ const LINKS = [
 ];
 
 export function DraftNavigation({ children }: { children?: ReactNode }) {
-  const links = [LINKS[1], LINKS[0], LINKS[2], LINKS[3], LINKS[4], LINKS[5]];
+  const links = [
+    LINKS[1],
+    LINKS[0],
+    LINKS[2],
+    LINKS[3],
+    LINKS[4],
+    {
+      key: "agents",
+      href: "/authoring/agents",
+      label: "エージェント",
+      name: "エージェントを管理",
+      path: "M8 6H16A3 3 0 0 1 19 9V17A3 3 0 0 1 16 20H8A3 3 0 0 1 5 17V9A3 3 0 0 1 8 6ZM12 3V6M9 11V13M15 11V13M9 16H15M2 11V15M22 11V15",
+    },
+    LINKS[5],
+  ];
   return (
     <nav
       className="draft-navigation draft-navigation--expanded"

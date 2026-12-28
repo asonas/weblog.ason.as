@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import * as Y from "yjs";
+import { AgentUpdateNotice } from "./AgentUpdateNotice";
 import { AuthoringIcon } from "./AuthoringIcon";
 import { uploadedImageMarkdown } from "./articleImageUrl";
 import { DraftArticleSettings } from "./DraftArticleSettings";
@@ -1340,6 +1341,7 @@ export function DraftEditor({
         </div>
       </div>
       <div className="draft-editor__status">
+        {session && <AgentUpdateNotice session={session} articleId={id} />}
         <p id="draft-size">
           {bytes >= DRAFT_BODY_LIMIT * 0.9
             ? `本文 ${Math.ceil(bytes / 1024)} / 512 KiB。上限を超えても本文は削除されません。`

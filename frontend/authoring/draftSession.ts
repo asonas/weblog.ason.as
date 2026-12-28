@@ -1,4 +1,5 @@
 import * as Y from "yjs";
+import { agentUpdateSequence } from "./agentEdits";
 import {
   acceptCheckpointChunk,
   type CheckpointChunk,
@@ -83,7 +84,12 @@ type Page = {
   metadata: VersionedMetadata;
   through: number;
   cursor: number;
-  updates: { sequence: number; digest: string; data: string }[];
+  updates: {
+    sequence: number;
+    digest: string;
+    data: string;
+    update_id?: string;
+  }[];
   checkpoint?: CheckpointChunk;
   published?: boolean;
 };
@@ -350,6 +356,7 @@ class DraftActionError extends Error {}
 export class DraftLoginError extends DraftRequestError {}
 
 export class DraftSession extends EventTarget {
+  agentUpdate?: number;
   legacyRecovery?: SavedDraft["legacyRecovery"];
   readonly doc = new Y.Doc();
   pieces?: DraftPieces;
@@ -727,6 +734,7 @@ export class DraftSession extends EventTarget {
         if (this.isComposing || this.isClosed) return;
         Y.applyUpdate(this.doc, binary, REMOTE_ORIGIN);
         this.cursor = update.sequence;
+        this.agentUpdate = agentUpdateSequence(this.agentUpdate, update);
       }
       if (
         (!appliedCheckpoint && page.cursor !== this.cursor) ||
