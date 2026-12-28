@@ -83,7 +83,8 @@ class AgentDraftsTest < Minitest::Test
     assert_code("busy") { service(publication:).create(agent: @agent, request_id: "busy", title: "記事", body: "本文") }
     seed = @publication.agent_create(body: "本文", tags: [])
     publication = WeblogAuthoring::DraftPublication.new(store: @store, create_article: ->(*) { seed.merge("digest" => "0" * 64) })
-    assert_code("invalid_request") { service(publication:).create(agent: @agent, request_id: "bad", title: "記事", body: "本文") }
+    error = assert_code("invalid_request") { service(publication:).create(agent: @agent, request_id: "bad", title: "記事", body: "本文") }
+    assert_kind_of String, error.details.fetch("reason")
     assert_empty rows("articles")
     assert_empty rows("agent_edits")
     assert_empty rows("agent_draft_requests")
@@ -268,13 +269,35 @@ class AgentDraftsTest < Minitest::Test
     assert_code("invalid_request") { create(title: nil, date: "2026-02-30") }
     ["", "..", "a?b", "api/path", "llms.txt", "draft-editor/page"].each do |title|
       error = assert_code("invalid_title") { create(title:) }
-      assert error.details.fetch("message").is_a?(String)
+      assert error.details.fetch("reason").is_a?(String)
     end
     first = create
     assert_code("invalid_request") { update(first) }
     other = WeblogAuthoring::AgentTokens::Principal.new(id: "token-b", name: "Agent B", scopes: [])
     second = @service.create(agent: other, request_id: "create-1", title: "記事", body: "別の本文")
     refute_equal first.fetch("id"), second.fetch("id")
+  end
+
+  def test_title_validation_on_updates_and_diary_noop
+    first = create
+    ["a?b", "api/path", "llms.txt", "draft-editor/page", "2026-12-28", "2026-99-99"].each do |title|
+      error = assert_code("invalid_title") { update(first, title:) }
+      assert_kind_of String, error.details.fetch("reason")
+    end
+    assert_equal "記事", @service.get(first.fetch("id")).fetch("title")
+    %w[2026-12-28 2026-99-99].each do |title|
+      error = assert_code("invalid_title") { create(request_id: title, title:) }
+      assert_equal "日記は title ではなく date で作ってください。", error.details.fetch("reason")
+    end
+    diary = create(request_id: "diary", title: nil, date: "2026-12-28")
+    2.times do
+      result = update(diary, title: "2026-12-28")
+      assert_equal diary.fetch("version"), result.fetch("version")
+      assert_empty result.fetch("changed_piece_ids")
+    end
+    assert_code("title_not_editable") { update(diary, title: "別の題名") }
+    publish(first.fetch("id"))
+    assert_code("title_not_editable") { update(first, title: "別の題名") }
   end
 
   def test_published_title_duplicate_and_list_diary_heading_and_public_url

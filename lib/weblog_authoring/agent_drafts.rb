@@ -78,11 +78,7 @@ module WeblogAuthoring
             invalid!("date")
           end
         else
-          begin
-            title = DraftPublication.validated_route(title)
-          rescue DraftStore::Error => error
-            raise DraftStore::AgentEditError.new("invalid_title", { "message" => error.message })
-          end
+          title = validated_title(title)
         end
         seed = @publication.agent_create(body:, tags:)
         tags = seed.dig("structure", "tags") || []
@@ -96,6 +92,7 @@ module WeblogAuthoring
         validate_id!(id)
         invalid!("changes") unless changes.is_a?(Array)
         invalid!("changes") if changes.empty? && title.nil? && tags.nil?
+        title = validated_title(title, id:) unless title.nil?
         update_id = "agent-#{Digest::SHA256.hexdigest("#{agent.id}:#{request_id}")}"
         @publication.agent_edit(id, update_id:, expected_version:, changes:, title:, tags:, audit: audit(agent, request_id, "update")).merge("id" => id)
       end
@@ -112,13 +109,25 @@ module WeblogAuthoring
     rescue DraftStore::Error => error
       raise DraftStore::AgentEditError, "draft_not_found" if error.status == 404
       raise DraftStore::AgentEditError, "busy" if error.status == 503
-      raise DraftStore::AgentEditError.new("invalid_request", { "message" => error.message })
+      raise DraftStore::AgentEditError.new("invalid_request", { "reason" => error.message })
     rescue ArgumentError, TypeError, EncodingError, JSON::GeneratorError
       raise DraftStore::AgentEditError, "invalid_request"
     end
 
     def invalid!(field)
       raise DraftStore::AgentEditError.new("invalid_request", { "field" => field })
+    end
+
+    def validated_title(title, id: nil)
+      title = begin
+        DraftPublication.validated_route(title)
+      rescue DraftStore::Error => error
+        raise DraftStore::AgentEditError.new("invalid_title", { "reason" => error.message })
+      end
+      if WeblogAuthoring::DATE_NAME.match?(title) && (id.nil? || @store.checkpoint_job(id).dig("metadata", "title", "value") != title)
+        raise DraftStore::AgentEditError.new("invalid_title", { "reason" => "日記は title ではなく date で作ってください。" })
+      end
+      title
     end
 
     def validate_request_id!(request_id)
