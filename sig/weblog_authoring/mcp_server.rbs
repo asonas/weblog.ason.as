@@ -1,0 +1,5 @@
+module WeblogAuthoring
+  class McpServer
+    def call: (lambda_event) -> lambda_response
+  end
+end

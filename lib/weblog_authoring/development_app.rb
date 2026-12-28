@@ -47,6 +47,8 @@ require_relative "draft_administration"
 require_relative "proofreading"
 require_relative "writing_suggestions"
 require_relative "mcp"
+require_relative "authoring_mcp"
+require_relative "agent_drafts"
 
 module WeblogAuthoring
   class DevelopmentRequestLog
@@ -144,7 +146,7 @@ module WeblogAuthoring
         halt 404 unless settings.draft_store
         require_authenticated! if settings.authentication_required
       end
-      if settings.authentication_required && mutation_request? && !mobile_device_request? && request.path_info != "/api/mcp"
+      if settings.authentication_required && mutation_request? && !mobile_device_request? && !%w[/api/mcp /api/authoring/mcp].include?(request.path_info)
         require_authenticated!
       end
     end
@@ -327,6 +329,24 @@ module WeblogAuthoring
                   "body" => request.body.read((Mcp::MAX_BODY_BYTES * 2) + 1),
                   "requestContext" => { "http" => { "method" => request.request_method } }, }
         result = Mcp.new(store: settings.draft_store, outputs: settings.draft_outputs, site_url: FRONTEND_ORIGIN).call(event)
+        status result.fetch(:statusCode)
+        headers result.fetch(:headers)
+        body result.fetch(:body)
+      end
+    end
+
+    %i[get post put patch delete options head].each do |verb|
+      public_send(verb, "/api/authoring/mcp") do
+        headers "Cache-Control" => "private, no-store"
+        halt 503 unless settings.draft_store && settings.draft_publication
+        event = { "headers" => { "authorization" => request.env["HTTP_AUTHORIZATION"],
+                                  "origin" => request.env["HTTP_ORIGIN"], "content-type" => request.content_type,
+                                  "mcp-protocol-version" => request.env["HTTP_MCP_PROTOCOL_VERSION"],
+                                  "mcp-method" => request.env["HTTP_MCP_METHOD"], "mcp-name" => request.env["HTTP_MCP_NAME"], }.compact,
+                  "body" => -> { request.body.read((AuthoringMcp::MAX_BODY_BYTES * 2) + 1) },
+                  "requestContext" => { "http" => { "method" => request.request_method } }, }
+        result = AuthoringMcp.new(tokens: AgentTokens.new(store: settings.draft_store),
+                                  drafts: AgentDrafts.new(store: settings.draft_store, publication: settings.draft_publication), site_url: FRONTEND_ORIGIN).call(event)
         status result.fetch(:statusCode)
         headers result.fetch(:headers)
         body result.fetch(:body)

@@ -42,6 +42,7 @@ module WeblogAuthoring
       method = event.dig("requestContext", "http", "method").to_s
       return nil if %w[GET HEAD OPTIONS].include?(method)
       path = event.fetch("rawPath", "")
+      return "draft_write" if method == "POST" && path == "/api/authoring/mcp"
       return "legacy_write" if path == "/api/rename" || path == "/api/authoring/pages" || path.start_with?("/api/authoring/pages/")
       return "draft_write" if path == "/api/authoring/drafts" || path.start_with?("/api/authoring/drafts/")
       nil

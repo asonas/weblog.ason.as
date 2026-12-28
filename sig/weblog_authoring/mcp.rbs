@@ -1,5 +1,5 @@
 module WeblogAuthoring
-  class Mcp
+  class Mcp < McpServer
     def initialize: (store: DraftStore, outputs: DraftOutputs, site_url: String) -> void
     def discovery: () -> untyped
     def call: (lambda_event) -> lambda_response

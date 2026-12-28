@@ -36,6 +36,8 @@ require_relative "published_article_reader"
 require_relative "proofreading"
 require_relative "writing_suggestions"
 require_relative "mcp"
+require_relative "authoring_mcp"
+require_relative "agent_drafts"
 
 module WeblogAuthoring
   class LambdaApi
@@ -165,6 +167,7 @@ module WeblogAuthoring
 
       method = event.dig("requestContext", "http", "method").to_s
       path = event.fetch("rawPath", "")
+      return authoring_mcp_response(event) if path == "/api/authoring/mcp"
       if path == "/api/mcp" || (method == "GET" && path == "/api/agents")
         store = @draft_store
         outputs = @draft_outputs
@@ -562,6 +565,17 @@ module WeblogAuthoring
       json_response(200, proofreader.call(parse_json(event)["text"]))
     rescue Proofreading::Unavailable => error
       json_response(503, error: error.message)
+    end
+
+    def authoring_mcp_response(event)
+      store = @draft_store
+      publication = @draft_publication
+      site_url = @frontend_url
+      unless store && publication && site_url
+        return { statusCode: 503, headers: JSON_HEADERS.merge("cache-control" => "private, no-store"), body: JSON.generate("error" => "Drafts are unavailable") }
+      end
+
+      AuthoringMcp.new(tokens: AgentTokens.new(store:), drafts: AgentDrafts.new(store:, publication:), site_url:, logger: @logger).call(event)
     end
 
     def agent_tokens_response(event, method, path)
@@ -1652,7 +1666,7 @@ module WeblogAuthoring
       return response unless authentication_response || !%w[GET HEAD OPTIONS].include?(method)
 
       existing_headers = response.fetch(:headers, EMPTY_HASH) # @type var existing_headers: Hash[String, String]
-      headers = existing_headers.merge("cache-control" => draft_response ? "private, no-store" : "no-store")
+      headers = existing_headers.merge("cache-control" => (draft_response || event["rawPath"] == "/api/authoring/mcp") ? "private, no-store" : "no-store")
       if response.key?(:cookies)
         { statusCode: response.fetch(:statusCode), headers:, cookies: response.fetch(:cookies), body: response.fetch(:body) }
       else

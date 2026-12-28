@@ -1,0 +1,6 @@
+module WeblogAuthoring
+  class AuthoringMcp < McpServer
+    def initialize: (tokens: AgentTokens, drafts: AgentDrafts, site_url: String, ?logger: untyped) -> void
+    def call: (lambda_event) -> lambda_response
+  end
+end
