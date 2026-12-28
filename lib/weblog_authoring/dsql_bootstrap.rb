@@ -9,6 +9,7 @@ require_relative "article_table_rename"
 require_relative "dsql_investigation_access"
 require_relative "article_structure"
 require_relative "piece_mentions"
+require_relative "agent_token_store"
 
 module WeblogAuthoring
   class DsqlBootstrap
@@ -63,6 +64,7 @@ module WeblogAuthoring
       connection.exec("CREATE SCHEMA IF NOT EXISTS #{SCHEMA}")
       connection.exec(ArticleStructure.schema("#{SCHEMA}."))
       connection.exec(PieceMentions.schema("#{SCHEMA}."))
+      connection.exec(AgentTokenStore.schema("#{SCHEMA}."))
       connection.exec(<<~SQL)
         CREATE TABLE IF NOT EXISTS #{SCHEMA}.pages (
           id TEXT PRIMARY KEY,

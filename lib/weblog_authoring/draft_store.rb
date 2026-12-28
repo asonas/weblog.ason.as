@@ -17,6 +17,7 @@ require_relative "draft_cutover_store"
 require_relative "draft_dispatches"
 require_relative "draft_webmentions"
 require_relative "draft_cache_store"
+require_relative "agent_token_store"
 
 module WeblogAuthoring
   class DraftStore
@@ -30,6 +31,7 @@ module WeblogAuthoring
     include DraftDispatches
     include DraftWebmentionStore
     include DraftCacheStore
+    include AgentTokenStore
     class Error < StandardError
       attr_reader :status
 
@@ -93,6 +95,7 @@ module WeblogAuthoring
         ArticleTableRename.new(db).require_current_schema!
         db.query(ArticleStructure.schema(db.prefix))
         db.query(PieceMentions.schema(db.prefix))
+        db.query(AgentTokenStore.schema(db.prefix))
         setup_publications(db)
         setup_outputs(db)
         setup_cache(db)

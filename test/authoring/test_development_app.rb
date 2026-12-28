@@ -9,6 +9,19 @@ require "rack/mock"
 class TestDevelopmentApp < Minitest::Test
   FIXED_TIME = Time.iso8601("2026-08-21T12:00:00+09:00")
 
+  def test_agent_token_routes
+    application = WeblogAuthoring::DevelopmentApp.application(root:, drafts_enabled: true, oauth_client: nil, inbox_sources: {})
+    status, headers, body = json_request_with(application, "POST", "/api/authoring/agent-tokens", name: "local", scopes: ["drafts:read"])
+    assert_equal 201, status, body
+    assert_equal "private, no-store", headers.fetch("cache-control")
+    issued = JSON.parse(body)
+    status, _headers, body = request_with(application, "GET", "/api/authoring/agent-tokens")
+    assert_equal 200, status
+    refute_includes body, issued.fetch("token")
+    status, _headers, body = json_request_with(application, "DELETE", "/api/authoring/agent-tokens/#{issued.fetch('agent_token').fetch('id')}")
+    assert_equal 200, status, body
+  end
+
   def test_development_defaults_to_piece_authoring_and_allows_explicit_legacy_mode
     previous = ENV["ARTICLE_PIECES_ENABLED"]
     [[nil, "2026-10-02"], %w[false 2026-10-03], %w[true 2026-10-04]].each do |value, date|

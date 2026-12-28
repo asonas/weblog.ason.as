@@ -28,6 +28,7 @@ require_relative "cover_image"
 require_relative "atom_feed"
 require_relative "search_index"
 require_relative "draft_store"
+require_relative "agent_tokens"
 require_relative "draft_publisher"
 require_relative "draft_jobs"
 require_relative "draft_administration"
@@ -177,6 +178,7 @@ module WeblogAuthoring
       return proofreading_response(event) if method == "POST" && path == "/api/authoring/proofread"
       return writing_suggestions_response(event) if method == "POST" && path == "/api/authoring/suggestions"
       return draft_response(event, method, path) if path == "/api/authoring/drafts" || path.start_with?("/api/authoring/drafts/")
+      return agent_tokens_response(event, method, path) if path == "/api/authoring/agent-tokens" || path.start_with?("/api/authoring/agent-tokens/")
       outputs = @draft_outputs
       if method == "GET" && path == "/feed.xml" && outputs
         return { statusCode: 200, headers: { "content-type" => "application/atom+xml; charset=utf-8", "cache-control" => "public, max-age=300, s-maxage=3600" }, body: outputs.feed }
@@ -559,6 +561,32 @@ module WeblogAuthoring
       json_response(200, proofreader.call(parse_json(event)["text"]))
     rescue Proofreading::Unavailable => error
       json_response(503, error: error.message)
+    end
+
+    def agent_tokens_response(event, method, path)
+      session = read_cookie(event, AUTH_COOKIE, kind: "session")
+      return json_response(401, error: "ログインが切れました。GitHubでログインし直してください。") unless session
+      return json_response(403, error: "このGitHubアカウントには編集の権限がありません。") unless allowed_session?(session)
+      if method != "GET" && !secure_equal?(session.fetch("csrf_token", ""), csrf_token_from(event))
+        return json_response(403, error: "ログインの確認が古くなりました。GitHubでログインし直してください。")
+      end
+      store = @draft_store
+      return json_response(503, error: "トークンの管理は有効になっていません。") unless store
+
+      tokens = AgentTokens.new(store:)
+      if path == "/api/authoring/agent-tokens"
+        return json_response(200, "agent_tokens" => tokens.list) if method == "GET"
+        if method == "POST"
+          payload = parse_json(event)
+          return json_response(201, tokens.issue(name: payload["name"], scopes: payload["scopes"], expires_in_days: payload.fetch("expires_in_days", 90)))
+        end
+      end
+      match = %r{\A/api/authoring/agent-tokens/([^/]+)\z}.match(path)
+      return json_response(200, "revoked" => true) if method == "DELETE" && match && tokens.revoke(match[1].to_s)
+
+      json_response(404, error: "Not Found")
+    rescue AgentTokens::ValidationError => error
+      json_response(422, error: error.message, field: error.field)
     end
 
     def draft_response(event, method, path)
@@ -1618,7 +1646,7 @@ module WeblogAuthoring
       method = event.dig("requestContext", "http", "method").to_s
       path = event.fetch("rawPath", "")
       return response if method.empty?
-      draft_response = path == "/api/authoring/drafts" || path.start_with?("/api/authoring/drafts/")
+      draft_response = path == "/api/authoring/drafts" || path.start_with?("/api/authoring/drafts/") || path == "/api/authoring/agent-tokens" || path.start_with?("/api/authoring/agent-tokens/")
       authentication_response = draft_response || path == "/api/mentioned-by-days" || path.start_with?("/api/auth/") || path == "/api/inbox/sources/bluesky/callback"
       return response unless authentication_response || !%w[GET HEAD OPTIONS].include?(method)
 

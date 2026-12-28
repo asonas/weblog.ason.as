@@ -1,0 +1,37 @@
+module WeblogAuthoring
+  module AgentTokenStore
+    def self.schema: (String) -> String
+    def create_agent_token: (Hash[String, untyped]) -> untyped
+    def agent_tokens: () -> Array[Hash[String, untyped]]
+    def revoke_agent_token: (String, now: String) -> bool
+    def find_agent_token: (String, now: String) -> Hash[String, untyped]?
+    def touch_agent_token: (String, now: String, before: String) -> untyped
+  end
+
+  class DraftStore
+    include AgentTokenStore
+  end
+
+  class AgentTokens
+    DRAFTS_READ: String
+    DRAFTS_WRITE: String
+    ARTICLES_PUBLISH: String
+    ISSUABLE_SCOPES: Array[String]
+    class ValidationError < ArgumentError
+      attr_reader field: String
+      def initialize: (String, field: String) -> void
+    end
+    class Principal < Data
+      attr_reader id: String
+      attr_reader name: String
+      attr_reader scopes: Array[String]
+      def self.new: (id: String, name: String, scopes: Array[String]) -> instance
+      def allowed?: (String) -> bool
+    end
+    def initialize: (store: DraftStore, ?clock: ^() -> Time, ?random_bytes: ^(Integer) -> String) -> void
+    def issue: (name: untyped, scopes: untyped, ?expires_in_days: untyped) -> Hash[String, untyped]
+    def list: () -> Array[Hash[String, untyped]]
+    def revoke: (String) -> bool
+    def authenticate: (untyped) -> Principal?
+  end
+end
