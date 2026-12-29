@@ -23,8 +23,8 @@ type AgentToken = {
 type EditsPage = { agent_edits: AgentEdit[]; cursor: string | null };
 const endpoint = "/api/authoring/agent-tokens";
 const mcpUrl = "https://weblog.ason.as/api/authoring/mcp";
-const command =
-  'claude mcp add --transport http weblog-drafts https://weblog.ason.as/api/authoring/mcp --header "Authorization: Bearer $WEBLOG_AGENT_TOKEN"';
+const runbookUrl =
+  "https://github.com/asonas/weblog.ason.as/blob/main/docs/runbooks/agent-drafts.md";
 const dateLabel = (value: string) => new Date(value).toLocaleString("ja-JP");
 
 async function check(response: Response) {
@@ -405,10 +405,12 @@ export function Agents({ csrf }: { csrf: () => Promise<string> }) {
               接続先：<code>{mcpUrl}</code>
             </p>
             <p>
-              環境変数 WEBLOG_AGENT_TOKEN にトークンを設定して、Claude Code
-              で実行してください。
+              トークンをmacOSのKeychainに入れ、「OK」と出てから、エージェントに登録してください。コマンドは
+              <a href={runbookUrl} target="_blank" rel="noreferrer">
+                接続の手順書
+              </a>
+              にあります。
             </p>
-            <pre>{command}</pre>
           </section>
         )}
         <section aria-labelledby="agents-tokens">
