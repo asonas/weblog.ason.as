@@ -87,20 +87,21 @@ export function DraftPreview({
     () => new MarkdownManager({ extensions: READING_PREVIEW_EXTENSIONS }),
     [],
   );
+  const tagsMarkdown =
+    pieces && tags?.length ? tags.map((tag) => `[[${tag}]]`).join(" ") : "";
   const pieceDocument = useMemo(() => {
     if (!pieces) return undefined;
     const content = pieces.flatMap((piece, index) => [
       ...(index ? [{ type: "horizontalRule" }] : []),
       ...(markdown.parse(markdownForEditor(piece.body)).content || []),
     ]);
-    if (tags?.length)
-      content.push(
-        ...(markdown.parse(
-          markdownForEditor(tags.map((tag) => `[[${tag}]]`).join(" ")),
-        ).content || []),
+    const grouped = groupPreviewImageText({ type: "doc", content });
+    if (tagsMarkdown)
+      grouped.content?.push(
+        ...(markdown.parse(markdownForEditor(tagsMarkdown)).content || []),
       );
-    return groupPreviewImageText({ type: "doc", content });
-  }, [pieces, tags, markdown]);
+    return grouped;
+  }, [pieces, tagsMarkdown, markdown]);
   const previewDocument = useMemo(
     () =>
       pieceDocument ||
@@ -197,7 +198,10 @@ export function DraftPreview({
   return (
     <div ref={root} className="draft-preview__document">
       <div ref={navigation} />
-      <article className="article-workspace article-workspace--reading draft-preview__article">
+      <article
+        className="article-workspace article-workspace--reading draft-preview__article"
+        data-tags={tagsMarkdown ? "" : undefined}
+      >
         <header
           className={`article-reading-header${resolvedCoverImageUrl ? " article-reading-header--covered" : ""}`}
         >

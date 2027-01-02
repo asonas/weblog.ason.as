@@ -201,3 +201,23 @@ html[data-view="reading"]:has([data-public-article]),
   --reader-text: 1.0625rem;
   --reader-intro: 2rem;
 }
+
+/* Tags clear inline image floats and match published diary spacing. */
+.draft-preview
+  .draft-preview__document
+  .draft-preview__article[data-tags]
+  .public-article-body
+  > p:last-child {
+  clear: both;
+  margin-block-start: 2rem;
+}
+
+/* The final image-group child must not add spacing above the tags. */
+.draft-preview
+  .draft-preview__document
+  .draft-preview__article[data-tags]
+  .public-article-body
+  > .article-image-text-group:nth-last-child(2)
+  > :last-child {
+  margin-block-end: 0;
+}

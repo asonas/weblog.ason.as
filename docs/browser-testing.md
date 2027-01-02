@@ -8,6 +8,7 @@ worktreeのルートで `mise run dev:doctor` を実行し、Node・Rubyと依�
 | 変更 | 既存の検証 |
 | --- | --- |
 | 本文入力・保存・再開 | `test/browser/draft_editor.mjs` |
+| 日記プレビューの画像・説明・末尾タグの配置と余白 | `test/browser/draft_preview_tags.mjs` |
 | 記事一覧・状態表示 | `test/browser/draft_administration.mjs` |
 | 端末一覧・QRペアリング | `test/browser/mobile_pairing.mjs` |
 | カバー選択・プレビューの画像キャプション | `test/browser/draft_cover.mjs`、`draft_cover_pieces.mjs`、`draft_cover_recovery.mjs` |
