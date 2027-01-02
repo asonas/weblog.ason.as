@@ -401,7 +401,8 @@ class LambdaApiTest < Minitest::Test
     archive = @api.call(event("GET", "/api/archive"))
 
     assert_equal %w[開発], JSON.parse(tags.fetch(:body)).fetch("tags")
-    assert_equal [{ "year" => 2026, "months" => [8] }], JSON.parse(archive.fetch(:body)).fetch("archive")
+    years_after_page = Time.now.getlocal("+09:00").year.downto(2027).map { |year| { "year" => year, "months" => [] } }
+    assert_equal [*years_after_page, { "year" => 2026, "months" => [8] }], JSON.parse(archive.fetch(:body)).fetch("archive")
   end
 
   def test_reports_secondary_tag_timings_with_request_context
